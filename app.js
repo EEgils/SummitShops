@@ -1,5 +1,5 @@
 // ============================================================
-// MINECRAFT SHOP DIRECTORY — APPLICATION LOGIC
+// SUMMITSHOPS V2 — HOME, MARKET, SHOPS & MULTI-SHOP PROFILE
 // ============================================================
 
 const isConfigured =
@@ -12,33 +12,34 @@ const sb = isConfigured
   ? window.supabase.createClient(APP_CONFIG.SUPABASE_URL, APP_CONFIG.SUPABASE_ANON_KEY)
   : null;
 
-// Application State
+// State
 let currentUser = null;
-let myShop = null;
 let allShops = [];
 let allItems = [];
 let activeShopFilterId = null;
+let selectedProfileShopId = null; // null = creating a new shop
 
-// Sample data shown ONLY before Supabase is configured
 const DEMO_SHOPS = [
   {
     id: "demo-1",
-    owner_discord: "Steve#0001",
+    owner_id: "demo-u1",
+    owner_discord: "Steve",
     mc_username: "Steve",
     shop_name: "Spawn Diamond Depot",
     dimension: "Overworld",
-    coordinates: "X: 120, Z: -45",
-    description: "Bulk building blocks, enchanted books, and shulkers right near spawn.",
+    coordinates: "120, -45",
+    description: "Bulk blocks, enchanted books, and shulkers near spawn.",
     is_open: true
   },
   {
     id: "demo-2",
-    owner_discord: "Alex",
-    mc_username: "Alex_Builds",
-    shop_name: "Redstone & Farms Co.",
+    owner_id: "demo-u1",
+    owner_discord: "Steve",
+    mc_username: "Steve",
+    shop_name: "Nether Rocket Express",
     dimension: "Nether",
-    coordinates: "Nether Roof X: 30, Z: 15",
-    description: "Hoppers, slime blocks, rockets, and industrial farm supplies.",
+    coordinates: "30, 15 (Roof)",
+    description: "Flight 3 rockets and elytra repair supplies.",
     is_open: true
   }
 ];
@@ -51,53 +52,48 @@ const DEMO_ITEMS = [
     category: "Enchanted Books",
     quantity: 1,
     price: 4,
-    currency: "Diamonds",
+    currency: "raw_gold",
     stock_status: "in_stock",
-    notes: "Fresh villager stock in chest #2",
+    notes: "Chest #2 on the left",
     created_at: new Date().toISOString()
   },
   {
     id: "item-2",
-    shop_id: "demo-1",
-    item_name: "Shulker Box (Undyed)",
-    category: "Collectibles & Rare",
-    quantity: 1,
-    price: 2,
-    currency: "Diamonds",
-    stock_status: "low_stock",
-    notes: "Restocking tonight",
-    created_at: new Date(Date.now() - 3600000).toISOString()
-  },
-  {
-    id: "item-3",
     shop_id: "demo-2",
     item_name: "Firework Rockets (Flight 3)",
     category: "Redstone & Farms",
     quantity: 64,
-    price: 1,
-    currency: "Diamonds",
+    price: 2,
+    currency: "raw_gold",
     stock_status: "in_stock",
-    notes: "Bulk discount available if buying a shulker",
-    created_at: new Date(Date.now() - 7200000).toISOString()
+    notes: "Full shulker discounts available",
+    created_at: new Date(Date.now() - 3600000).toISOString()
   }
 ];
 
-// DOM Elements
+// DOM
 const serverTitleEl = document.getElementById("serverTitle");
-const statsSubtitleEl = document.getElementById("statsSubtitle");
 const setupBannerEl = document.getElementById("setupBanner");
 const authControlsEl = document.getElementById("authControls");
+const navProfileLink = document.getElementById("navProfileLink");
+const navLinks = document.querySelectorAll(".nav-link");
+const pageViews = {
+  home: document.getElementById("page-home"),
+  browse: document.getElementById("page-browse"),
+  shops: document.getElementById("page-shops"),
+  profile: document.getElementById("page-profile")
+};
 
-const tabItemsBtn = document.getElementById("tabItems");
-const tabShopsBtn = document.getElementById("tabShops");
-const itemsControlsEl = document.getElementById("itemsControls");
-const itemsViewEl = document.getElementById("itemsView");
-const shopsViewEl = document.getElementById("shopsView");
-const itemsGridEl = document.getElementById("itemsGrid");
-const itemsEmptyEl = document.getElementById("itemsEmpty");
-const shopsGridEl = document.getElementById("shopsGrid");
-const shopsEmptyEl = document.getElementById("shopsEmpty");
+// Home DOM
+const heroStatsEl = document.getElementById("heroStats");
+const homeSearchForm = document.getElementById("homeSearchForm");
+const homeSearchInput = document.getElementById("homeSearchInput");
+const homeCategoryPills = document.getElementById("homeCategoryPills");
+const homeRecentItemsEl = document.getElementById("homeRecentItems");
+const homeOpenShopsEl = document.getElementById("homeOpenShops");
 
+// Browse DOM
+const browseCountEl = document.getElementById("browseCount");
 const searchInput = document.getElementById("searchInput");
 const categoryFilter = document.getElementById("categoryFilter");
 const stockFilter = document.getElementById("stockFilter");
@@ -105,18 +101,30 @@ const sortFilter = document.getElementById("sortFilter");
 const activeShopFilterBar = document.getElementById("activeShopFilterBar");
 const activeShopFilterName = document.getElementById("activeShopFilterName");
 const clearShopFilterBtn = document.getElementById("clearShopFilterBtn");
+const itemsGridEl = document.getElementById("itemsGrid");
+const itemsEmptyEl = document.getElementById("itemsEmpty");
 
-// Modal Elements
-const shopModal = document.getElementById("shopModal");
-const closeModalBtn = document.getElementById("closeModalBtn");
-const modalTabBtns = document.querySelectorAll(".modal-tab-btn");
-const modalTabProfile = document.getElementById("modalTabProfile");
-const modalTabListings = document.getElementById("modalTabListings");
-const myItemsCountEl = document.getElementById("myItemsCount");
-const needShopNotice = document.getElementById("needShopNotice");
-const itemManagementArea = document.getElementById("itemManagementArea");
+// Shops DOM
+const shopsCountEl = document.getElementById("shopsCount");
+const shopSearchInput = document.getElementById("shopSearchInput");
+const shopsGridEl = document.getElementById("shopsGrid");
+const shopsEmptyEl = document.getElementById("shopsEmpty");
 
+// Profile DOM
+const profileSignedOut = document.getElementById("profileSignedOut");
+const profileSignedIn = document.getElementById("profileSignedIn");
+const profileLoginBtn = document.getElementById("profileLoginBtn");
+const profileSignOutBtn = document.getElementById("profileSignOutBtn");
+const profileAvatar = document.getElementById("profileAvatar");
+const profileName = document.getElementById("profileName");
+const profileStats = document.getElementById("profileStats");
+const newShopBtn = document.getElementById("newShopBtn");
+const myShopsListEl = document.getElementById("myShopsList");
+
+const shopFormTitle = document.getElementById("shopFormTitle");
+const deleteShopBtn = document.getElementById("deleteShopBtn");
 const shopProfileForm = document.getElementById("shopProfileForm");
+const editShopId = document.getElementById("editShopId");
 const inputShopName = document.getElementById("inputShopName");
 const inputMcUsername = document.getElementById("inputMcUsername");
 const inputCoordinates = document.getElementById("inputCoordinates");
@@ -124,10 +132,12 @@ const inputDimension = document.getElementById("inputDimension");
 const inputDescription = document.getElementById("inputDescription");
 const inputIsOpen = document.getElementById("inputIsOpen");
 
+const shopItemsPanel = document.getElementById("shopItemsPanel");
+const selectedShopItemsTitle = document.getElementById("selectedShopItemsTitle");
 const itemForm = document.getElementById("itemForm");
 const editItemId = document.getElementById("editItemId");
 const itemFormHeading = document.getElementById("itemFormHeading");
-const cancelEditBtn = document.getElementById("cancelEditBtn");
+const cancelEditItemBtn = document.getElementById("cancelEditItemBtn");
 const saveItemBtn = document.getElementById("saveItemBtn");
 const inputItemName = document.getElementById("inputItemName");
 const inputItemCategory = document.getElementById("inputItemCategory");
@@ -155,8 +165,8 @@ function escapeHtml(str) {
 }
 
 let toastTimer = null;
-function showToast(message) {
-  toastEl.textContent = message;
+function showToast(msg) {
+  toastEl.textContent = msg;
   toastEl.classList.remove("hidden");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastEl.classList.add("hidden"), 3000);
@@ -169,19 +179,65 @@ function stockLabel(status) {
 }
 
 function copyText(text) {
-  navigator.clipboard.writeText(text).then(() => {
-    showToast(`Copied: ${text}`);
-  });
+  navigator.clipboard.writeText(text).then(() => showToast(`Copied: ${text}`));
+}
+
+function getDiscordInfo() {
+  const meta = currentUser?.user_metadata || {};
+  return {
+    name: meta.full_name || meta.custom_claims?.global_name || meta.name || "Player",
+    avatar: meta.avatar_url || "https://cdn.discordapp.com/embed/avatars/0.png"
+  };
+}
+
+function getMyShops() {
+  if (!currentUser) return [];
+  return allShops.filter((s) => (s.owner_id || s.id) === currentUser.id);
 }
 
 // ============================================================
-// INITIALIZATION & AUTH
+// ROUTING
+// ============================================================
+
+function navigate(route) {
+  const valid = ["home", "browse", "shops", "profile"];
+  const target = valid.includes(route) ? route : "home";
+  if (window.location.hash !== `#${target}`) {
+    window.location.hash = `#${target}`;
+  }
+  renderRoute(target);
+}
+
+function renderRoute(route) {
+  Object.entries(pageViews).forEach(([key, el]) => {
+    el.classList.toggle("hidden", key !== route);
+  });
+  navLinks.forEach((link) => {
+    link.classList.toggle("active", link.dataset.route === route);
+  });
+  if (route === "profile") {
+    renderProfilePage();
+  }
+  window.scrollTo({ top: 0, behavior: "instant" });
+}
+
+window.addEventListener("hashchange", () => {
+  const route = window.location.hash.replace("#", "") || "home";
+  renderRoute(route);
+});
+
+// ============================================================
+// INIT & AUTH
 // ============================================================
 
 async function init() {
-  serverTitleEl.textContent = APP_CONFIG.SERVER_NAME || "Server Market";
-  document.title = `${APP_CONFIG.SERVER_NAME || "Server Market"} — Minecraft Shop Directory`;
-  inputItemCurrency.value = APP_CONFIG.DEFAULT_CURRENCY || "Diamonds";
+  const title = APP_CONFIG.SERVER_NAME || "SummitShops";
+  serverTitleEl.textContent = title;
+  document.title = title;
+  inputItemCurrency.value = APP_CONFIG.DEFAULT_CURRENCY || "raw_gold";
+
+  const initialRoute = window.location.hash.replace("#", "") || "home";
+  renderRoute(initialRoute);
 
   if (!isConfigured) {
     setupBannerEl.classList.remove("hidden");
@@ -192,71 +248,56 @@ async function init() {
     return;
   }
 
-  // Check current session
   const { data: { session } } = await sb.auth.getSession();
   currentUser = session?.user || null;
 
-  // Listen for Discord login/logout changes
   sb.auth.onAuthStateChange((_event, session) => {
     currentUser = session?.user || null;
-    syncMyShop();
     renderAuthControls();
+    renderProfilePage();
   });
 
   await loadData();
 }
 
 async function signInWithDiscord() {
-  if (!isConfigured) {
-    showToast("Configure Supabase in config.js first!");
-    return;
-  }
+  if (!isConfigured) return showToast("Configure Supabase in config.js first.");
   const redirectUrl = window.location.origin + window.location.pathname;
   const { error } = await sb.auth.signInWithOAuth({
     provider: "discord",
     options: { redirectTo: redirectUrl }
   });
-  if (error) {
-    showToast("Discord login failed: " + error.message);
-  }
+  if (error) showToast("Discord login failed: " + error.message);
 }
 
 async function signOut() {
   if (!sb) return;
   await sb.auth.signOut();
   currentUser = null;
-  myShop = null;
-  closeModal();
+  selectedProfileShopId = null;
   renderAuthControls();
+  renderProfilePage();
   showToast("Signed out.");
 }
 
 function renderAuthControls() {
   if (!currentUser) {
+    navProfileLink.classList.add("hidden");
     authControlsEl.innerHTML = `
-      <button class="btn btn-discord" id="discordLoginBtn">
-        Sign in with Discord
-      </button>
+      <button class="btn btn-discord btn-sm" id="discordLoginBtn">Sign in with Discord</button>
     `;
     document.getElementById("discordLoginBtn").addEventListener("click", signInWithDiscord);
     return;
   }
 
-  const meta = currentUser.user_metadata || {};
-  const discordName = meta.full_name || meta.custom_claims?.global_name || meta.name || "Player";
-  const avatarUrl = meta.avatar_url || "https://cdn.discordapp.com/embed/avatars/0.png";
-
+  navProfileLink.classList.remove("hidden");
+  const { name, avatar } = getDiscordInfo();
   authControlsEl.innerHTML = `
-    <div class="user-pill">
-      <img src="${escapeHtml(avatarUrl)}" alt="" />
-      <span>${escapeHtml(discordName)}</span>
-    </div>
-    <button class="btn btn-primary" id="openMyShopBtn">My Shop</button>
-    <button class="btn btn-ghost" id="signOutBtn">Sign Out</button>
+    <a href="#profile" class="user-chip" title="Open Profile">
+      <img src="${escapeHtml(avatar)}" alt="" />
+      <span>${escapeHtml(name)}</span>
+    </a>
   `;
-
-  document.getElementById("openMyShopBtn").addEventListener("click", openModal);
-  document.getElementById("signOutBtn").addEventListener("click", signOut);
 }
 
 // ============================================================
@@ -269,44 +310,118 @@ async function loadData() {
     sb.from("items").select("*").order("created_at", { ascending: false })
   ]);
 
-  if (shopsRes.error) {
-    showToast("Error loading shops: " + shopsRes.error.message);
-  } else {
-    allShops = shopsRes.data || [];
-  }
+  if (shopsRes.error) showToast("Error loading shops: " + shopsRes.error.message);
+  else allShops = shopsRes.data || [];
 
-  if (itemsRes.error) {
-    showToast("Error loading items: " + itemsRes.error.message);
-  } else {
-    allItems = itemsRes.data || [];
-  }
+  if (itemsRes.error) showToast("Error loading items: " + itemsRes.error.message);
+  else allItems = itemsRes.data || [];
 
-  syncMyShop();
   renderAuthControls();
   renderAll();
 }
 
-function syncMyShop() {
-  if (!currentUser) {
-    myShop = null;
-    return;
-  }
-  myShop = allShops.find((s) => s.id === currentUser.id) || null;
+// ============================================================
+// CARD TEMPLATES
+// ============================================================
+
+function itemCardHtml(item, shopMap) {
+  const shop = shopMap.get(item.shop_id) || {};
+  const coords = shop.coordinates || "Unknown";
+  const dim = shop.dimension ? ` · ${shop.dimension}` : "";
+
+  return `
+    <article class="card">
+      <div class="card-head">
+        <div>
+          <div class="card-title">
+            ${escapeHtml(item.item_name)}<span class="qty-tag">x${escapeHtml(item.quantity)}</span>
+          </div>
+          <div class="card-sub">${escapeHtml(item.category)}</div>
+        </div>
+        <span class="status-tag status-${escapeHtml(item.stock_status)}">${stockLabel(item.stock_status)}</span>
+      </div>
+
+      <div class="price-strip">
+        <span class="price-val">${escapeHtml(item.price)}</span>
+        <span class="price-cur">${escapeHtml(item.currency)}</span>
+      </div>
+
+      ${item.notes ? `<div class="card-note">${escapeHtml(item.notes)}</div>` : ""}
+
+      <div class="card-foot">
+        <div class="foot-row">
+          <button class="shop-link-btn" data-filter-shop="${escapeHtml(item.shop_id)}">
+            ${escapeHtml(shop.shop_name || "Unknown Shop")}
+          </button>
+          ${shop.is_open === false ? `<span class="status-tag status-closed">Closed</span>` : ""}
+        </div>
+        <div class="foot-row">
+          <span>${escapeHtml(shop.mc_username || "Unknown")}</span>
+          <button class="coords-btn" data-copy="${escapeHtml(coords)}" title="Copy coordinates">
+            ${escapeHtml(coords)}${escapeHtml(dim)}
+          </button>
+        </div>
+      </div>
+    </article>
+  `;
+}
+
+function shopCardHtml(shop) {
+  const count = allItems.filter((i) => i.shop_id === shop.id).length;
+  return `
+    <article class="card">
+      <div class="card-head">
+        <div>
+          <div class="card-title">${escapeHtml(shop.shop_name)}</div>
+          <div class="card-sub">${escapeHtml(shop.mc_username)} &middot; ${count} item${count === 1 ? "" : "s"}</div>
+        </div>
+        <span class="status-tag ${shop.is_open ? "status-open" : "status-closed"}">
+          ${shop.is_open ? "Open" : "Closed"}
+        </span>
+      </div>
+
+      ${shop.description ? `<p class="card-note">${escapeHtml(shop.description)}</p>` : ""}
+
+      <div class="card-foot">
+        <div class="foot-row">
+          <button class="coords-btn" data-copy="${escapeHtml(shop.coordinates)}">
+            ${escapeHtml(shop.coordinates)} · ${escapeHtml(shop.dimension)}
+          </button>
+          <button class="btn btn-sm btn-ghost" data-filter-shop="${escapeHtml(shop.id)}">View Stock</button>
+        </div>
+      </div>
+    </article>
+  `;
 }
 
 // ============================================================
-// RENDERING PUBLIC VIEWS
+// RENDER PAGES
 // ============================================================
 
 function renderAll() {
-  const openShopsCount = allShops.filter((s) => s.is_open).length;
-  statsSubtitleEl.textContent = `${allItems.length} item${allItems.length === 1 ? "" : "s"} across ${openShopsCount} open shop${openShopsCount === 1 ? "" : "s"}`;
-
-  renderItems();
-  renderShops();
+  renderHomePage();
+  renderBrowsePage();
+  renderShopsPage();
+  renderProfilePage();
 }
 
-function renderItems() {
+function renderHomePage() {
+  const openShops = allShops.filter((s) => s.is_open);
+  heroStatsEl.textContent = `${allItems.length} listings across ${openShops.length} open shop${openShops.length === 1 ? "" : "s"}`;
+
+  const shopMap = new Map(allShops.map((s) => [s.id, s]));
+  const recent = allItems.slice(0, 6);
+  homeRecentItemsEl.innerHTML = recent.length
+    ? recent.map((item) => itemCardHtml(item, shopMap)).join("")
+    : `<div class="empty-box" style="grid-column:1/-1;">No items listed yet.</div>`;
+
+  const featuredShops = openShops.slice(0, 6);
+  homeOpenShopsEl.innerHTML = featuredShops.length
+    ? featuredShops.map(shopCardHtml).join("")
+    : `<div class="empty-box" style="grid-column:1/-1;">No open shops yet.</div>`;
+}
+
+function renderBrowsePage() {
   const shopMap = new Map(allShops.map((s) => [s.id, s]));
   const query = searchInput.value.trim().toLowerCase();
   const cat = categoryFilter.value;
@@ -320,7 +435,7 @@ function renderItems() {
     if (stock !== "all" && item.stock_status !== stock) return false;
 
     if (query) {
-      const haystack = [
+      const text = [
         item.item_name,
         item.category,
         item.notes,
@@ -333,14 +448,11 @@ function renderItems() {
         .filter(Boolean)
         .join(" ")
         .toLowerCase();
-
-      if (!haystack.includes(query)) return false;
+      if (!text.includes(query)) return false;
     }
-
     return true;
   });
 
-  // Sort
   filtered.sort((a, b) => {
     if (sort === "price_asc") return Number(a.price) - Number(b.price);
     if (sort === "price_desc") return Number(b.price) - Number(a.price);
@@ -348,175 +460,143 @@ function renderItems() {
     return new Date(b.created_at) - new Date(a.created_at);
   });
 
-  if (filtered.length === 0) {
+  browseCountEl.textContent = `${filtered.length} item${filtered.length === 1 ? "" : "s"}`;
+
+  if (!filtered.length) {
     itemsGridEl.innerHTML = "";
     itemsEmptyEl.classList.remove("hidden");
     return;
   }
 
   itemsEmptyEl.classList.add("hidden");
-  itemsGridEl.innerHTML = filtered
-    .map((item) => {
-      const shop = shopMap.get(item.shop_id) || {};
-      const coordsText = shop.coordinates || "Unknown";
-      const dimText = shop.dimension ? `(${shop.dimension})` : "";
-      const closedTag = shop.is_open === false ? `<span class="badge badge-closed">Shop Closed</span>` : "";
-
-      return `
-        <article class="card">
-          <div class="card-top">
-            <div>
-              <div class="item-title">
-                ${escapeHtml(item.item_name)}
-                <span class="item-qty">x${escapeHtml(item.quantity)}</span>
-              </div>
-              <div class="category-tag">${escapeHtml(item.category)}</div>
-            </div>
-            <span class="badge badge-${escapeHtml(item.stock_status)}">${stockLabel(item.stock_status)}</span>
-          </div>
-
-          <div class="price-box">
-            <span class="price-amount">${escapeHtml(item.price)}</span>
-            <span class="price-currency">${escapeHtml(item.currency)}</span>
-          </div>
-
-          ${item.notes ? `<div class="item-notes">${escapeHtml(item.notes)}</div>` : ""}
-
-          <div class="card-meta">
-            <div class="meta-row">
-              <button class="meta-shop-link" data-filter-shop="${escapeHtml(item.shop_id)}">
-                🏪 ${escapeHtml(shop.shop_name || "Unknown Shop")}
-              </button>
-              ${closedTag}
-            </div>
-            <div class="meta-row">
-              <span>Owner: <strong>${escapeHtml(shop.mc_username || "Unknown")}</strong></span>
-              <button class="copy-coords-btn" data-copy="${escapeHtml(coordsText)}" title="Click to copy coordinates">
-                📍 ${escapeHtml(coordsText)} ${escapeHtml(dimText)}
-              </button>
-            </div>
-          </div>
-        </article>
-      `;
-    })
-    .join("");
+  itemsGridEl.innerHTML = filtered.map((item) => itemCardHtml(item, shopMap)).join("");
 }
 
-function renderShops() {
-  if (allShops.length === 0) {
+function renderShopsPage() {
+  const q = shopSearchInput.value.trim().toLowerCase();
+  const filtered = allShops.filter((s) => {
+    if (!q) return true;
+    return [s.shop_name, s.mc_username, s.coordinates, s.dimension, s.description]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase()
+      .includes(q);
+  });
+
+  shopsCountEl.textContent = `${filtered.length} shop${filtered.length === 1 ? "" : "s"}`;
+
+  if (!filtered.length) {
     shopsGridEl.innerHTML = "";
     shopsEmptyEl.classList.remove("hidden");
     return;
   }
 
   shopsEmptyEl.classList.add("hidden");
-  shopsGridEl.innerHTML = allShops
-    .map((shop) => {
-      const count = allItems.filter((i) => i.shop_id === shop.id).length;
-      return `
-        <article class="card">
-          <div class="card-top">
-            <div>
-              <div class="item-title">${escapeHtml(shop.shop_name)}</div>
-              <div class="category-tag">Owner: ${escapeHtml(shop.mc_username)} • Discord: ${escapeHtml(shop.owner_discord)}</div>
-            </div>
-            <span class="badge ${shop.is_open ? "badge-open" : "badge-closed"}">
-              ${shop.is_open ? "Open" : "Closed"}
-            </span>
-          </div>
-
-          ${shop.description ? `<p class="item-notes">${escapeHtml(shop.description)}</p>` : ""}
-
-          <div class="card-meta">
-            <div class="meta-row">
-              <span>${count} item${count === 1 ? "" : "s"} listed</span>
-              <button class="copy-coords-btn" data-copy="${escapeHtml(shop.coordinates)}">
-                📍 ${escapeHtml(shop.coordinates)} (${escapeHtml(shop.dimension)})
-              </button>
-            </div>
-            <button class="btn btn-sm btn-ghost" data-filter-shop="${escapeHtml(shop.id)}">
-              View Shop Stock →
-            </button>
-          </div>
-        </article>
-      `;
-    })
-    .join("");
+  shopsGridEl.innerHTML = filtered.map(shopCardHtml).join("");
 }
 
 // ============================================================
-// MODAL: MANAGE SHOP & ITEMS
+// PROFILE PAGE (MULTI-SHOP MANAGEMENT)
 // ============================================================
 
-function openModal() {
-  if (!currentUser) return;
-  syncMyShop();
-
-  // Populate profile form
-  if (myShop) {
-    inputShopName.value = myShop.shop_name || "";
-    inputMcUsername.value = myShop.mc_username || "";
-    inputCoordinates.value = myShop.coordinates || "";
-    inputDimension.value = myShop.dimension || "Overworld";
-    inputDescription.value = myShop.description || "";
-    inputIsOpen.checked = myShop.is_open !== false;
-  } else {
-    shopProfileForm.reset();
-    inputIsOpen.checked = true;
-  }
-
-  resetItemForm();
-  renderMyItems();
-  switchModalTab(myShop ? "listings" : "profile");
-  shopModal.classList.remove("hidden");
-}
-
-function closeModal() {
-  shopModal.classList.add("hidden");
-}
-
-function switchModalTab(tabName) {
-  modalTabBtns.forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.modalTab === tabName);
-  });
-
-  if (tabName === "profile") {
-    modalTabProfile.classList.remove("hidden");
-    modalTabListings.classList.add("hidden");
-  } else {
-    modalTabProfile.classList.add("hidden");
-    modalTabListings.classList.remove("hidden");
-    if (!myShop) {
-      needShopNotice.classList.remove("hidden");
-      itemManagementArea.classList.add("hidden");
-    } else {
-      needShopNotice.classList.add("hidden");
-      itemManagementArea.classList.remove("hidden");
-    }
-  }
-}
-
-function renderMyItems() {
-  const mine = currentUser ? allItems.filter((i) => i.shop_id === currentUser.id) : [];
-  myItemsCountEl.textContent = mine.length;
-
-  if (mine.length === 0) {
-    myItemsListEl.innerHTML = `<p style="color: var(--text-muted); font-size: 0.88rem;">You haven't listed any items yet.</p>`;
+function renderProfilePage() {
+  if (!currentUser) {
+    profileSignedOut.classList.remove("hidden");
+    profileSignedIn.classList.add("hidden");
     return;
   }
 
-  myItemsListEl.innerHTML = mine
+  profileSignedOut.classList.add("hidden");
+  profileSignedIn.classList.remove("hidden");
+
+  const { name, avatar } = getDiscordInfo();
+  const myShops = getMyShops();
+  const myShopIds = new Set(myShops.map((s) => s.id));
+  const myTotalItems = allItems.filter((i) => myShopIds.has(i.shop_id)).length;
+
+  profileAvatar.src = avatar;
+  profileName.textContent = name;
+  profileStats.textContent = `${myShops.length} shop${myShops.length === 1 ? "" : "s"} · ${myTotalItems} item${myTotalItems === 1 ? "" : "s"} listed`;
+
+  // Auto-select first shop if none selected and user has shops
+  if (selectedProfileShopId && !myShops.some((s) => s.id === selectedProfileShopId)) {
+    selectedProfileShopId = myShops[0]?.id || null;
+  } else if (selectedProfileShopId === undefined && myShops.length > 0) {
+    selectedProfileShopId = myShops[0].id;
+  }
+
+  // Render sidebar list of player's shops
+  if (!myShops.length) {
+    myShopsListEl.innerHTML = `<p class="muted" style="font-size:0.84rem;">You don't have any shops yet. Fill out the form to create your first one.</p>`;
+  } else {
+    myShopsListEl.innerHTML = myShops
+      .map((s) => {
+        const count = allItems.filter((i) => i.shop_id === s.id).length;
+        const active = s.id === selectedProfileShopId ? "active" : "";
+        return `
+          <button type="button" class="shop-select-btn ${active}" data-select-shop="${escapeHtml(s.id)}">
+            <strong>${escapeHtml(s.shop_name)}</strong>
+            <span>${escapeHtml(s.coordinates)} · ${count} item${count === 1 ? "" : "s"}</span>
+          </button>
+        `;
+      })
+      .join("");
+  }
+
+  populateShopWorkspace(myShops);
+}
+
+function populateShopWorkspace(myShops) {
+  const shop = myShops.find((s) => s.id === selectedProfileShopId) || null;
+
+  if (!shop) {
+    // Creating a new shop
+    shopFormTitle.textContent = "Create New Shop";
+    deleteShopBtn.classList.add("hidden");
+    editShopId.value = "";
+    shopProfileForm.reset();
+    // Pre-fill IGN from one of their existing shops if they have one
+    if (myShops[0]?.mc_username) inputMcUsername.value = myShops[0].mc_username;
+    inputIsOpen.checked = true;
+    shopItemsPanel.classList.add("hidden");
+    return;
+  }
+
+  // Editing existing shop
+  shopFormTitle.textContent = `Shop Details — ${shop.shop_name}`;
+  deleteShopBtn.classList.remove("hidden");
+  editShopId.value = shop.id;
+  inputShopName.value = shop.shop_name || "";
+  inputMcUsername.value = shop.mc_username || "";
+  inputCoordinates.value = shop.coordinates || "";
+  inputDimension.value = shop.dimension || "Overworld";
+  inputDescription.value = shop.description || "";
+  inputIsOpen.checked = shop.is_open !== false;
+
+  shopItemsPanel.classList.remove("hidden");
+  selectedShopItemsTitle.textContent = `Stock — ${shop.shop_name}`;
+  renderSelectedShopItems(shop.id);
+}
+
+function renderSelectedShopItems(shopId) {
+  const items = allItems.filter((i) => i.shop_id === shopId);
+  if (!items.length) {
+    myItemsListEl.innerHTML = `<p class="muted" style="font-size:0.85rem;">No items in this shop yet.</p>`;
+    return;
+  }
+
+  myItemsListEl.innerHTML = items
     .map(
       (item) => `
-      <div class="my-item-row">
-        <div class="my-item-info">
+      <div class="manage-item-row">
+        <div class="manage-item-info">
           <strong>${escapeHtml(item.item_name)} (x${escapeHtml(item.quantity)}) — ${escapeHtml(item.price)} ${escapeHtml(item.currency)}</strong>
-          <span>${escapeHtml(item.category)} • <span class="badge badge-${escapeHtml(item.stock_status)}">${stockLabel(item.stock_status)}</span></span>
+          <span>${escapeHtml(item.category)} &middot; <span class="status-tag status-${escapeHtml(item.stock_status)}">${stockLabel(item.stock_status)}</span></span>
         </div>
-        <div class="my-item-actions">
-          <button class="btn btn-sm btn-ghost" data-cycle-stock="${escapeHtml(item.id)}" title="Cycle stock status">Toggle Stock</button>
-          <button class="btn btn-sm btn-ghost" data-edit-item="${escapeHtml(item.id)}">Edit</button>
-          <button class="btn btn-sm btn-danger" data-delete-item="${escapeHtml(item.id)}">Delete</button>
+        <div class="manage-item-actions">
+          <button type="button" class="btn btn-sm btn-ghost" data-cycle-stock="${escapeHtml(item.id)}">Toggle Stock</button>
+          <button type="button" class="btn btn-sm btn-ghost" data-edit-item="${escapeHtml(item.id)}">Edit</button>
+          <button type="button" class="btn btn-sm btn-danger" data-delete-item="${escapeHtml(item.id)}">Delete</button>
         </div>
       </div>
     `
@@ -528,24 +608,40 @@ function resetItemForm() {
   itemForm.reset();
   editItemId.value = "";
   inputItemQty.value = 1;
-  inputItemCurrency.value = APP_CONFIG.DEFAULT_CURRENCY || "Diamonds";
-  itemFormHeading.textContent = "Add New Item";
+  inputItemCurrency.value = APP_CONFIG.DEFAULT_CURRENCY || "raw_gold";
+  itemFormHeading.textContent = "Add Item";
   saveItemBtn.textContent = "Publish Item";
-  cancelEditBtn.classList.add("hidden");
+  cancelEditItemBtn.classList.add("hidden");
 }
 
-// Save Shop Profile
+// ============================================================
+// FORM SUBMISSIONS & ACTIONS
+// ============================================================
+
+newShopBtn.addEventListener("click", () => {
+  selectedProfileShopId = null;
+  resetItemForm();
+  renderProfilePage();
+  inputShopName.focus();
+});
+
+myShopsListEl.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-select-shop]");
+  if (!btn) return;
+  selectedProfileShopId = btn.dataset.selectShop;
+  resetItemForm();
+  renderProfilePage();
+});
+
 shopProfileForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!currentUser || !sb) return;
 
-  const meta = currentUser.user_metadata || {};
-  const discordName = meta.full_name || meta.custom_claims?.global_name || meta.name || "DiscordUser";
-
+  const { name, avatar } = getDiscordInfo();
   const payload = {
-    id: currentUser.id,
-    owner_discord: discordName,
-    owner_avatar: meta.avatar_url || null,
+    owner_id: currentUser.id,
+    owner_discord: name,
+    owner_avatar: avatar,
     shop_name: inputShopName.value.trim(),
     mc_username: inputMcUsername.value.trim(),
     coordinates: inputCoordinates.value.trim(),
@@ -555,25 +651,41 @@ shopProfileForm.addEventListener("submit", async (e) => {
     updated_at: new Date().toISOString()
   };
 
-  const { error } = await sb.from("shops").upsert(payload);
-  if (error) {
-    showToast("Failed to save shop: " + error.message);
+  let res;
+  if (editShopId.value) {
+    res = await sb.from("shops").update(payload).eq("id", editShopId.value).select().single();
+  } else {
+    res = await sb.from("shops").insert(payload).select().single();
+  }
+
+  if (res.error) {
+    showToast("Failed to save shop: " + res.error.message);
     return;
   }
 
+  selectedProfileShopId = res.data.id;
   await loadData();
-  renderMyItems();
-  showToast("Shop profile saved!");
-  switchModalTab("listings");
+  showToast(editShopId.value ? "Shop updated." : "Shop created!");
 });
 
-// Save or Update Item
+deleteShopBtn.addEventListener("click", async () => {
+  if (!selectedProfileShopId || !sb) return;
+  if (!confirm("Delete this shop and all of its listed items?")) return;
+
+  const { error } = await sb.from("shops").delete().eq("id", selectedProfileShopId);
+  if (error) return showToast("Failed to delete shop: " + error.message);
+
+  selectedProfileShopId = null;
+  await loadData();
+  showToast("Shop deleted.");
+});
+
 itemForm.addEventListener("submit", async (e) => {
   e.preventDefault();
-  if (!currentUser || !myShop || !sb) return;
+  if (!currentUser || !selectedProfileShopId || !sb) return;
 
   const payload = {
-    shop_id: currentUser.id,
+    shop_id: selectedProfileShopId,
     item_name: inputItemName.value.trim(),
     category: inputItemCategory.value,
     quantity: Math.max(1, parseInt(inputItemQty.value, 10) || 1),
@@ -591,18 +703,13 @@ itemForm.addEventListener("submit", async (e) => {
     ({ error } = await sb.from("items").insert(payload));
   }
 
-  if (error) {
-    showToast("Failed to save item: " + error.message);
-    return;
-  }
+  if (error) return showToast("Failed to save item: " + error.message);
 
   resetItemForm();
   await loadData();
-  renderMyItems();
-  showToast("Item saved!");
+  showToast("Item saved.");
 });
 
-// Handle My Items Row Buttons (Toggle Stock / Edit / Delete)
 myItemsListEl.addEventListener("click", async (e) => {
   const cycleId = e.target.dataset.cycleStock;
   const editId = e.target.dataset.editItem;
@@ -616,8 +723,7 @@ myItemsListEl.addEventListener("click", async (e) => {
     const { error } = await sb.from("items").update({ stock_status: nextStatus }).eq("id", cycleId);
     if (error) return showToast("Error: " + error.message);
     await loadData();
-    renderMyItems();
-    showToast(`Marked as ${stockLabel(nextStatus)}`);
+    showToast(`Marked as ${stockLabel(nextStatus)}.`);
   }
 
   if (editId) {
@@ -633,52 +739,57 @@ myItemsListEl.addEventListener("click", async (e) => {
     inputItemNotes.value = item.notes || "";
     itemFormHeading.textContent = "Edit Item";
     saveItemBtn.textContent = "Update Item";
-    cancelEditBtn.classList.remove("hidden");
+    cancelEditItemBtn.classList.remove("hidden");
     itemForm.scrollIntoView({ behavior: "smooth" });
   }
 
   if (deleteId) {
-    if (!confirm("Delete this item listing?")) return;
+    if (!confirm("Delete this item?")) return;
     const { error } = await sb.from("items").delete().eq("id", deleteId);
     if (error) return showToast("Error: " + error.message);
     await loadData();
-    renderMyItems();
     showToast("Item deleted.");
   }
 });
 
 // ============================================================
-// EVENT LISTENERS
+// GLOBAL LISTENERS
 // ============================================================
 
-tabItemsBtn.addEventListener("click", () => {
-  tabItemsBtn.classList.add("active");
-  tabShopsBtn.classList.remove("active");
-  itemsViewEl.classList.remove("hidden");
-  itemsControlsEl.classList.remove("hidden");
-  shopsViewEl.classList.add("hidden");
+homeSearchForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  searchInput.value = homeSearchInput.value.trim();
+  activeShopFilterId = null;
+  activeShopFilterBar.classList.add("hidden");
+  categoryFilter.value = "all";
+  renderBrowsePage();
+  navigate("browse");
 });
 
-tabShopsBtn.addEventListener("click", () => {
-  tabShopsBtn.classList.add("active");
-  tabItemsBtn.classList.remove("active");
-  shopsViewEl.classList.remove("hidden");
-  itemsViewEl.classList.add("hidden");
-  itemsControlsEl.classList.add("hidden");
+homeCategoryPills.addEventListener("click", (e) => {
+  const pill = e.target.closest("[data-cat]");
+  if (!pill) return;
+  searchInput.value = "";
+  activeShopFilterId = null;
+  activeShopFilterBar.classList.add("hidden");
+  categoryFilter.value = pill.dataset.cat;
+  renderBrowsePage();
+  navigate("browse");
 });
 
 [searchInput, categoryFilter, stockFilter, sortFilter].forEach((el) => {
-  el.addEventListener("input", renderItems);
-  el.addEventListener("change", renderItems);
+  el.addEventListener("input", renderBrowsePage);
+  el.addEventListener("change", renderBrowsePage);
 });
+
+shopSearchInput.addEventListener("input", renderShopsPage);
 
 clearShopFilterBtn.addEventListener("click", () => {
   activeShopFilterId = null;
   activeShopFilterBar.classList.add("hidden");
-  renderItems();
+  renderBrowsePage();
 });
 
-// Delegated clicks for Copy Coordinates & Filter by Shop
 document.addEventListener("click", (e) => {
   const copyBtn = e.target.closest("[data-copy]");
   if (copyBtn) {
@@ -686,27 +797,21 @@ document.addEventListener("click", (e) => {
     return;
   }
 
-  const filterShopBtn = e.target.closest("[data-filter-shop]");
-  if (filterShopBtn) {
-    const shopId = filterShopBtn.dataset.filterShop;
+  const filterBtn = e.target.closest("[data-filter-shop]");
+  if (filterBtn) {
+    const shopId = filterBtn.dataset.filterShop;
     const shop = allShops.find((s) => s.id === shopId);
     if (!shop) return;
     activeShopFilterId = shopId;
     activeShopFilterName.textContent = shop.shop_name;
     activeShopFilterBar.classList.remove("hidden");
-    tabItemsBtn.click();
-    renderItems();
+    renderBrowsePage();
+    navigate("browse");
   }
 });
 
-modalTabBtns.forEach((btn) => {
-  btn.addEventListener("click", () => switchModalTab(btn.dataset.modalTab));
-});
-
-closeModalBtn.addEventListener("click", closeModal);
-cancelEditBtn.addEventListener("click", resetItemForm);
-shopModal.addEventListener("click", (e) => {
-  if (e.target === shopModal) closeModal();
-});
+profileLoginBtn.addEventListener("click", signInWithDiscord);
+profileSignOutBtn.addEventListener("click", signOut);
+cancelEditItemBtn.addEventListener("click", resetItemForm);
 
 init();
