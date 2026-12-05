@@ -10,7 +10,7 @@ const APP_CONFIG = {
   DEFAULT_CURRENCY: "raw_gold",
 
   // 3. Supabase Project URL (Found in Supabase -> Project Settings -> Data API / API)
-  SUPABASE_URL: "https://aaxfsofweqyuxnzmwjxa.supabase.co/auth/v1/callback",
+  SUPABASE_URL: "https://aaxfsofweqyuxnzmwjxa.supabase.co",
 
   // 4. Supabase Publishable / Anon Key (Safe to expose publicly when RLS is enabled)
   SUPABASE_ANON_KEY: "sb_publishable_WFSfVb_21-d9yRqlkeYBpA_po7quzuS"
