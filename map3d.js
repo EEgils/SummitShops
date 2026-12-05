@@ -7,7 +7,10 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 
-const MODEL_URL = (window.APP_CONFIG && window.APP_CONFIG.MAP_MODEL_URL) || "map.glb";
+const MODEL_URL =
+  typeof APP_CONFIG !== "undefined" && APP_CONFIG.MAP_MODEL_URL
+    ? APP_CONFIG.MAP_MODEL_URL
+    : "map.glb";
 
 let initialized = false;
 let modelLoaded = false;
@@ -34,7 +37,7 @@ let onCopyCoordsCallback = null;
 // Three.js objects for beacons & draft marker
 let beaconGroup = null;
 let draftBeacon = null;
-const pinDomMap = new Map(); // shopId -> HTMLElement
+const pinDomMap = new Map(); // shopId -> { el, shop, beacon }
 let draftPinEl = null;
 
 // Raycasting & drag detection
@@ -141,19 +144,36 @@ function initScene() {
     (gltf) => {
       mapRoot = gltf.scene;
 
-      // Make Minecraft textures sharp (nearest-neighbor) & fix cutout alpha
+      // Force solid/cutout blocks into the opaque pass to fix see-through depth sorting
       mapRoot.traverse((obj) => {
         if (obj.isMesh && obj.material) {
           const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
           mats.forEach((mat) => {
             if (mat.map) {
               mat.map.magFilter = THREE.NearestFilter;
-              mat.map.minFilter = THREE.LinearMipmapLinearFilter;
+              mat.map.minFilter = THREE.NearestFilter;
+              mat.map.generateMipmaps = false;
               mat.map.needsUpdate = true;
             }
-            if (mat.transparent) {
-              mat.alphaTest = 0.4;
+            const name = (mat.name || "").toLowerCase();
+            const isTranslucent =
+              name.includes("water") ||
+              name.includes("stained_glass") ||
+              name.includes("ice") ||
+              name.includes("slime") ||
+              name.includes("honey") ||
+              name.includes("portal");
+
+            if (!isTranslucent) {
+              mat.transparent = false;
+              mat.depthWrite = true;
+              mat.alphaTest = 0.5;
+            } else {
+              mat.transparent = true;
+              mat.depthWrite = false;
             }
+            mat.side = THREE.FrontSide;
+            mat.needsUpdate = true;
           });
         }
       });
@@ -292,7 +312,7 @@ function rebuildPins() {
   while (beaconGroup.children.length > 0) {
     beaconGroup.remove(beaconGroup.children[0]);
   }
-  pinDomMap.forEach((el) => el.remove());
+  pinDomMap.forEach(({ el }) => el.remove());
   pinDomMap.clear();
 
   const pinnedShops = shopsData.filter(
