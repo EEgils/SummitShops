@@ -316,7 +316,7 @@
                 <label>
                   Imgur Image URL (optional)
                   <input type="url" id="inputImageUrl" maxlength="300" placeholder="https://i.imgur.com/example.png" />
-                  <span class="field-hint">Right-click an image on Imgur and select <strong>Copy image link</strong> (<code>https://i.imgur.com/...</code>), not an album (<code>/a/...</code>) link.</span>
+                  <span class="field-hint">Paste a direct Imgur image link (i.imgur.com) so photos do not use database space.</span>
                 </label>
 
                 <label>
@@ -447,6 +447,38 @@
             <h1>Admin Control</h1>
             <p class="muted">Manage all shops, listings, locations, and shop creation blocks.</p>
           </div>
+        </div>
+
+        <!-- Grant / Revoke Admin Access -->
+        <div class="panel admin-block-card">
+          <div class="panel-header">
+            <div>
+              <h2>Grant Admin Access</h2>
+              <p class="muted">Give another user full admin powers (edit/remove shops &amp; posts, move pins, block users, grant admin).</p>
+            </div>
+          </div>
+
+          <form id="adminGrantForm" class="admin-block-form">
+            <select id="adminGrantUserSelect" aria-label="Select User to Grant Admin">
+              <option value="">Select player from existing shops...</option>
+            </select>
+            <input
+              type="text"
+              id="adminGrantUserIdInput"
+              placeholder="Or paste User UUID..."
+              autocomplete="off"
+            />
+            <input
+              type="text"
+              id="adminGrantLabelInput"
+              maxlength="60"
+              placeholder="Discord username / label (optional)..."
+              autocomplete="off"
+            />
+            <button type="submit" class="btn btn-primary">Make Admin</button>
+          </form>
+
+          <div id="adminUsersList" class="admin-list" style="margin-top: 14px;"></div>
         </div>
 
         <!-- Block User From Adding Shops -->
