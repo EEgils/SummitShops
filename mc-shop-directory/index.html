@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Minecraft Shop Directory</title>
+  <link rel="stylesheet" href="style.css" />
+  <!-- Supabase JS v2 CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <!-- Demo / Setup Banner (hidden automatically once config.js is filled in) -->
+  <div id="setupBanner" class="setup-banner hidden">
+    <span><strong>Preview Mode:</strong> Showing sample data. Add your Supabase URL &amp; Key in <code>config.js</code> to enable live listings and Discord login.</span>
+  </div>
+
+  <!-- Top Navigation -->
+  <header class="navbar">
+    <div class="container nav-inner">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">⛏️</span>
+        <div>
+          <h1 id="serverTitle">Server Market</h1>
+          <p class="brand-sub" id="statsSubtitle">Loading shops &amp; items...</p>
+        </div>
+      </div>
+
+      <div class="nav-actions" id="authControls">
+        <!-- Populated dynamically by app.js -->
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- View Switcher Tabs -->
+    <div class="view-tabs">
+      <button class="tab-btn active" data-view="items" id="tabItems">Browse Items</button>
+      <button class="tab-btn" data-view="shops" id="tabShops">All Shops</button>
+    </div>
+
+    <!-- Search & Filter Bar (Items View) -->
+    <section id="itemsControls" class="controls-bar">
+      <div class="search-wrap">
+        <input
+          type="text"
+          id="searchInput"
+          placeholder="Search items, enchantments, shops, or player names..."
+          autocomplete="off"
+        />
+      </div>
+
+      <div class="filter-group">
+        <select id="categoryFilter" aria-label="Filter by category">
+          <option value="all">All Categories</option>
+          <option value="Blocks">Blocks</option>
+          <option value="Tools & Armor">Tools &amp; Armor</option>
+          <option value="Enchanted Books">Enchanted Books</option>
+          <option value="Redstone & Farms">Redstone &amp; Farms</option>
+          <option value="Food & Potions">Food &amp; Potions</option>
+          <option value="Mob Drops">Mob Drops</option>
+          <option value="Collectibles & Rare">Collectibles &amp; Rare</option>
+          <option value="Other">Other</option>
+        </select>
+
+        <select id="stockFilter" aria-label="Filter by stock">
+          <option value="all">Any Stock</option>
+          <option value="in_stock">In Stock Only</option>
+          <option value="low_stock">Low Stock</option>
+          <option value="out_of_stock">Out of Stock</option>
+        </select>
+
+        <select id="sortFilter" aria-label="Sort items">
+          <option value="newest">Sort: Newest</option>
+          <option value="price_asc">Price: Low to High</option>
+          <option value="price_desc">Price: High to Low</option>
+          <option value="name_asc">Name: A to Z</option>
+        </select>
+      </div>
+    </section>
+
+    <!-- Active Shop Filter Chip -->
+    <div id="activeShopFilterBar" class="active-filter-bar hidden">
+      <span>Filtering by shop: <strong id="activeShopFilterName"></strong></span>
+      <button id="clearShopFilterBtn" class="btn btn-sm btn-ghost">Clear Filter ✕</button>
+    </div>
+
+    <!-- Items Grid -->
+    <section id="itemsView">
+      <div id="itemsGrid" class="cards-grid"></div>
+      <div id="itemsEmpty" class="empty-state hidden">
+        <h3>No matching items found</h3>
+        <p>Try clearing your filters or sign in with Discord to list your own shop stock.</p>
+      </div>
+    </section>
+
+    <!-- Shops Grid -->
+    <section id="shopsView" class="hidden">
+      <div id="shopsGrid" class="cards-grid"></div>
+      <div id="shopsEmpty" class="empty-state hidden">
+        <h3>No shops registered yet</h3>
+        <p>Sign in with Discord and click <strong>My Shop</strong> to register the first shop!</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Manage My Shop Modal -->
+  <div id="shopModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="modalTitle">Manage My Shop</h2>
+        <button id="closeModalBtn" class="icon-btn" aria-label="Close modal">✕</button>
+      </div>
+
+      <div class="modal-tabs">
+        <button class="modal-tab-btn active" data-modal-tab="profile">1. Shop Profile</button>
+        <button class="modal-tab-btn" data-modal-tab="listings">2. My Items (<span id="myItemsCount">0</span>)</button>
+      </div>
+
+      <!-- Modal Tab 1: Shop Profile -->
+      <div id="modalTabProfile" class="modal-body">
+        <form id="shopProfileForm" class="form-stack">
+          <div class="form-row">
+            <label>
+              Shop Name *
+              <input type="text" id="inputShopName" required maxlength="60" placeholder="e.g., Essentials Market" />
+            </label>
+            <label>
+              Minecraft Username (IGN) *
+              <input type="text" id="inputMcUsername" required maxlength="32" placeholder="e.g., Steve" />
+            </label>
+          </div>
+
+          <div class="form-row">
+            <label>
+              Coordinates / Warp *
+              <input type="text" id="inputCoordinates" required maxlength="60" placeholder="e.g., X: 265, Z: -25 or /warp mall" />
+            </label>
+            <label>
+              Dimension
+              <select id="inputDimension">
+                <option value="Overworld">Overworld</option>
+                <option value="Nether">Nether</option>
+                <option value="The End">The End</option>
+                <option value="Spawn / Hub">Spawn / Hub</option>
+              </select>
+            </label>
+          </div>
+
+          <label>
+            Shop Description (optional)
+            <textarea id="inputDescription" rows="2" maxlength="200" placeholder="Short description, directions, or trading rules..."></textarea>
+          </label>
+
+          <label class="checkbox-label">
+            <input type="checkbox" id="inputIsOpen" checked />
+            <span>Shop is currently <strong>OPEN</strong></span>
+          </label>
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary" id="saveShopBtn">Save Shop Profile</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Modal Tab 2: My Items -->
+      <div id="modalTabListings" class="modal-body hidden">
+        <div id="needShopNotice" class="notice-box hidden">
+          Please save your <strong>Shop Profile</strong> first before adding items.
+        </div>
+
+        <div id="itemManagementArea">
+          <form id="itemForm" class="form-stack item-form-box">
+            <input type="hidden" id="editItemId" value="" />
+            <div class="form-header-row">
+              <h3 id="itemFormHeading">Add New Item</h3>
+              <button type="button" id="cancelEditBtn" class="btn btn-sm btn-ghost hidden">Cancel Edit</button>
+            </div>
+
+            <div class="form-row">
+              <label>
+                Item Name *
+                <input type="text" id="inputItemName" required maxlength="80" placeholder="e.g., Mending Book, Shulker Box" />
+              </label>
+              <label>
+                Category
+                <select id="inputItemCategory">
+                  <option value="Blocks">Blocks</option>
+                  <option value="Tools & Armor">Tools &amp; Armor</option>
+                  <option value="Enchanted Books">Enchanted Books</option>
+                  <option value="Redstone & Farms">Redstone &amp; Farms</option>
+                  <option value="Food & Potions">Food &amp; Potions</option>
+                  <option value="Mob Drops">Mob Drops</option>
+                  <option value="Collectibles & Rare">Collectibles &amp; Rare</option>
+                  <option value="Other" selected>Other</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="form-row three-col">
+              <label>
+                Qty per Purchase *
+                <input type="number" id="inputItemQty" required min="1" max="9999" value="1" />
+              </label>
+              <label>
+                Price *
+                <input type="number" id="inputItemPrice" required min="0" step="any" placeholder="e.g., 5" />
+              </label>
+              <label>
+                Currency *
+                <input type="text" id="inputItemCurrency" required maxlength="25" placeholder="Diamonds" />
+              </label>
+            </div>
+
+            <div class="form-row">
+              <label>
+                Stock Status
+                <select id="inputItemStock">
+                  <option value="in_stock">In Stock</option>
+                  <option value="low_stock">Low Stock</option>
+                  <option value="out_of_stock">Out of Stock</option>
+                </select>
+              </label>
+              <label>
+                Notes / Enchantments (optional)
+                <input type="text" id="inputItemNotes" maxlength="120" placeholder="e.g., Unbreaking III, Protection IV" />
+              </label>
+            </div>
+
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary" id="saveItemBtn">Publish Item</button>
+            </div>
+          </form>
+
+          <div class="my-items-list-wrap">
+            <h3>Your Listed Items</h3>
+            <div id="myItemsList" class="my-items-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
