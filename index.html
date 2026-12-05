@@ -35,6 +35,7 @@
           <a href="#shops" class="nav-link" data-route="shops">Shops</a>
           <a href="#map" class="nav-link" data-route="map">3D Map</a>
           <a href="#profile" class="nav-link hidden" data-route="profile" id="navProfileLink">Profile</a>
+          <a href="#admin" class="nav-link hidden" data-route="admin" id="navAdminLink">Admin</a>
         </nav>
       </div>
 
@@ -55,7 +56,7 @@
           <input
             type="text"
             id="homeSearchInput"
-            placeholder="Search for mending, shulker boxes, rockets, or a player..."
+            placeholder="Search for mending, shulker boxes, rockets, plot, or player..."
             autocomplete="off"
           />
           <button type="submit" class="btn btn-primary">Search</button>
@@ -66,7 +67,7 @@
           <button type="button" class="pill" data-cat="Blocks">Blocks</button>
           <button type="button" class="pill" data-cat="Tools & Armor">Tools &amp; Armor</button>
           <button type="button" class="pill" data-cat="Enchanted Books">Enchanted Books</button>
-          <button type="button" class="pill" data-cat="Redstone & Farms">Redstone &amp; Farms</button>
+          <button type="button" class="pill" data-cat="Redstone">Redstone</button>
           <button type="button" class="pill" data-cat="Food & Potions">Food &amp; Potions</button>
           <button type="button" class="pill" data-cat="Mob Drops">Mob Drops</button>
           <button type="button" class="pill" data-cat="Collectibles & Rare">Collectibles &amp; Rare</button>
@@ -104,7 +105,7 @@
           type="text"
           id="searchInput"
           class="toolbar-search"
-          placeholder="Filter by item, enchantment, shop, or owner..."
+          placeholder="Filter by item, enchantment, shop, plot, or owner..."
           autocomplete="off"
         />
 
@@ -114,7 +115,7 @@
             <option value="Blocks">Blocks</option>
             <option value="Tools & Armor">Tools &amp; Armor</option>
             <option value="Enchanted Books">Enchanted Books</option>
-            <option value="Redstone & Farms">Redstone &amp; Farms</option>
+            <option value="Redstone">Redstone</option>
             <option value="Food & Potions">Food &amp; Potions</option>
             <option value="Mob Drops">Mob Drops</option>
             <option value="Collectibles & Rare">Collectibles &amp; Rare</option>
@@ -159,7 +160,7 @@
           type="text"
           id="shopSearchInput"
           class="inline-search"
-          placeholder="Search shops or owners..."
+          placeholder="Search shops, plots, or owners..."
           autocomplete="off"
         />
       </div>
@@ -182,7 +183,7 @@
             type="text"
             id="mapSearchInput"
             class="map-search-input"
-            placeholder="Filter pins by shop, owner, or item..."
+            placeholder="Filter pins by shop, plot, owner, or item..."
             autocomplete="off"
           />
           <button type="button" class="btn btn-sm btn-ghost" id="mapTopViewBtn">Top View</button>
@@ -190,7 +191,7 @@
         </div>
       </div>
 
-      <!-- Pin Placement Banner (visible only when owner is placing a pin) -->
+      <!-- Pin Placement Banner (visible only when owner or admin is placing a pin) -->
       <div id="pinModeBanner" class="pin-mode-banner hidden">
         <div class="pin-mode-text">
           <strong id="pinModeTitle">Placing pin for Shop</strong>
@@ -214,12 +215,13 @@
               <div class="loader-bar-track">
                 <div class="loader-bar-fill" id="mapLoaderBar"></div>
               </div>
-              <div class="muted" id="mapLoaderSub">Downloading map.glb</div>
+              <div class="muted" id="mapLoaderSub">Loading map.glb</div>
             </div>
           </div>
 
           <!-- Selected Shop Floating Card -->
           <div id="mapShopPopup" class="map-shop-popup hidden">
+            <img id="popupShopImg" class="popup-shop-img hidden" src="" alt="" />
             <div class="popup-head">
               <div>
                 <h3 id="popupShopName">Shop Name</h3>
@@ -250,6 +252,11 @@
       </div>
 
       <div id="profileSignedIn" class="hidden">
+        <!-- Blocked Banner -->
+        <div id="blockedUserBanner" class="blocked-banner hidden">
+          <strong>Shop creation &amp; editing restricted:</strong> Your account has been blocked from adding or modifying shops by an admin.
+        </div>
+
         <!-- Profile Header -->
         <div class="profile-banner">
           <div class="profile-identity">
@@ -291,25 +298,26 @@
                   </label>
                   <label>
                     Minecraft Username (IGN)
-                    <input type="text" id="inputMcUsername" required maxlength="32" placeholder="e.g., Steve" />
+                    <input type="text" id="inputMcUsername" required maxlength="32" placeholder="e.g., qAcidic" />
                   </label>
                 </div>
 
                 <div class="form-grid-2">
                   <label>
-                    Coordinates / Warp
-                    <input type="text" id="inputCoordinates" required maxlength="60" placeholder="e.g., 265, -25 or /warp mall" />
+                    Coordinates
+                    <input type="text" id="inputCoordinates" required maxlength="60" placeholder="e.g., 162 78" />
                   </label>
                   <label>
-                    Dimension
-                    <select id="inputDimension">
-                      <option value="Overworld">Overworld</option>
-                      <option value="Nether">Nether</option>
-                      <option value="The End">The End</option>
-                      <option value="Spawn / Hub">Spawn / Hub</option>
-                    </select>
+                    Plot Number
+                    <input type="text" id="inputPlotNumber" maxlength="32" placeholder="e.g., Plot D-02" />
                   </label>
                 </div>
+
+                <label>
+                  Imgur Image URL (optional)
+                  <input type="url" id="inputImageUrl" maxlength="300" placeholder="https://i.imgur.com/example.png" />
+                  <span class="field-hint">Paste a direct Imgur image link (i.imgur.com) so photos do not use database space.</span>
+                </label>
 
                 <label>
                   Description
@@ -365,7 +373,7 @@
                       <option value="Blocks">Blocks</option>
                       <option value="Tools & Armor">Tools &amp; Armor</option>
                       <option value="Enchanted Books">Enchanted Books</option>
-                      <option value="Redstone & Farms">Redstone &amp; Farms</option>
+                      <option value="Redstone">Redstone</option>
                       <option value="Food & Potions">Food &amp; Potions</option>
                       <option value="Mob Drops">Mob Drops</option>
                       <option value="Collectibles & Rare">Collectibles &amp; Rare</option>
@@ -385,7 +393,17 @@
                   </label>
                   <label>
                     Currency
-                    <input type="text" id="inputItemCurrency" required maxlength="25" placeholder="raw_gold" />
+                    <select id="inputItemCurrencyType">
+                      <option value="au" selected>au</option>
+                      <option value="other">Other</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div id="customCurrencyRow" class="hidden">
+                  <label>
+                    Other Currency Name
+                    <input type="text" id="inputItemCurrencyCustom" maxlength="25" placeholder="e.g., diamonds, heavy_core" />
                   </label>
                 </div>
 
@@ -411,6 +429,130 @@
 
               <div id="myItemsList" class="manage-items-list"></div>
             </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== ADMIN PAGE (the.acidic) ==================== -->
+    <section id="page-admin" class="page-view hidden">
+      <div id="adminDeniedBox" class="empty-box hidden">
+        <h2>Admin access required</h2>
+        <p class="muted" style="margin-top: 6px;">This panel is restricted to Discord account <code>the.acidic</code>.</p>
+      </div>
+
+      <div id="adminPanelContent" class="hidden">
+        <div class="page-header">
+          <div>
+            <h1>Admin Control</h1>
+            <p class="muted">Manage all shops, listings, locations, and shop creation blocks.</p>
+          </div>
+        </div>
+
+        <!-- Block User From Adding Shops -->
+        <div class="panel admin-block-card">
+          <div class="panel-header">
+            <div>
+              <h2>Block User From Adding Shops</h2>
+              <p class="muted">Select a player's shop or enter their Owner UUID to block or unblock them.</p>
+            </div>
+          </div>
+
+          <form id="adminBlockForm" class="admin-block-form">
+            <select id="adminBlockUserSelect" aria-label="Player">
+              <option value="">Select player from existing shops...</option>
+            </select>
+            <input
+              type="text"
+              id="adminBlockUserIdInput"
+              placeholder="Or paste Owner UUID..."
+              autocomplete="off"
+            />
+            <input
+              type="text"
+              id="adminBlockReasonInput"
+              maxlength="120"
+              placeholder="Reason (optional)..."
+              autocomplete="off"
+            />
+            <button type="submit" class="btn btn-danger">Block User</button>
+          </form>
+
+          <div id="adminBlockedList" class="admin-list" style="margin-top: 14px;"></div>
+        </div>
+
+        <!-- All Shops Management -->
+        <div class="panel" style="margin-top: 20px;">
+          <div class="panel-header">
+            <h2>All Shops (<span id="adminShopsCount">0</span>)</h2>
+            <input
+              type="text"
+              id="adminShopSearch"
+              class="inline-search"
+              placeholder="Search any shop, plot, or owner..."
+              autocomplete="off"
+            />
+          </div>
+
+          <div id="adminShopsList" class="admin-list"></div>
+        </div>
+
+        <!-- Selected Shop Editor & Items (Admin) -->
+        <div id="adminShopEditorBox" class="panel hidden" style="margin-top: 20px;">
+          <div class="panel-header">
+            <h2 id="adminEditShopHeading">Edit Shop</h2>
+            <button type="button" class="btn btn-sm btn-ghost" id="adminCloseEditorBtn">Close</button>
+          </div>
+
+          <form id="adminShopEditForm" class="form-stack">
+            <input type="hidden" id="adminEditShopId" value="" />
+            <div class="form-grid-2">
+              <label>
+                Shop Name
+                <input type="text" id="adminInputShopName" required maxlength="60" />
+              </label>
+              <label>
+                Minecraft Username (IGN)
+                <input type="text" id="adminInputMcUsername" required maxlength="32" />
+              </label>
+            </div>
+
+            <div class="form-grid-2">
+              <label>
+                Coordinates (Location)
+                <input type="text" id="adminInputCoordinates" required maxlength="60" />
+              </label>
+              <label>
+                Plot Number
+                <input type="text" id="adminInputPlotNumber" maxlength="32" />
+              </label>
+            </div>
+
+            <label>
+              Imgur Image URL
+              <input type="url" id="adminInputImageUrl" maxlength="300" />
+            </label>
+
+            <label>
+              Description
+              <textarea id="adminInputDescription" rows="2" maxlength="200"></textarea>
+            </label>
+
+            <div class="form-footer">
+              <label class="checkbox-row">
+                <input type="checkbox" id="adminInputIsOpen" />
+                <span>Shop is open</span>
+              </label>
+              <div style="display: flex; gap: 8px;">
+                <button type="button" class="btn btn-ghost" id="adminMovePinBtn">Move 3D Pin</button>
+                <button type="submit" class="btn btn-primary">Save Changes</button>
+              </div>
+            </div>
+          </form>
+
+          <div style="margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border);">
+            <h3 style="font-size: 0.98rem; margin-bottom: 10px;">Shop Posts &amp; Items</h3>
+            <div id="adminShopItemsList" class="admin-list"></div>
           </div>
         </div>
       </div>

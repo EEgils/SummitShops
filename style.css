@@ -1,5 +1,5 @@
 /* ============================================================
-   SUMMITSHOPS V3 — CLEAN EDITORIAL STONE THEME + 3D MAP
+   SUMMITSHOPS V4 — CLEAN EDITORIAL STONE THEME + 3D MAP + ADMIN
    ============================================================ */
 
 :root {
@@ -62,7 +62,6 @@ a {
   padding: 0 20px;
 }
 
-/* Setup Banner */
 .setup-banner {
   background: #272009;
   border-bottom: 1px solid #52400e;
@@ -79,7 +78,16 @@ a {
   border-radius: 4px;
 }
 
-/* Top Navigation */
+.blocked-banner {
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  color: #fca5a5;
+  padding: 12px 16px;
+  border-radius: var(--radius);
+  margin-bottom: 20px;
+  font-size: 0.9rem;
+}
+
 .topbar {
   background: rgba(17, 17, 19, 0.92);
   backdrop-filter: blur(8px);
@@ -175,7 +183,6 @@ a {
   object-fit: cover;
 }
 
-/* Buttons */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -192,6 +199,11 @@ a {
   white-space: nowrap;
 }
 
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .btn-sm {
   padding: 5px 10px;
   font-size: 0.8rem;
@@ -202,7 +214,7 @@ a {
   color: var(--primary-text);
 }
 
-.btn-primary:hover {
+.btn-primary:hover:not(:disabled) {
   background: var(--primary-hover);
 }
 
@@ -211,7 +223,7 @@ a {
   color: #ffffff;
 }
 
-.btn-discord:hover {
+.btn-discord:hover:not(:disabled) {
   background: var(--discord-hover);
 }
 
@@ -221,7 +233,7 @@ a {
   color: var(--muted);
 }
 
-.btn-ghost:hover {
+.btn-ghost:hover:not(:disabled) {
   background: var(--surface-2);
   color: var(--text);
   border-color: var(--border-strong);
@@ -233,19 +245,17 @@ a {
   color: #f87171;
 }
 
-.btn-danger:hover {
+.btn-danger:hover:not(:disabled) {
   background: var(--red);
   border-color: var(--red);
   color: #ffffff;
 }
 
-/* Page Shell */
 .page-shell {
   padding-top: 28px;
   padding-bottom: 72px;
 }
 
-/* Home Hero */
 .hero {
   padding: 36px 0 42px;
   border-bottom: 1px solid var(--border);
@@ -317,7 +327,6 @@ a {
   background: var(--surface-2);
 }
 
-/* Section Blocks */
 .section-block {
   margin-bottom: 42px;
 }
@@ -344,7 +353,6 @@ a {
   color: var(--text);
 }
 
-/* Page Header & Toolbar */
 .page-header {
   display: flex;
   align-items: flex-end;
@@ -383,6 +391,7 @@ a {
 
 input[type="text"],
 input[type="number"],
+input[type="url"],
 select,
 textarea {
   width: 100%;
@@ -407,6 +416,11 @@ textarea:focus {
   border-color: var(--border-strong);
 }
 
+.field-hint {
+  font-size: 0.75rem;
+  color: var(--dim);
+}
+
 .filter-chip-bar {
   display: flex;
   align-items: center;
@@ -419,7 +433,6 @@ textarea:focus {
   font-size: 0.88rem;
 }
 
-/* Item & Shop Grids */
 .item-grid,
 .shop-grid {
   display: grid;
@@ -436,10 +449,20 @@ textarea:focus {
   flex-direction: column;
   gap: 12px;
   transition: border-color 0.15s;
+  overflow: hidden;
 }
 
 .card:hover {
   border-color: var(--border-strong);
+}
+
+.shop-cover-img {
+  width: calc(100% + 32px);
+  margin: -16px -16px 0 -16px;
+  height: 156px;
+  object-fit: cover;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
 }
 
 .card-head {
@@ -468,7 +491,6 @@ textarea:focus {
   margin-top: 2px;
 }
 
-/* Status Tags */
 .status-tag {
   font-family: var(--mono);
   font-size: 0.7rem;
@@ -598,7 +620,7 @@ textarea:focus {
   color: #111113;
 }
 
-/* ==================== 3D MAP PAGE ==================== */
+/* 3D Map */
 .map-header {
   display: flex;
   align-items: flex-end;
@@ -784,7 +806,7 @@ textarea:focus {
   position: absolute;
   left: 16px;
   bottom: 16px;
-  width: 300px;
+  width: 310px;
   max-width: calc(100% - 32px);
   background: rgba(24, 24, 27, 0.96);
   border: 1px solid var(--border-strong);
@@ -795,6 +817,15 @@ textarea:focus {
   gap: 10px;
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
   z-index: 25;
+  overflow: hidden;
+}
+
+.popup-shop-img {
+  width: calc(100% + 28px);
+  margin: -14px -14px 0 -14px;
+  height: 128px;
+  object-fit: cover;
+  border-bottom: 1px solid var(--border);
 }
 
 .popup-head {
@@ -827,6 +858,7 @@ textarea:focus {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .popup-actions {
@@ -834,7 +866,7 @@ textarea:focus {
   gap: 8px;
 }
 
-/* Profile Page */
+/* Profile */
 .profile-banner {
   display: flex;
   align-items: center;
@@ -939,6 +971,7 @@ textarea:focus {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
+  flex-wrap: wrap;
   margin-bottom: 16px;
 }
 
@@ -1077,6 +1110,49 @@ textarea:focus {
   flex-wrap: wrap;
 }
 
+/* Admin Panel */
+.admin-block-form {
+  display: grid;
+  grid-template-columns: 1.2fr 1.2fr 1.2fr auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.admin-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.admin-row-meta strong {
+  display: block;
+  font-size: 0.92rem;
+}
+
+.admin-row-meta span {
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-family: var(--mono);
+}
+
+.admin-row-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
 .empty-box {
   text-align: center;
   padding: 44px 20px;
@@ -1086,7 +1162,6 @@ textarea:focus {
   color: var(--muted);
 }
 
-/* Toast */
 .toast {
   position: fixed;
   bottom: 20px;
@@ -1099,6 +1174,12 @@ textarea:focus {
   font-size: 0.88rem;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
   z-index: 200;
+}
+
+@media (max-width: 860px) {
+  .admin-block-form {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 800px) {

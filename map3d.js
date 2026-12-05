@@ -1,5 +1,5 @@
 // ============================================================
-// SUMMITSHOPS V3 — 3D SPAWN MAP VIEWER (SOFT EVEN LIGHTING)
+// SUMMITSHOPS V4 — 3D SPAWN MAP VIEWER (SOFT EVEN LIGHTING)
 // ============================================================
 
 import * as THREE from "three";
@@ -23,34 +23,30 @@ let defaultCamPos = new THREE.Vector3(120, 100, 120);
 let shopsData = [];
 let itemsData = [];
 let currentUserId = null;
+let isAdminUser = false;
 let selectedShopId = null;
 let filterQuery = "";
 
-// Pin placement state
-let placingShop = null; // shop object being pinned
-let draftCoords = null; // { x, y, z }
+let placingShop = null;
+let draftCoords = null;
 let onPinSaveCallback = null;
 let onPinCancelCallback = null;
 let onViewStockCallback = null;
 let onCopyCoordsCallback = null;
 
-// Three.js objects for beacons & draft marker
 let beaconGroup = null;
 let draftBeacon = null;
-const pinDomMap = new Map(); // shopId -> { el, shop, beacon }
+const pinDomMap = new Map();
 let draftPinEl = null;
 
-// Raycasting & drag detection
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
 let downX = 0;
 let downY = 0;
 
-// Camera smooth focus animation
 let animTargetPos = null;
 let animTargetLook = null;
 
-// DOM refs
 const viewportEl = document.getElementById("mapViewport");
 const canvasEl = document.getElementById("mapCanvas");
 const pinsLayerEl = document.getElementById("mapPinsLayer");
@@ -70,6 +66,7 @@ const confirmPinBtn = document.getElementById("confirmPinBtn");
 const cancelPinBtn = document.getElementById("cancelPinBtn");
 
 const popupEl = document.getElementById("mapShopPopup");
+const popupShopImg = document.getElementById("popupShopImg");
 const popupShopName = document.getElementById("popupShopName");
 const popupShopOwner = document.getElementById("popupShopOwner");
 const popupShopDesc = document.getElementById("popupShopDesc");
@@ -102,7 +99,6 @@ function initScene() {
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.toneMappingExposure = 1.0;
 
-  // Soft, low-contrast wrap lighting so faces have subtle depth without harsh light/dark contrast
   const hemiLight = new THREE.HemisphereLight(0xffffff, 0xb4b4bc, 1.35);
   hemiLight.position.set(0, 300, 0);
   scene.add(hemiLight);
@@ -126,13 +122,11 @@ function initScene() {
   controls.minDistance = 8;
   controls.maxDistance = 1200;
 
-  // Cancel auto-focus animation if user grabs camera
   controls.addEventListener("start", () => {
     animTargetPos = null;
     animTargetLook = null;
   });
 
-  // Load Draco-compressed GLB
   const dracoLoader = new DRACOLoader();
   dracoLoader.setDecoderPath("https://cdn.jsdelivr.net/npm/three@0.172.0/examples/jsm/libs/draco/gltf/");
 
@@ -146,7 +140,6 @@ function initScene() {
 
       const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
-      // Force solid/cutout blocks into the opaque pass & keep mipmaps for smooth distant shading
       mapRoot.traverse((obj) => {
         if (obj.isMesh && obj.material) {
           const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
@@ -183,7 +176,6 @@ function initScene() {
 
       scene.add(mapRoot);
 
-      // Fit camera to model bounds
       const box = new THREE.Box3().setFromObject(mapRoot);
       box.getCenter(modelCenter);
       box.getSize(modelSize);
@@ -205,15 +197,15 @@ function initScene() {
       rebuildPins();
     },
     (xhr) => {
-      if (xhr.lengthComputable && xhr.total > 0) {
+      const mb = (xhr.loaded / (1024 * 1024)).toFixed(1);
+      if (xhr.lengthComputable && xhr.total > 0 && xhr.loaded <= xhr.total) {
         const pct = Math.min(100, Math.round((xhr.loaded / xhr.total) * 100));
         loaderBarEl.style.width = `${pct}%`;
-        const mb = (xhr.loaded / (1024 * 1024)).toFixed(1);
         const totalMb = (xhr.total / (1024 * 1024)).toFixed(1);
         loaderSubEl.textContent = `Downloading ${MODEL_URL} (${mb} / ${totalMb} MB)`;
       } else {
-        const mb = (xhr.loaded / (1024 * 1024)).toFixed(1);
-        loaderSubEl.textContent = `Downloading ${MODEL_URL} (${mb} MB)...`;
+        loaderBarEl.style.width = "65%";
+        loaderSubEl.textContent = `Loading ${MODEL_URL} (${mb} MB)...`;
       }
     },
     (err) => {
@@ -224,7 +216,6 @@ function initScene() {
     }
   );
 
-  // Pointer listeners for click-to-drop pin
   canvasEl.addEventListener("pointerdown", (e) => {
     downX = e.clientX;
     downY = e.clientY;
@@ -233,7 +224,7 @@ function initScene() {
   canvasEl.addEventListener("pointerup", (e) => {
     if (!placingShop || !mapRoot) return;
     const dist = Math.hypot(e.clientX - downX, e.clientY - downY);
-    if (dist > 6) return; // User was dragging/orbiting, not clicking
+    if (dist > 6) return;
 
     const rect = canvasEl.getBoundingClientRect();
     pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -292,7 +283,7 @@ function createBeaconMesh(x, y, z, colorHex) {
 function matchesMapFilter(shop) {
   if (!filterQuery) return true;
   const q = filterQuery.toLowerCase();
-  const shopText = [shop.shop_name, shop.mc_username, shop.coordinates, shop.description]
+  const shopText = [shop.shop_name, shop.mc_username, shop.coordinates, shop.plot_number, shop.description]
     .filter(Boolean)
     .join(" ")
     .toLowerCase();
@@ -311,7 +302,6 @@ function matchesMapFilter(shop) {
 function rebuildPins() {
   if (!initialized) return;
 
-  // Clear existing 3D beacons (keep draft beacon separate)
   while (beaconGroup.children.length > 0) {
     beaconGroup.remove(beaconGroup.children[0]);
   }
@@ -332,7 +322,8 @@ function rebuildPins() {
     btn.type = "button";
     btn.className = `map-pin ${shop.id === selectedShopId ? "selected" : ""}`;
     btn.innerHTML = `<span class="pin-dot ${shop.is_open ? "" : "closed"}"></span><span></span>`;
-    btn.querySelector("span:last-child").textContent = shop.shop_name;
+    const label = shop.plot_number ? `${shop.shop_name} (${shop.plot_number})` : shop.shop_name;
+    btn.querySelector("span:last-child").textContent = label;
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
       if (placingShop) return;
@@ -408,7 +399,6 @@ function animate() {
   requestAnimationFrame(animate);
   if (!initialized) return;
 
-  // Smooth camera focus transition
   if (animTargetPos && animTargetLook) {
     camera.position.lerp(animTargetPos, 0.08);
     controls.target.lerp(animTargetLook, 0.08);
@@ -423,6 +413,26 @@ function animate() {
   updatePinPositions();
 }
 
+function normalizeImgurUrl(url) {
+  if (!url) return "";
+  const trimmed = String(url).trim();
+  if (!/^https?:\/\//i.test(trimmed)) return "";
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.toLowerCase();
+    if (host === "i.imgur.com") return parsed.href;
+    if (host === "imgur.com" || host === "www.imgur.com") {
+      const id = parsed.pathname.replace(/^\/+/, "").split("/")[0];
+      if (id && !id.startsWith("a/") && !id.startsWith("gallery/")) {
+        return `https://i.imgur.com/${id}.jpg`;
+      }
+    }
+    return parsed.href;
+  } catch {
+    return "";
+  }
+}
+
 function selectShop(shopId, focusCamera = false) {
   selectedShopId = shopId;
   const shop = shopsData.find((s) => s.id === shopId);
@@ -432,22 +442,33 @@ function selectShop(shopId, focusCamera = false) {
     return;
   }
 
+  const safeImg = normalizeImgurUrl(shop.image_url);
+  if (safeImg) {
+    popupShopImg.src = safeImg;
+    popupShopImg.alt = shop.shop_name || "Shop preview";
+    popupShopImg.classList.remove("hidden");
+  } else {
+    popupShopImg.src = "";
+    popupShopImg.classList.add("hidden");
+  }
+
   const itemCount = itemsData.filter((i) => i.shop_id === shop.id).length;
+  const plotPart = shop.plot_number ? ` · ${shop.plot_number}` : "";
   popupShopName.textContent = shop.shop_name;
-  popupShopOwner.textContent = `${shop.mc_username} · ${itemCount} item${itemCount === 1 ? "" : "s"}`;
+  popupShopOwner.textContent = `${shop.mc_username}${plotPart} · ${itemCount} item${itemCount === 1 ? "" : "s"}`;
   popupShopDesc.textContent = shop.description || "";
   popupShopDesc.classList.toggle("hidden", !shop.description);
 
   popupShopStatus.textContent = shop.is_open ? "Open" : "Closed";
   popupShopStatus.className = `status-tag ${shop.is_open ? "status-open" : "status-closed"}`;
 
-  popupShopCoords.textContent = `${shop.coordinates} · ${shop.dimension}`;
+  popupShopCoords.textContent = shop.coordinates;
   popupShopCoords.onclick = () => onCopyCoordsCallback && onCopyCoordsCallback(shop.coordinates);
 
   popupViewStockBtn.onclick = () => onViewStockCallback && onViewStockCallback(shop.id);
 
-  const isOwner = currentUserId && (shop.owner_id || shop.id) === currentUserId;
-  popupMovePinBtn.classList.toggle("hidden", !isOwner);
+  const canMovePin = Boolean(isAdminUser || (currentUserId && (shop.owner_id || shop.id) === currentUserId));
+  popupMovePinBtn.classList.toggle("hidden", !canMovePin);
   popupMovePinBtn.onclick = () => startPinPlacement(shop, onPinSaveCallback, null);
 
   popupEl.classList.remove("hidden");
@@ -473,7 +494,7 @@ function startPinPlacement(shop, onSave, onCancel) {
   viewportEl.classList.add("placing-pin");
   pinModeBanner.classList.remove("hidden");
   pinModeTitle.textContent = `Placing pin for ${shop.shop_name}`;
-  pinModeHint.textContent = "Click directly on your shop building in the 3D map to drop a pin.";
+  pinModeHint.textContent = "Click directly on the shop building in the 3D map to drop a pin.";
   confirmPinBtn.classList.add("hidden");
 
   if (shop.map_x !== null && shop.map_x !== undefined) {
@@ -490,7 +511,6 @@ function exitPinPlacement() {
   updateDraftMarker();
 }
 
-// Toolbar buttons
 resetViewBtn.addEventListener("click", () => {
   animTargetPos = defaultCamPos.clone();
   animTargetLook = modelCenter.clone();
@@ -528,17 +548,17 @@ cancelPinBtn.addEventListener("click", () => {
   if (cb) cb();
 });
 
-// Expose clean API to app.js
 window.SummitMap = {
   open() {
     initScene();
     setTimeout(handleResize, 30);
     rebuildPins();
   },
-  setData({ shops, items, userId, onViewStock, onCopyCoords, onPinSave }) {
+  setData({ shops, items, userId, isAdmin, onViewStock, onCopyCoords, onPinSave }) {
     shopsData = shops || [];
     itemsData = items || [];
     currentUserId = userId || null;
+    isAdminUser = Boolean(isAdmin);
     if (onViewStock) onViewStockCallback = onViewStock;
     if (onCopyCoords) onCopyCoordsCallback = onCopyCoords;
     if (onPinSave) onPinSaveCallback = onPinSave;
