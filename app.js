@@ -177,25 +177,15 @@ function escapeHtml(str) {
     .replace(/'/g, "&#039;");
 }
 
-function getDiscordHandles() {
+function getDiscordHandle() {
   const meta = currentUser?.user_metadata || {};
-  const candidates = [
-    meta.user_name,
-    meta.preferred_username,
-    meta.username,
-    meta.slug,
-    meta.name,
-    meta.full_name,
-    meta.custom_claims?.global_name
-  ];
-  return candidates
-    .filter((v) => typeof v === "string" && v.trim().length > 0)
-    .map((v) => v.trim().toLowerCase());
+  return String(
+    meta.user_name || meta.preferred_username || meta.username || meta.name || ""
+  ).toLowerCase();
 }
 
 function isAdmin() {
-  if (!currentUser) return false;
-  return getDiscordHandles().includes(ADMIN_DISCORD_USERNAME);
+  return Boolean(currentUser && getDiscordHandle() === ADMIN_DISCORD_USERNAME);
 }
 
 function isCurrentUserBlocked() {
@@ -215,17 +205,10 @@ function normalizeImgurUrl(url) {
   try {
     const parsed = new URL(trimmed);
     const host = parsed.hostname.toLowerCase();
-    if (host === "i.imgur.com") {
-      return parsed.href;
-    }
+    if (host === "i.imgur.com") return parsed.href;
     if (host === "imgur.com" || host === "www.imgur.com") {
-      const parts = parsed.pathname.replace(/^\/+/, "").split("/").filter(Boolean);
-      if (!parts.length) return "";
-      if (parts[0] === "a" || parts[0] === "gallery") {
-        return "";
-      }
-      const id = parts[0].split(".")[0];
-      if (id) {
+      const id = parsed.pathname.replace(/^\/+/, "").split("/")[0];
+      if (id && !id.startsWith("a/") && !id.startsWith("gallery/")) {
         return `https://i.imgur.com/${id}.jpg`;
       }
     }
@@ -565,7 +548,7 @@ function shopCardHtml(shop) {
   const count = allItems.filter((i) => i.shop_id === shop.id).length;
   const safeImg = normalizeImgurUrl(shop.image_url);
   const coverHtml = safeImg
-    ? `<img class="shop-cover-img" src="${escapeHtml(safeImg)}" alt="${escapeHtml(shop.shop_name)}" loading="lazy" onerror="this.remove()" />`
+    ? `<img class="shop-cover-img" src="${escapeHtml(safeImg)}" alt="${escapeHtml(shop.shop_name)}" loading="lazy" />`
     : "";
   const mapBtn = hasMapPin(shop)
     ? `<button class="locate-btn" data-locate-shop="${escapeHtml(shop.id)}">3D Map</button>`
@@ -984,11 +967,21 @@ async function setUserBlocked(userId, block, labelName = "") {
 
   if (block) {
     const reason = adminBlockReasonInput.value.trim();
-    const { error } = await sb.from("blocked_users").upsert({
+    const rowData = {
       user_id: userId,
       discord_username: labelName || null,
       reason: reason || null
-    });
+    };
+    let { error } = await sb.from("blocked_users").upsert(rowData, { onConflict: "user_id" });
+    if (error) {
+      const ins = await sb.from("blocked_users").insert(rowData);
+      if (ins.error) {
+        const upd = await sb.from("blocked_users").update(rowData).eq("user_id", userId);
+        error = upd.error || ins.error;
+      } else {
+        error = null;
+      }
+    }
     if (error) return showToast("Failed to block user: " + error.message);
     adminBlockReasonInput.value = "";
     adminBlockUserIdInput.value = "";
