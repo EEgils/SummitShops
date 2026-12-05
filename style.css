@@ -1231,3 +1231,22 @@ textarea:focus {
     grid-template-columns: 1fr;
   }
 }
+
+.shop-preview-box {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.shop-preview-label {
+  font-family: var(--mono);
+  font-size: 0.74rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--dim);
+  margin-bottom: 10px;
+}
+
+.shop-preview-slot {
+  max-width: 340px;
+}
