@@ -1,5 +1,5 @@
 // ============================================================
-// SUMMITSHOPS V3 — 3D SPAWN MAP VIEWER (THREE.JS + DRACO)
+// SUMMITSHOPS V3 — 3D SPAWN MAP VIEWER (VANILLA LIGHTING & COLOR)
 // ============================================================
 
 import * as THREE from "three";
@@ -95,25 +95,21 @@ function initScene() {
   camera = new THREE.PerspectiveCamera(45, w / h, 0.5, 4000);
   camera.position.copy(defaultCamPos);
 
+  // Neutral, un-boosted renderer so exported textures keep their natural contrast
   renderer = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(w, h, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMapping = THREE.NoToneMapping;
+  renderer.toneMappingExposure = 1.0;
 
-  // Lighting tailored for Minecraft builds
-  const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0x3f3f46, 1.35);
-  hemiLight.position.set(0, 300, 0);
-  scene.add(hemiLight);
+  // Flat, even neutral lighting without harsh directional contrast
+  const ambientLight = new THREE.AmbientLight(0xffffff, 2.2);
+  scene.add(ambientLight);
 
-  const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.4);
-  sunLight.position.set(160, 260, 120);
-  scene.add(sunLight);
-
-  const fillLight = new THREE.DirectionalLight(0xdbeafe, 0.45);
-  fillLight.position.set(-140, 120, -160);
-  scene.add(fillLight);
+  const softLight = new THREE.DirectionalLight(0xffffff, 0.35);
+  softLight.position.set(0, 200, 0);
+  scene.add(softLight);
 
   beaconGroup = new THREE.Group();
   scene.add(beaconGroup);
