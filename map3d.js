@@ -144,15 +144,18 @@ function initScene() {
     (gltf) => {
       mapRoot = gltf.scene;
 
-      // Force solid/cutout blocks into the opaque pass to fix see-through depth sorting
+      const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+
+      // Force solid/cutout blocks into the opaque pass & keep mipmaps for smooth distant shading
       mapRoot.traverse((obj) => {
         if (obj.isMesh && obj.material) {
           const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
           mats.forEach((mat) => {
             if (mat.map) {
               mat.map.magFilter = THREE.NearestFilter;
-              mat.map.minFilter = THREE.NearestFilter;
-              mat.map.generateMipmaps = false;
+              mat.map.minFilter = THREE.LinearMipmapLinearFilter;
+              mat.map.generateMipmaps = true;
+              mat.map.anisotropy = maxAniso;
               mat.map.needsUpdate = true;
             }
             const name = (mat.name || "").toLowerCase();
