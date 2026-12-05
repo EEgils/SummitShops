@@ -6,6 +6,14 @@
   <title>SummitShops</title>
   <link rel="stylesheet" href="style.css" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.172.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.172.0/examples/jsm/"
+      }
+    }
+  </script>
 </head>
 <body>
   <div id="setupBanner" class="setup-banner hidden">
@@ -25,6 +33,7 @@
           <a href="#home" class="nav-link" data-route="home">Home</a>
           <a href="#browse" class="nav-link" data-route="browse">Market</a>
           <a href="#shops" class="nav-link" data-route="shops">Shops</a>
+          <a href="#map" class="nav-link" data-route="map">3D Map</a>
           <a href="#profile" class="nav-link hidden" data-route="profile" id="navProfileLink">Profile</a>
         </nav>
       </div>
@@ -40,7 +49,7 @@
       <div class="hero">
         <p class="hero-kicker" id="heroStats">Loading server market...</p>
         <h1 class="hero-title">Find items across the server.</h1>
-        <p class="hero-sub">Search live player stock, compare prices, and copy shop coordinates.</p>
+        <p class="hero-sub">Search live player stock, compare prices, and locate shops on the 3D spawn map.</p>
 
         <form id="homeSearchForm" class="hero-search">
           <input
@@ -50,6 +59,7 @@
             autocomplete="off"
           />
           <button type="submit" class="btn btn-primary">Search</button>
+          <a href="#map" class="btn btn-ghost">Open 3D Map</a>
         </form>
 
         <div class="category-pills" id="homeCategoryPills">
@@ -160,11 +170,82 @@
       </div>
     </section>
 
+    <!-- ==================== 3D MAP PAGE ==================== -->
+    <section id="page-map" class="page-view hidden">
+      <div class="map-header">
+        <div>
+          <h1>3D Spawn Map</h1>
+          <p class="muted" id="mapStats">Drag to orbit &middot; Right-click to pan &middot; Scroll to zoom</p>
+        </div>
+        <div class="map-toolbar">
+          <input
+            type="text"
+            id="mapSearchInput"
+            class="map-search-input"
+            placeholder="Filter pins by shop, owner, or item..."
+            autocomplete="off"
+          />
+          <button type="button" class="btn btn-sm btn-ghost" id="mapTopViewBtn">Top View</button>
+          <button type="button" class="btn btn-sm btn-ghost" id="mapResetViewBtn">Reset View</button>
+        </div>
+      </div>
+
+      <!-- Pin Placement Banner (visible only when owner is placing a pin) -->
+      <div id="pinModeBanner" class="pin-mode-banner hidden">
+        <div class="pin-mode-text">
+          <strong id="pinModeTitle">Placing pin for Shop</strong>
+          <span id="pinModeHint">Click directly on your shop building in the 3D map to drop a pin.</span>
+        </div>
+        <div class="pin-mode-actions">
+          <button type="button" class="btn btn-sm btn-primary hidden" id="confirmPinBtn">Save Pin</button>
+          <button type="button" class="btn btn-sm btn-ghost" id="cancelPinBtn">Cancel</button>
+        </div>
+      </div>
+
+      <div class="map-stage-wrap">
+        <div id="mapViewport" class="map-viewport">
+          <canvas id="mapCanvas"></canvas>
+          <div id="mapPinsLayer" class="map-pins-layer"></div>
+
+          <!-- Loading Overlay -->
+          <div id="mapLoadingOverlay" class="map-overlay">
+            <div class="map-loader-box">
+              <div class="loader-title" id="mapLoaderTitle">Loading 3D Spawn Map...</div>
+              <div class="loader-bar-track">
+                <div class="loader-bar-fill" id="mapLoaderBar"></div>
+              </div>
+              <div class="muted" id="mapLoaderSub">Downloading map.glb</div>
+            </div>
+          </div>
+
+          <!-- Selected Shop Floating Card -->
+          <div id="mapShopPopup" class="map-shop-popup hidden">
+            <div class="popup-head">
+              <div>
+                <h3 id="popupShopName">Shop Name</h3>
+                <p class="card-sub" id="popupShopOwner">Owner</p>
+              </div>
+              <button type="button" class="popup-close" id="popupCloseBtn" aria-label="Close">&times;</button>
+            </div>
+            <p class="card-note" id="popupShopDesc"></p>
+            <div class="popup-meta">
+              <span class="status-tag" id="popupShopStatus">Open</span>
+              <button type="button" class="coords-btn" id="popupShopCoords">0, 0</button>
+            </div>
+            <div class="popup-actions">
+              <button type="button" class="btn btn-sm btn-primary" id="popupViewStockBtn">View Stock</button>
+              <button type="button" class="btn btn-sm btn-ghost hidden" id="popupMovePinBtn">Move Pin</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- ==================== PROFILE PAGE ==================== -->
     <section id="page-profile" class="page-view hidden">
       <div id="profileSignedOut" class="empty-box hidden">
         <h2>Sign in to manage your shops</h2>
-        <p class="muted" style="margin: 8px 0 18px;">Connect your Discord account to create shops and list your stock.</p>
+        <p class="muted" style="margin: 8px 0 18px;">Connect your Discord account to create shops, drop 3D map pins, and list your stock.</p>
         <button class="btn btn-discord" id="profileLoginBtn">Sign in with Discord</button>
       </div>
 
@@ -234,6 +315,18 @@
                   Description
                   <textarea id="inputDescription" rows="2" maxlength="200" placeholder="Directions, bulk discounts, or notes..."></textarea>
                 </label>
+
+                <!-- 3D Map Pin Row (shown once shop is created) -->
+                <div id="profilePinRow" class="pin-status-row hidden">
+                  <div>
+                    <strong class="pin-status-title">3D Map Pin</strong>
+                    <span class="muted" id="profilePinText">No pin placed yet</span>
+                  </div>
+                  <div class="pin-status-actions">
+                    <button type="button" class="btn btn-sm btn-ghost" id="placePinFromProfileBtn">Drop Pin on 3D Map</button>
+                    <button type="button" class="btn btn-sm btn-danger hidden" id="clearPinFromProfileBtn">Remove Pin</button>
+                  </div>
+                </div>
 
                 <div class="form-footer">
                   <label class="checkbox-row">
@@ -328,6 +421,7 @@
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>
+  <script type="module" src="map3d.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

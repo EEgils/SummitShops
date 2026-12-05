@@ -1,5 +1,5 @@
 // ============================================================
-// SUMMITSHOPS V2 — HOME, MARKET, SHOPS & MULTI-SHOP PROFILE
+// SUMMITSHOPS V3 — HOME, MARKET, SHOPS, 3D MAP & PROFILE
 // ============================================================
 
 const isConfigured =
@@ -17,7 +17,7 @@ let currentUser = null;
 let allShops = [];
 let allItems = [];
 let activeShopFilterId = null;
-let selectedProfileShopId = null; // null = creating a new shop
+let selectedProfileShopId = undefined;
 
 const DEMO_SHOPS = [
   {
@@ -29,18 +29,10 @@ const DEMO_SHOPS = [
     dimension: "Overworld",
     coordinates: "120, -45",
     description: "Bulk blocks, enchanted books, and shulkers near spawn.",
-    is_open: true
-  },
-  {
-    id: "demo-2",
-    owner_id: "demo-u1",
-    owner_discord: "Steve",
-    mc_username: "Steve",
-    shop_name: "Nether Rocket Express",
-    dimension: "Nether",
-    coordinates: "30, 15 (Roof)",
-    description: "Flight 3 rockets and elytra repair supplies.",
-    is_open: true
+    is_open: true,
+    map_x: 0,
+    map_y: 10,
+    map_z: 0
   }
 ];
 
@@ -56,18 +48,6 @@ const DEMO_ITEMS = [
     stock_status: "in_stock",
     notes: "Chest #2 on the left",
     created_at: new Date().toISOString()
-  },
-  {
-    id: "item-2",
-    shop_id: "demo-2",
-    item_name: "Firework Rockets (Flight 3)",
-    category: "Redstone & Farms",
-    quantity: 64,
-    price: 2,
-    currency: "raw_gold",
-    stock_status: "in_stock",
-    notes: "Full shulker discounts available",
-    created_at: new Date(Date.now() - 3600000).toISOString()
   }
 ];
 
@@ -81,6 +61,7 @@ const pageViews = {
   home: document.getElementById("page-home"),
   browse: document.getElementById("page-browse"),
   shops: document.getElementById("page-shops"),
+  map: document.getElementById("page-map"),
   profile: document.getElementById("page-profile")
 };
 
@@ -131,6 +112,11 @@ const inputCoordinates = document.getElementById("inputCoordinates");
 const inputDimension = document.getElementById("inputDimension");
 const inputDescription = document.getElementById("inputDescription");
 const inputIsOpen = document.getElementById("inputIsOpen");
+
+const profilePinRow = document.getElementById("profilePinRow");
+const profilePinText = document.getElementById("profilePinText");
+const placePinFromProfileBtn = document.getElementById("placePinFromProfileBtn");
+const clearPinFromProfileBtn = document.getElementById("clearPinFromProfileBtn");
 
 const shopItemsPanel = document.getElementById("shopItemsPanel");
 const selectedShopItemsTitle = document.getElementById("selectedShopItemsTitle");
@@ -195,12 +181,16 @@ function getMyShops() {
   return allShops.filter((s) => (s.owner_id || s.id) === currentUser.id);
 }
 
+function hasMapPin(shop) {
+  return shop && shop.map_x !== null && shop.map_x !== undefined && shop.map_y !== null && shop.map_z !== null;
+}
+
 // ============================================================
 // ROUTING
 // ============================================================
 
 function navigate(route) {
-  const valid = ["home", "browse", "shops", "profile"];
+  const valid = ["home", "browse", "shops", "map", "profile"];
   const target = valid.includes(route) ? route : "home";
   if (window.location.hash !== `#${target}`) {
     window.location.hash = `#${target}`;
@@ -215,8 +205,13 @@ function renderRoute(route) {
   navLinks.forEach((link) => {
     link.classList.toggle("active", link.dataset.route === route);
   });
+
   if (route === "profile") {
     renderProfilePage();
+  }
+  if (route === "map" && window.SummitMap) {
+    syncMapData();
+    window.SummitMap.open();
   }
   window.scrollTo({ top: 0, behavior: "instant" });
 }
@@ -225,6 +220,81 @@ window.addEventListener("hashchange", () => {
   const route = window.location.hash.replace("#", "") || "home";
   renderRoute(route);
 });
+
+// ============================================================
+// MAP BRIDGE
+// ============================================================
+
+function syncMapData() {
+  if (!window.SummitMap) return;
+  window.SummitMap.setData({
+    shops: allShops,
+    items: allItems,
+    userId: currentUser?.id || null,
+    onViewStock: (shopId) => openShopStock(shopId),
+    onCopyCoords: (coords) => copyText(coords),
+    onPinSave: async (shopId, coords) => await saveShopPin(shopId, coords)
+  });
+}
+
+async function saveShopPin(shopId, coords) {
+  if (!sb || !currentUser) return;
+  const { error } = await sb
+    .from("shops")
+    .update({
+      map_x: coords.x,
+      map_y: coords.y,
+      map_z: coords.z,
+      updated_at: new Date().toISOString()
+    })
+    .eq("id", shopId);
+
+  if (error) {
+    showToast("Failed to save pin: " + error.message);
+    return;
+  }
+
+  await loadData();
+  showToast("3D Map pin saved!");
+  if (window.SummitMap) {
+    window.SummitMap.focusShop(shopId);
+  }
+}
+
+async function clearShopPin(shopId) {
+  if (!sb || !currentUser) return;
+  const { error } = await sb
+    .from("shops")
+    .update({
+      map_x: null,
+      map_y: null,
+      map_z: null,
+      updated_at: new Date().toISOString()
+    })
+    .eq("id", shopId);
+
+  if (error) return showToast("Failed to remove pin: " + error.message);
+  await loadData();
+  showToast("Map pin removed.");
+}
+
+function openShopStock(shopId) {
+  const shop = allShops.find((s) => s.id === shopId);
+  if (!shop) return;
+  activeShopFilterId = shopId;
+  activeShopFilterName.textContent = shop.shop_name;
+  activeShopFilterBar.classList.remove("hidden");
+  renderBrowsePage();
+  navigate("browse");
+}
+
+function locateShopOnMap(shopId) {
+  navigate("map");
+  if (window.SummitMap) {
+    syncMapData();
+    window.SummitMap.focusShop(shopId);
+  }
+}
 
 // ============================================================
 // INIT & AUTH
@@ -255,6 +325,7 @@ async function init() {
     currentUser = session?.user || null;
     renderAuthControls();
     renderProfilePage();
+    syncMapData();
   });
 
   await loadData();
@@ -277,6 +348,7 @@ async function signOut() {
   selectedProfileShopId = null;
   renderAuthControls();
   renderProfilePage();
+  syncMapData();
   showToast("Signed out.");
 }
 
@@ -318,6 +390,7 @@ async function loadData() {
 
   renderAuthControls();
   renderAll();
+  syncMapData();
 }
 
 // ============================================================
@@ -328,6 +401,9 @@ function itemCardHtml(item, shopMap) {
   const shop = shopMap.get(item.shop_id) || {};
   const coords = shop.coordinates || "Unknown";
   const dim = shop.dimension ? ` · ${shop.dimension}` : "";
+  const mapBtn = hasMapPin(shop)
+    ? `<button class="locate-btn" data-locate-shop="${escapeHtml(shop.id)}" title="Show on 3D Map">Map</button>`
+    : "";
 
   return `
     <article class="card">
@@ -357,9 +433,12 @@ function itemCardHtml(item, shopMap) {
         </div>
         <div class="foot-row">
           <span>${escapeHtml(shop.mc_username || "Unknown")}</span>
-          <button class="coords-btn" data-copy="${escapeHtml(coords)}" title="Copy coordinates">
-            ${escapeHtml(coords)}${escapeHtml(dim)}
-          </button>
+          <div class="foot-btn-group">
+            ${mapBtn}
+            <button class="coords-btn" data-copy="${escapeHtml(coords)}" title="Copy coordinates">
+              ${escapeHtml(coords)}${escapeHtml(dim)}
+            </button>
+          </div>
         </div>
       </div>
     </article>
@@ -368,6 +447,10 @@ function itemCardHtml(item, shopMap) {
 
 function shopCardHtml(shop) {
   const count = allItems.filter((i) => i.shop_id === shop.id).length;
+  const mapBtn = hasMapPin(shop)
+    ? `<button class="locate-btn" data-locate-shop="${escapeHtml(shop.id)}">3D Map</button>`
+    : "";
+
   return `
     <article class="card">
       <div class="card-head">
@@ -387,7 +470,10 @@ function shopCardHtml(shop) {
           <button class="coords-btn" data-copy="${escapeHtml(shop.coordinates)}">
             ${escapeHtml(shop.coordinates)} · ${escapeHtml(shop.dimension)}
           </button>
-          <button class="btn btn-sm btn-ghost" data-filter-shop="${escapeHtml(shop.id)}">View Stock</button>
+          <div class="foot-btn-group">
+            ${mapBtn}
+            <button class="btn btn-sm btn-ghost" data-filter-shop="${escapeHtml(shop.id)}">Stock</button>
+          </div>
         </div>
       </div>
     </article>
@@ -496,7 +582,7 @@ function renderShopsPage() {
 }
 
 // ============================================================
-// PROFILE PAGE (MULTI-SHOP MANAGEMENT)
+// PROFILE PAGE
 // ============================================================
 
 function renderProfilePage() {
@@ -518,14 +604,12 @@ function renderProfilePage() {
   profileName.textContent = name;
   profileStats.textContent = `${myShops.length} shop${myShops.length === 1 ? "" : "s"} · ${myTotalItems} item${myTotalItems === 1 ? "" : "s"} listed`;
 
-  // Auto-select first shop if none selected and user has shops
   if (selectedProfileShopId && !myShops.some((s) => s.id === selectedProfileShopId)) {
     selectedProfileShopId = myShops[0]?.id || null;
   } else if (selectedProfileShopId === undefined && myShops.length > 0) {
     selectedProfileShopId = myShops[0].id;
   }
 
-  // Render sidebar list of player's shops
   if (!myShops.length) {
     myShopsListEl.innerHTML = `<p class="muted" style="font-size:0.84rem;">You don't have any shops yet. Fill out the form to create your first one.</p>`;
   } else {
@@ -533,10 +617,11 @@ function renderProfilePage() {
       .map((s) => {
         const count = allItems.filter((i) => i.shop_id === s.id).length;
         const active = s.id === selectedProfileShopId ? "active" : "";
+        const pinTag = hasMapPin(s) ? " · Pinned" : "";
         return `
           <button type="button" class="shop-select-btn ${active}" data-select-shop="${escapeHtml(s.id)}">
             <strong>${escapeHtml(s.shop_name)}</strong>
-            <span>${escapeHtml(s.coordinates)} · ${count} item${count === 1 ? "" : "s"}</span>
+            <span>${escapeHtml(s.coordinates)} · ${count} item${count === 1 ? "" : "s"}${pinTag}</span>
           </button>
         `;
       })
@@ -550,19 +635,17 @@ function populateShopWorkspace(myShops) {
   const shop = myShops.find((s) => s.id === selectedProfileShopId) || null;
 
   if (!shop) {
-    // Creating a new shop
     shopFormTitle.textContent = "Create New Shop";
     deleteShopBtn.classList.add("hidden");
+    profilePinRow.classList.add("hidden");
     editShopId.value = "";
     shopProfileForm.reset();
-    // Pre-fill IGN from one of their existing shops if they have one
     if (myShops[0]?.mc_username) inputMcUsername.value = myShops[0].mc_username;
     inputIsOpen.checked = true;
     shopItemsPanel.classList.add("hidden");
     return;
   }
 
-  // Editing existing shop
   shopFormTitle.textContent = `Shop Details — ${shop.shop_name}`;
   deleteShopBtn.classList.remove("hidden");
   editShopId.value = shop.id;
@@ -572,6 +655,18 @@ function populateShopWorkspace(myShops) {
   inputDimension.value = shop.dimension || "Overworld";
   inputDescription.value = shop.description || "";
   inputIsOpen.checked = shop.is_open !== false;
+
+  // 3D Map Pin Controls
+  profilePinRow.classList.remove("hidden");
+  if (hasMapPin(shop)) {
+    profilePinText.textContent = "Pin is active on the 3D Spawn Map.";
+    placePinFromProfileBtn.textContent = "Move Pin on 3D Map";
+    clearPinFromProfileBtn.classList.remove("hidden");
+  } else {
+    profilePinText.textContent = "No pin placed yet — drop one so players can find your shop visually.";
+    placePinFromProfileBtn.textContent = "Drop Pin on 3D Map";
+    clearPinFromProfileBtn.classList.add("hidden");
+  }
 
   shopItemsPanel.classList.remove("hidden");
   selectedShopItemsTitle.textContent = `Stock — ${shop.shop_name}`;
@@ -631,6 +726,29 @@ myShopsListEl.addEventListener("click", (e) => {
   selectedProfileShopId = btn.dataset.selectShop;
   resetItemForm();
   renderProfilePage();
+});
+
+placePinFromProfileBtn.addEventListener("click", () => {
+  const shop = getMyShops().find((s) => s.id === selectedProfileShopId);
+  if (!shop) return;
+  navigate("map");
+  if (window.SummitMap) {
+    syncMapData();
+    window.SummitMap.startPinPlacement(
+      shop,
+      async (shopId, coords) => {
+        await saveShopPin(shopId, coords);
+      },
+      () => {
+        navigate("profile");
+      }
+    );
+  }
+});
+
+clearPinFromProfileBtn.addEventListener("click", async () => {
+  if (!selectedProfileShopId) return;
+  await clearShopPin(selectedProfileShopId);
 });
 
 shopProfileForm.addEventListener("submit", async (e) => {
@@ -797,16 +915,15 @@ document.addEventListener("click", (e) => {
     return;
   }
 
+  const locateBtn = e.target.closest("[data-locate-shop]");
+  if (locateBtn) {
+    locateShopOnMap(locateBtn.dataset.locateShop);
+    return;
+  }
+
   const filterBtn = e.target.closest("[data-filter-shop]");
   if (filterBtn) {
-    const shopId = filterBtn.dataset.filterShop;
-    const shop = allShops.find((s) => s.id === shopId);
-    if (!shop) return;
-    activeShopFilterId = shopId;
-    activeShopFilterName.textContent = shop.shop_name;
-    activeShopFilterBar.classList.remove("hidden");
-    renderBrowsePage();
-    navigate("browse");
+    openShopStock(filterBtn.dataset.filterShop);
   }
 });
 

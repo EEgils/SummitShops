@@ -1,5 +1,5 @@
 /* ============================================================
-   SUMMITSHOPS V2 — CLEAN EDITORIAL STONE THEME
+   SUMMITSHOPS V3 — CLEAN EDITORIAL STONE THEME + 3D MAP
    ============================================================ */
 
 :root {
@@ -57,7 +57,7 @@ a {
 }
 
 .container {
-  max-width: 1120px;
+  max-width: 1160px;
   margin: 0 auto;
   padding: 0 20px;
 }
@@ -100,7 +100,7 @@ a {
 .topbar-left {
   display: flex;
   align-items: center;
-  gap: 28px;
+  gap: 24px;
 }
 
 .brand {
@@ -189,6 +189,7 @@ a {
   cursor: pointer;
   font-family: inherit;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
+  white-space: nowrap;
 }
 
 .btn-sm {
@@ -240,13 +241,13 @@ a {
 
 /* Page Shell */
 .page-shell {
-  padding-top: 32px;
+  padding-top: 28px;
   padding-bottom: 72px;
 }
 
 /* Home Hero */
 .hero {
-  padding: 40px 0 44px;
+  padding: 36px 0 42px;
   border-bottom: 1px solid var(--border);
   margin-bottom: 36px;
 }
@@ -271,14 +272,14 @@ a {
 .hero-sub {
   color: var(--muted);
   font-size: 1rem;
-  max-width: 560px;
+  max-width: 580px;
   margin-bottom: 24px;
 }
 
 .hero-search {
   display: flex;
   gap: 8px;
-  max-width: 640px;
+  max-width: 720px;
   margin-bottom: 18px;
 }
 
@@ -289,7 +290,7 @@ a {
 }
 
 .hero-search .btn {
-  padding: 0 22px;
+  padding: 0 18px;
 }
 
 .category-pills {
@@ -467,7 +468,7 @@ textarea:focus {
   margin-top: 2px;
 }
 
-/* Status Dots / Tags */
+/* Status Tags */
 .status-tag {
   font-family: var(--mono);
   font-size: 0.7rem;
@@ -531,7 +532,7 @@ textarea:focus {
   border-top: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   font-size: 0.82rem;
   color: var(--muted);
 }
@@ -541,6 +542,13 @@ textarea:focus {
   justify-content: space-between;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
+}
+
+.foot-btn-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .shop-link-btn {
@@ -560,7 +568,7 @@ textarea:focus {
 
 .coords-btn {
   font-family: var(--mono);
-  font-size: 0.76rem;
+  font-size: 0.75rem;
   background: var(--bg);
   border: 1px solid var(--border);
   color: var(--muted);
@@ -572,6 +580,258 @@ textarea:focus {
 .coords-btn:hover {
   color: var(--text);
   border-color: var(--border-strong);
+}
+
+.locate-btn {
+  font-size: 0.76rem;
+  background: rgba(234, 179, 8, 0.12);
+  border: 1px solid rgba(234, 179, 8, 0.35);
+  color: #fde047;
+  padding: 3px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.locate-btn:hover {
+  background: var(--accent);
+  color: #111113;
+}
+
+/* ==================== 3D MAP PAGE ==================== */
+.map-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.map-header h1 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.map-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.map-search-input {
+  width: 260px;
+}
+
+.pin-mode-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  margin-bottom: 12px;
+  background: #272009;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+}
+
+.pin-mode-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.88rem;
+}
+
+.pin-mode-text strong {
+  color: #fde047;
+}
+
+.pin-mode-text span {
+  color: #e4e4e7;
+}
+
+.pin-mode-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.map-stage-wrap {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: #0c0c0e;
+}
+
+.map-viewport {
+  position: relative;
+  width: 100%;
+  height: 70vh;
+  min-height: 460px;
+  overflow: hidden;
+  user-select: none;
+}
+
+.map-viewport.placing-pin {
+  cursor: crosshair;
+}
+
+#mapCanvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.map-pins-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.map-pin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -100%);
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  background: rgba(24, 24, 27, 0.92);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.map-pin:hover,
+.map-pin.selected {
+  border-color: var(--accent);
+  background: #18181b;
+  z-index: 15;
+}
+
+.map-pin.draft {
+  border-color: var(--accent);
+  background: #272009;
+  color: #fde047;
+  z-index: 20;
+}
+
+.pin-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--green);
+  flex-shrink: 0;
+}
+
+.pin-dot.closed {
+  background: var(--red);
+}
+
+.pin-dot.draft {
+  background: var(--accent);
+}
+
+.map-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(12, 12, 14, 0.86);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  z-index: 30;
+}
+
+.map-loader-box {
+  width: 100%;
+  max-width: 340px;
+  text-align: center;
+}
+
+.loader-title {
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+
+.loader-bar-track {
+  width: 100%;
+  height: 6px;
+  background: var(--surface-2);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+
+.loader-bar-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--accent);
+  transition: width 0.15s ease;
+}
+
+.map-shop-popup {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  width: 300px;
+  max-width: calc(100% - 32px);
+  background: rgba(24, 24, 27, 0.96);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+  z-index: 25;
+}
+
+.popup-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.popup-head h3 {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.popup-close {
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.popup-close:hover {
+  color: var(--text);
+}
+
+.popup-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.popup-actions {
+  display: flex;
+  gap: 8px;
 }
 
 /* Profile Page */
@@ -714,6 +974,30 @@ textarea:focus {
   gap: 12px;
 }
 
+.pin-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.pin-status-title {
+  display: block;
+  font-size: 0.86rem;
+  color: var(--text);
+}
+
+.pin-status-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .form-footer {
   display: flex;
   justify-content: space-between;
@@ -821,6 +1105,10 @@ textarea:focus {
   .profile-layout {
     grid-template-columns: 1fr;
   }
+
+  .map-search-input {
+    width: 100%;
+  }
 }
 
 @media (max-width: 600px) {
@@ -839,5 +1127,14 @@ textarea:focus {
 
   .inline-search {
     width: 100%;
+  }
+
+  .nav-links {
+    gap: 2px;
+  }
+
+  .nav-link {
+    padding: 6px 8px;
+    font-size: 0.84rem;
   }
 }
