@@ -420,10 +420,17 @@ function normalizeImgurUrl(url) {
   try {
     const parsed = new URL(trimmed);
     const host = parsed.hostname.toLowerCase();
-    if (host === "i.imgur.com") return parsed.href;
+    if (host === "i.imgur.com") {
+      return parsed.href;
+    }
     if (host === "imgur.com" || host === "www.imgur.com") {
-      const id = parsed.pathname.replace(/^\/+/, "").split("/")[0];
-      if (id && !id.startsWith("a/") && !id.startsWith("gallery/")) {
+      const parts = parsed.pathname.replace(/^\/+/, "").split("/").filter(Boolean);
+      if (!parts.length) return "";
+      if (parts[0] === "a" || parts[0] === "gallery") {
+        return "";
+      }
+      const id = parts[0].split(".")[0];
+      if (id) {
         return `https://i.imgur.com/${id}.jpg`;
       }
     }
@@ -444,10 +451,15 @@ function selectShop(shopId, focusCamera = false) {
 
   const safeImg = normalizeImgurUrl(shop.image_url);
   if (safeImg) {
+    popupShopImg.onerror = () => {
+      popupShopImg.src = "";
+      popupShopImg.classList.add("hidden");
+    };
     popupShopImg.src = safeImg;
     popupShopImg.alt = shop.shop_name || "Shop preview";
     popupShopImg.classList.remove("hidden");
   } else {
+    popupShopImg.onerror = null;
     popupShopImg.src = "";
     popupShopImg.classList.add("hidden");
   }

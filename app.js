@@ -177,15 +177,25 @@ function escapeHtml(str) {
     .replace(/'/g, "&#039;");
 }
 
-function getDiscordHandle() {
+function getDiscordHandles() {
   const meta = currentUser?.user_metadata || {};
-  return String(
-    meta.user_name || meta.preferred_username || meta.username || meta.name || ""
-  ).toLowerCase();
+  const candidates = [
+    meta.user_name,
+    meta.preferred_username,
+    meta.username,
+    meta.slug,
+    meta.name,
+    meta.full_name,
+    meta.custom_claims?.global_name
+  ];
+  return candidates
+    .filter((v) => typeof v === "string" && v.trim().length > 0)
+    .map((v) => v.trim().toLowerCase());
 }
 
 function isAdmin() {
-  return Boolean(currentUser && getDiscordHandle() === ADMIN_DISCORD_USERNAME);
+  if (!currentUser) return false;
+  return getDiscordHandles().includes(ADMIN_DISCORD_USERNAME);
 }
 
 function isCurrentUserBlocked() {
@@ -205,10 +215,17 @@ function normalizeImgurUrl(url) {
   try {
     const parsed = new URL(trimmed);
     const host = parsed.hostname.toLowerCase();
-    if (host === "i.imgur.com") return parsed.href;
+    if (host === "i.imgur.com") {
+      return parsed.href;
+    }
     if (host === "imgur.com" || host === "www.imgur.com") {
-      const id = parsed.pathname.replace(/^\/+/, "").split("/")[0];
-      if (id && !id.startsWith("a/") && !id.startsWith("gallery/")) {
+      const parts = parsed.pathname.replace(/^\/+/, "").split("/").filter(Boolean);
+      if (!parts.length) return "";
+      if (parts[0] === "a" || parts[0] === "gallery") {
+        return "";
+      }
+      const id = parts[0].split(".")[0];
+      if (id) {
         return `https://i.imgur.com/${id}.jpg`;
       }
     }
@@ -548,7 +565,7 @@ function shopCardHtml(shop) {
   const count = allItems.filter((i) => i.shop_id === shop.id).length;
   const safeImg = normalizeImgurUrl(shop.image_url);
   const coverHtml = safeImg
-    ? `<img class="shop-cover-img" src="${escapeHtml(safeImg)}" alt="${escapeHtml(shop.shop_name)}" loading="lazy" />`
+    ? `<img class="shop-cover-img" src="${escapeHtml(safeImg)}" alt="${escapeHtml(shop.shop_name)}" loading="lazy" onerror="this.remove()" />`
     : "";
   const mapBtn = hasMapPin(shop)
     ? `<button class="locate-btn" data-locate-shop="${escapeHtml(shop.id)}">3D Map</button>`
