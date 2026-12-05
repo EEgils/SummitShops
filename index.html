@@ -138,9 +138,23 @@
         </div>
       </div>
 
-      <div id="activeShopFilterBar" class="filter-chip-bar hidden">
-        <span>Showing stock from <strong id="activeShopFilterName"></strong></span>
-        <button id="clearShopFilterBtn" class="btn btn-sm btn-ghost">Clear</button>
+      <div id="activeShopFilterBar" class="shop-detail-banner hidden">
+        <div class="shop-detail-main">
+          <img id="activeShopBannerImg" class="shop-detail-img hidden" src="" alt="" />
+          <div class="shop-detail-info">
+            <div class="shop-detail-title-row">
+              <h2 id="activeShopFilterName">Shop Name</h2>
+              <span class="status-tag" id="activeShopStatusTag">Open</span>
+            </div>
+            <p class="card-sub" id="activeShopMetaLine">Owner &middot; Plot</p>
+            <p class="card-note" id="activeShopDescLine"></p>
+            <div class="shop-detail-actions">
+              <button type="button" class="coords-btn" id="activeShopFullCoordsBtn" title="Copy full coordinates">x: 0 y: 0 z: 0</button>
+              <button type="button" class="locate-btn hidden" id="activeShopMapBtn">Show on 3D Map</button>
+            </div>
+          </div>
+        </div>
+        <button id="clearShopFilterBtn" class="btn btn-sm btn-ghost">All Items</button>
       </div>
 
       <div id="itemsGrid" class="item-grid"></div>

@@ -83,7 +83,13 @@ const categoryFilter = document.getElementById("categoryFilter");
 const stockFilter = document.getElementById("stockFilter");
 const sortFilter = document.getElementById("sortFilter");
 const activeShopFilterBar = document.getElementById("activeShopFilterBar");
+const activeShopBannerImg = document.getElementById("activeShopBannerImg");
 const activeShopFilterName = document.getElementById("activeShopFilterName");
+const activeShopStatusTag = document.getElementById("activeShopStatusTag");
+const activeShopMetaLine = document.getElementById("activeShopMetaLine");
+const activeShopDescLine = document.getElementById("activeShopDescLine");
+const activeShopFullCoordsBtn = document.getElementById("activeShopFullCoordsBtn");
+const activeShopMapBtn = document.getElementById("activeShopMapBtn");
 const clearShopFilterBtn = document.getElementById("clearShopFilterBtn");
 const itemsGridEl = document.getElementById("itemsGrid");
 const itemsEmptyEl = document.getElementById("itemsEmpty");
@@ -192,6 +198,21 @@ function formatCoordsXYZ(xVal, yVal, zVal) {
   const y = String(yVal ?? "").trim();
   const z = String(zVal ?? "").trim();
   return [x, y, z].filter((v) => v.length > 0).join(" ");
+}
+
+function formatDisplayCoords(rawStr, includeY = false) {
+  const { x, y, z } = parseCoordsXYZ(rawStr);
+  if (!x && !y && !z) return "Unknown";
+  if (z !== "") {
+    if (includeY && y !== "") {
+      return `x: ${x} y: ${y} z: ${z}`;
+    }
+    return `x: ${x} z: ${z}`;
+  }
+  if (y !== "") {
+    return `x: ${x} z: ${y}`;
+  }
+  return `x: ${x}`;
 }
 
 function escapeHtml(str) {
@@ -419,7 +440,44 @@ function openShopStock(shopId) {
   const shop = allShops.find((s) => s.id === shopId);
   if (!shop) return;
   activeShopFilterId = shopId;
+
   activeShopFilterName.textContent = shop.shop_name;
+  activeShopStatusTag.textContent = shop.is_open ? "Open" : "Closed";
+  activeShopStatusTag.className = `status-tag ${shop.is_open ? "status-open" : "status-closed"}`;
+
+  const count = allItems.filter((i) => i.shop_id === shop.id).length;
+  const plotPart = shop.plot_number ? ` · ${shop.plot_number}` : "";
+  activeShopMetaLine.textContent = `${shop.mc_username}${plotPart} · ${count} item${count === 1 ? "" : "s"}`;
+
+  activeShopDescLine.textContent = shop.description || "";
+  activeShopDescLine.classList.toggle("hidden", !shop.description);
+
+  const safeImg = normalizeImgurUrl(shop.image_url);
+  if (safeImg) {
+    activeShopBannerImg.onerror = () => {
+      activeShopBannerImg.src = "";
+      activeShopBannerImg.classList.add("hidden");
+    };
+    activeShopBannerImg.src = safeImg;
+    activeShopBannerImg.alt = shop.shop_name;
+    activeShopBannerImg.classList.remove("hidden");
+  } else {
+    activeShopBannerImg.onerror = null;
+    activeShopBannerImg.src = "";
+    activeShopBannerImg.classList.add("hidden");
+  }
+
+  const fullCoordsLabel = formatDisplayCoords(shop.coordinates, true);
+  activeShopFullCoordsBtn.textContent = fullCoordsLabel;
+  activeShopFullCoordsBtn.onclick = () => copyText(shop.coordinates || fullCoordsLabel);
+
+  if (hasMapPin(shop)) {
+    activeShopMapBtn.classList.remove("hidden");
+    activeShopMapBtn.onclick = () => locateShopOnMap(shop.id);
+  } else {
+    activeShopMapBtn.classList.add("hidden");
+  }
+
   activeShopFilterBar.classList.remove("hidden");
   renderBrowsePage();
   navigate("browse");
@@ -587,7 +645,7 @@ function itemCardHtml(item, shopMap) {
           <div class="foot-btn-group">
             ${mapBtn}
             <button class="coords-btn" data-copy="${escapeHtml(coords)}" title="Copy coordinates">
-              ${escapeHtml(coords)}
+              ${escapeHtml(formatDisplayCoords(coords, false))}
             </button>
           </div>
         </div>
@@ -596,23 +654,26 @@ function itemCardHtml(item, shopMap) {
   `;
 }
 
-function shopCardHtml(shop) {
+function shopCardHtml(shop, includeY = false) {
   const count = allItems.filter((i) => i.shop_id === shop.id).length;
   const safeImg = normalizeImgurUrl(shop.image_url);
   const coverHtml = safeImg
-    ? `<img class="shop-cover-img" src="${escapeHtml(safeImg)}" alt="${escapeHtml(shop.shop_name)}" loading="lazy" />`
+    ? `<img class="shop-cover-img" src="${escapeHtml(safeImg)}" alt="${escapeHtml(shop.shop_name)}" loading="lazy" onerror="this.remove()" />`
     : "";
   const mapBtn = hasMapPin(shop)
     ? `<button class="locate-btn" data-locate-shop="${escapeHtml(shop.id)}">3D Map</button>`
     : "";
   const plotPart = shop.plot_number ? ` · ${shop.plot_number}` : "";
+  const displayCoords = formatDisplayCoords(shop.coordinates, includeY);
 
   return `
     <article class="card">
       ${coverHtml}
       <div class="card-head">
         <div>
-          <div class="card-title">${escapeHtml(shop.shop_name)}</div>
+          <div class="card-title">
+            <button class="shop-link-btn" data-filter-shop="${escapeHtml(shop.id)}">${escapeHtml(shop.shop_name)}</button>
+          </div>
           <div class="card-sub">${escapeHtml(shop.mc_username)}${escapeHtml(plotPart)} &middot; ${count} item${count === 1 ? "" : "s"}</div>
         </div>
         <span class="status-tag ${shop.is_open ? "status-open" : "status-closed"}">
@@ -625,11 +686,11 @@ function shopCardHtml(shop) {
       <div class="card-foot">
         <div class="foot-row">
           <button class="coords-btn" data-copy="${escapeHtml(shop.coordinates)}">
-            ${escapeHtml(shop.coordinates)}
+            ${escapeHtml(displayCoords)}
           </button>
           <div class="foot-btn-group">
             ${mapBtn}
-            <button class="btn btn-sm btn-ghost" data-filter-shop="${escapeHtml(shop.id)}">Stock</button>
+            <button class="btn btn-sm btn-ghost" data-filter-shop="${escapeHtml(shop.id)}">Open Shop</button>
           </div>
         </div>
       </div>
@@ -657,7 +718,7 @@ function renderHomePage() {
 
   const featuredShops = openShops.slice(0, 6);
   homeOpenShopsEl.innerHTML = featuredShops.length
-    ? featuredShops.map(shopCardHtml).join("")
+    ? featuredShops.map((s) => shopCardHtml(s, false)).join("")
     : `<div class="empty-box" style="grid-column:1/-1;">No open shops yet.</div>`;
 }
 
@@ -732,7 +793,7 @@ function renderShopsPage() {
   }
 
   shopsEmptyEl.classList.add("hidden");
-  shopsGridEl.innerHTML = filtered.map(shopCardHtml).join("");
+  shopsGridEl.innerHTML = filtered.map((s) => shopCardHtml(s, false)).join("");
 }
 
 function renderProfilePage() {
@@ -806,7 +867,7 @@ function renderShopPreview() {
     map_y: existingShop?.map_y ?? null,
     map_z: existingShop?.map_z ?? null
   };
-  shopLivePreviewEl.innerHTML = shopCardHtml(draftShop);
+  shopLivePreviewEl.innerHTML = shopCardHtml(draftShop, true);
 }
 
 function populateShopWorkspace(myShops) {

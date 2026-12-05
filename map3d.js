@@ -462,7 +462,13 @@ function selectShop(shopId, focusCamera = false) {
   popupShopStatus.textContent = shop.is_open ? "Open" : "Closed";
   popupShopStatus.className = `status-tag ${shop.is_open ? "status-open" : "status-closed"}`;
 
-  popupShopCoords.textContent = shop.coordinates;
+  const cParts = String(shop.coordinates || "").trim().split(/[\s,]+/).filter(Boolean);
+  popupShopCoords.textContent =
+    cParts.length >= 3
+      ? `x: ${cParts[0]} y: ${cParts[1]} z: ${cParts[2]}`
+      : cParts.length === 2
+      ? `x: ${cParts[0]} z: ${cParts[1]}`
+      : shop.coordinates;
   popupShopCoords.onclick = () => onCopyCoordsCallback && onCopyCoordsCallback(shop.coordinates);
 
   popupViewStockBtn.onclick = () => onViewStockCallback && onViewStockCallback(shop.id);

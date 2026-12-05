@@ -1250,3 +1250,61 @@ textarea:focus {
 .shop-preview-slot {
   max-width: 340px;
 }
+
+/* Full Shop Header Banner when viewing a shop's page */
+.shop-detail-banner {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  margin-bottom: 18px;
+}
+
+.shop-detail-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+  flex: 1;
+}
+
+.shop-detail-img {
+  width: 180px;
+  height: 112px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  flex-shrink: 0;
+}
+
+.shop-detail-info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.shop-detail-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.shop-detail-title-row h2 {
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.shop-detail-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
