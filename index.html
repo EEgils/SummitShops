@@ -302,16 +302,25 @@
                   </label>
                 </div>
 
-                <div class="form-grid-2">
+                <div class="coords-split-group">
                   <label>
-                    Coordinates
-                    <input type="text" id="inputCoordinates" required maxlength="60" placeholder="e.g., 162 78" />
+                    X Coordinate
+                    <input type="number" id="inputCoordX" required step="any" placeholder="e.g., 162" />
                   </label>
                   <label>
-                    Plot Number
-                    <input type="text" id="inputPlotNumber" maxlength="32" placeholder="e.g., Plot D-02" />
+                    Y Coordinate
+                    <input type="number" id="inputCoordY" required step="any" placeholder="e.g., 78" />
+                  </label>
+                  <label>
+                    Z Coordinate
+                    <input type="number" id="inputCoordZ" required step="any" placeholder="e.g., -25" />
                   </label>
                 </div>
+
+                <label>
+                  Plot Number
+                  <input type="text" id="inputPlotNumber" maxlength="32" placeholder="e.g., Plot D-02" />
+                </label>
 
                 <label>
                   Imgur Image URL (optional)
@@ -449,38 +458,6 @@
           </div>
         </div>
 
-        <!-- Grant / Revoke Admin Access -->
-        <div class="panel admin-block-card">
-          <div class="panel-header">
-            <div>
-              <h2>Grant Admin Access</h2>
-              <p class="muted">Give another user full admin powers (edit/remove shops &amp; posts, move pins, block users, grant admin).</p>
-            </div>
-          </div>
-
-          <form id="adminGrantForm" class="admin-block-form">
-            <select id="adminGrantUserSelect" aria-label="Select User to Grant Admin">
-              <option value="">Select player from existing shops...</option>
-            </select>
-            <input
-              type="text"
-              id="adminGrantUserIdInput"
-              placeholder="Or paste User UUID..."
-              autocomplete="off"
-            />
-            <input
-              type="text"
-              id="adminGrantLabelInput"
-              maxlength="60"
-              placeholder="Discord username / label (optional)..."
-              autocomplete="off"
-            />
-            <button type="submit" class="btn btn-primary">Make Admin</button>
-          </form>
-
-          <div id="adminUsersList" class="admin-list" style="margin-top: 14px;"></div>
-        </div>
-
         <!-- Block User From Adding Shops -->
         <div class="panel admin-block-card">
           <div class="panel-header">
@@ -549,16 +526,25 @@
               </label>
             </div>
 
-            <div class="form-grid-2">
+            <div class="coords-split-group">
               <label>
-                Coordinates (Location)
-                <input type="text" id="adminInputCoordinates" required maxlength="60" />
+                X Coordinate
+                <input type="number" id="adminInputCoordX" required step="any" />
               </label>
               <label>
-                Plot Number
-                <input type="text" id="adminInputPlotNumber" maxlength="32" />
+                Y Coordinate
+                <input type="number" id="adminInputCoordY" required step="any" />
+              </label>
+              <label>
+                Z Coordinate
+                <input type="number" id="adminInputCoordZ" required step="any" />
               </label>
             </div>
+
+            <label>
+              Plot Number
+              <input type="text" id="adminInputPlotNumber" maxlength="32" />
+            </label>
 
             <label>
               Imgur Image URL

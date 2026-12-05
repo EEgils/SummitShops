@@ -111,7 +111,9 @@ const saveShopBtn = document.getElementById("saveShopBtn");
 const editShopId = document.getElementById("editShopId");
 const inputShopName = document.getElementById("inputShopName");
 const inputMcUsername = document.getElementById("inputMcUsername");
-const inputCoordinates = document.getElementById("inputCoordinates");
+const inputCoordX = document.getElementById("inputCoordX");
+const inputCoordY = document.getElementById("inputCoordY");
+const inputCoordZ = document.getElementById("inputCoordZ");
 const inputPlotNumber = document.getElementById("inputPlotNumber");
 const inputImageUrl = document.getElementById("inputImageUrl");
 const inputDescription = document.getElementById("inputDescription");
@@ -141,11 +143,6 @@ const inputItemNotes = document.getElementById("inputItemNotes");
 const myItemsListEl = document.getElementById("myItemsList");
 
 const adminDeniedBox = document.getElementById("adminDeniedBox");
-const adminGrantForm = document.getElementById("adminGrantForm");
-const adminGrantUserSelect = document.getElementById("adminGrantUserSelect");
-const adminGrantUserIdInput = document.getElementById("adminGrantUserIdInput");
-const adminGrantLabelInput = document.getElementById("adminGrantLabelInput");
-const adminUsersList = document.getElementById("adminUsersList");
 const adminPanelContent = document.getElementById("adminPanelContent");
 const adminBlockForm = document.getElementById("adminBlockForm");
 const adminBlockUserSelect = document.getElementById("adminBlockUserSelect");
@@ -162,7 +159,9 @@ const adminShopEditForm = document.getElementById("adminShopEditForm");
 const adminEditShopId = document.getElementById("adminEditShopId");
 const adminInputShopName = document.getElementById("adminInputShopName");
 const adminInputMcUsername = document.getElementById("adminInputMcUsername");
-const adminInputCoordinates = document.getElementById("adminInputCoordinates");
+const adminInputCoordX = document.getElementById("adminInputCoordX");
+const adminInputCoordY = document.getElementById("adminInputCoordY");
+const adminInputCoordZ = document.getElementById("adminInputCoordZ");
 const adminInputPlotNumber = document.getElementById("adminInputPlotNumber");
 const adminInputImageUrl = document.getElementById("adminInputImageUrl");
 const adminInputDescription = document.getElementById("adminInputDescription");
@@ -171,6 +170,23 @@ const adminMovePinBtn = document.getElementById("adminMovePinBtn");
 const adminShopItemsList = document.getElementById("adminShopItemsList");
 
 const toastEl = document.getElementById("toast");
+
+function parseCoordsXYZ(rawStr) {
+  if (!rawStr) return { x: "", y: "", z: "" };
+  const parts = String(rawStr).trim().split(/[\s,]+/).filter(Boolean);
+  return {
+    x: parts[0] ?? "",
+    y: parts[1] ?? "",
+    z: parts[2] ?? ""
+  };
+}
+
+function formatCoordsXYZ(xVal, yVal, zVal) {
+  const x = String(xVal ?? "").trim();
+  const y = String(yVal ?? "").trim();
+  const z = String(zVal ?? "").trim();
+  return [x, y, z].filter((v) => v.length > 0).join(" ");
+}
 
 function escapeHtml(str) {
   if (str === null || str === undefined) return "";
@@ -182,33 +198,15 @@ function escapeHtml(str) {
     .replace(/'/g, "&#039;");
 }
 
-let grantedAdmins = [];
-
-function getDiscordHandles() {
+function getDiscordHandle() {
   const meta = currentUser?.user_metadata || {};
-  const candidates = [
-    meta.user_name,
-    meta.preferred_username,
-    meta.username,
-    meta.slug,
-    meta.name,
-    meta.full_name,
-    meta.custom_claims?.global_name
-  ];
-  return candidates
-    .filter((v) => typeof v === "string" && v.trim().length > 0)
-    .map((v) => v.trim().toLowerCase());
+  return String(
+    meta.user_name || meta.preferred_username || meta.username || meta.name || ""
+  ).toLowerCase();
 }
 
 function isAdmin() {
-  if (!currentUser) return false;
-  if (getDiscordHandles().includes(ADMIN_DISCORD_USERNAME)) return true;
-  return grantedAdmins.some((a) => a.user_id === currentUser.id);
-}
-
-function isUserGrantedAdminById(userId) {
-  if (!userId) return false;
-  return grantedAdmins.some((a) => a.user_id === userId);
+  return Boolean(currentUser && getDiscordHandle() === ADMIN_DISCORD_USERNAME);
 }
 
 function isCurrentUserBlocked() {
@@ -230,11 +228,10 @@ function normalizeImgurUrl(url) {
     const host = parsed.hostname.toLowerCase();
     if (host === "i.imgur.com") return parsed.href;
     if (host === "imgur.com" || host === "www.imgur.com") {
-      const parts = parsed.pathname.replace(/^\/+/, "").split("/").filter(Boolean);
-      if (!parts.length) return "";
-      if (parts[0] === "a" || parts[0] === "gallery") return "";
-      const id = parts[0].split(".")[0];
-      if (id) return `https://i.imgur.com/${id}.jpg`;
+      const id = parsed.pathname.replace(/^\/+/, "").split("/")[0];
+      if (id && !id.startsWith("a/") && !id.startsWith("gallery/")) {
+        return `https://i.imgur.com/${id}.jpg`;
+      }
     }
     return parsed.href;
   } catch {
@@ -499,10 +496,9 @@ async function loadData() {
 
   if (currentUser) {
     queries.push(sb.from("blocked_users").select("*").order("created_at", { ascending: false }));
-    queries.push(sb.from("admin_users").select("*").order("created_at", { ascending: false }));
   }
 
-  const [shopsRes, itemsRes, blockedRes, adminsRes] = await Promise.all(queries);
+  const [shopsRes, itemsRes, blockedRes] = await Promise.all(queries);
 
   if (shopsRes.error) showToast("Error loading shops: " + shopsRes.error.message);
   else allShops = shopsRes.data || [];
@@ -514,12 +510,6 @@ async function loadData() {
     blockedUsers = blockedRes.data || [];
   } else if (!currentUser) {
     blockedUsers = [];
-  }
-
-  if (adminsRes && !adminsRes.error) {
-    grantedAdmins = adminsRes.data || [];
-  } else if (!currentUser) {
-    grantedAdmins = [];
   }
 
   renderAuthControls();
@@ -579,7 +569,7 @@ function shopCardHtml(shop) {
   const count = allItems.filter((i) => i.shop_id === shop.id).length;
   const safeImg = normalizeImgurUrl(shop.image_url);
   const coverHtml = safeImg
-    ? `<img class="shop-cover-img" src="${escapeHtml(safeImg)}" alt="${escapeHtml(shop.shop_name)}" loading="lazy" onerror="this.remove()" />`
+    ? `<img class="shop-cover-img" src="${escapeHtml(safeImg)}" alt="${escapeHtml(shop.shop_name)}" loading="lazy" />`
     : "";
   const mapBtn = hasMapPin(shop)
     ? `<button class="locate-btn" data-locate-shop="${escapeHtml(shop.id)}">3D Map</button>`
@@ -728,6 +718,7 @@ function renderProfilePage() {
   blockedUserBanner.classList.toggle("hidden", !blocked);
   newShopBtn.disabled = blocked;
   saveShopBtn.disabled = blocked;
+  deleteShopBtn.disabled = blocked;
   saveItemBtn.disabled = blocked;
   placePinFromProfileBtn.disabled = blocked;
 
@@ -788,7 +779,10 @@ function populateShopWorkspace(myShops) {
   editShopId.value = shop.id;
   inputShopName.value = shop.shop_name || "";
   inputMcUsername.value = shop.mc_username || "";
-  inputCoordinates.value = shop.coordinates || "";
+  const parsedCoords = parseCoordsXYZ(shop.coordinates);
+  inputCoordX.value = parsedCoords.x;
+  inputCoordY.value = parsedCoords.y;
+  inputCoordZ.value = parsedCoords.z;
   inputPlotNumber.value = shop.plot_number || "";
   inputImageUrl.value = shop.image_url || "";
   inputDescription.value = shop.description || "";
@@ -875,36 +869,6 @@ function renderAdminPage() {
     adminBlockUserSelect.value = currentSelectVal;
   }
 
-  const currentGrantSelectVal = adminGrantUserSelect.value;
-  adminGrantUserSelect.innerHTML =
-    `<option value="">Select player from existing shops...</option>` +
-    Array.from(seenOwners.entries())
-      .map(([uid, label]) => `<option value="${escapeHtml(uid)}">${escapeHtml(label)}</option>`)
-      .join("");
-  if (currentGrantSelectVal && seenOwners.has(currentGrantSelectVal)) {
-    adminGrantUserSelect.value = currentGrantSelectVal;
-  }
-
-  if (!grantedAdmins.length) {
-    adminUsersList.innerHTML = `<p class="muted" style="font-size:0.84rem;">Primary admin: <code>the.acidic</code>. No extra granted admins yet.</p>`;
-  } else {
-    adminUsersList.innerHTML = grantedAdmins
-      .map((a) => {
-        return `
-          <div class="admin-row">
-            <div class="admin-row-meta">
-              <strong>${escapeHtml(a.discord_username || a.user_id)} <span class="status-tag status-open">Admin</span></strong>
-              <span>ID: ${escapeHtml(a.user_id)}${a.granted_by ? ` · Granted by ${escapeHtml(a.granted_by)}` : ""}</span>
-            </div>
-            <div class="admin-row-actions">
-              <button type="button" class="btn btn-sm btn-danger" data-revoke-admin="${escapeHtml(a.user_id)}">Revoke Admin</button>
-            </div>
-          </div>
-        `;
-      })
-      .join("");
-  }
-
   if (!blockedUsers.length) {
     adminBlockedList.innerHTML = `<p class="muted" style="font-size:0.84rem;">No users are currently blocked from adding shops.</p>`;
   } else {
@@ -956,9 +920,6 @@ function renderAdminPage() {
             <div class="admin-row-actions">
               <button type="button" class="btn btn-sm btn-ghost" data-admin-edit-shop="${escapeHtml(s.id)}">Edit / Items</button>
               <button type="button" class="btn btn-sm btn-ghost" data-admin-pin-shop="${escapeHtml(s.id)}">Move Pin</button>
-              <button type="button" class="btn btn-sm ${isUserGrantedAdminById(ownerId) ? "btn-primary" : "btn-ghost"}" data-admin-toggle-grant="${escapeHtml(ownerId)}" data-admin-grant-name="${escapeHtml(s.mc_username || s.owner_discord || ownerId)}">
-                ${isUserGrantedAdminById(ownerId) ? "Revoke Admin" : "Make Admin"}
-              </button>
               <button type="button" class="btn btn-sm ${userBlocked ? "btn-primary" : "btn-ghost"}" data-admin-toggle-block="${escapeHtml(ownerId)}" data-admin-block-name="${escapeHtml(s.mc_username || s.owner_discord || ownerId)}">
                 ${userBlocked ? "Unblock User" : "Block User"}
               </button>
@@ -991,7 +952,10 @@ function openAdminShopEditor(shopId, focusForm = true) {
   adminEditShopId.value = shop.id;
   adminInputShopName.value = shop.shop_name || "";
   adminInputMcUsername.value = shop.mc_username || "";
-  adminInputCoordinates.value = shop.coordinates || "";
+  const parsedAdminCoords = parseCoordsXYZ(shop.coordinates);
+  adminInputCoordX.value = parsedAdminCoords.x;
+  adminInputCoordY.value = parsedAdminCoords.y;
+  adminInputCoordZ.value = parsedAdminCoords.z;
   adminInputPlotNumber.value = shop.plot_number || "";
   adminInputImageUrl.value = shop.image_url || "";
   adminInputDescription.value = shop.description || "";
@@ -1049,59 +1013,6 @@ async function setUserBlocked(userId, block, labelName = "") {
   await loadData();
 }
 
-async function setUserAdmin(userId, makeAdmin, labelName = "") {
-  if (!sb || !isAdmin() || !userId) return;
-  if (userId === currentUser.id && !makeAdmin) {
-    return showToast("You cannot revoke your own active admin session.");
-  }
-
-  if (makeAdmin) {
-    const customLabel = adminGrantLabelInput.value.trim();
-    const rowData = {
-      user_id: userId,
-      discord_username: customLabel || labelName || null,
-      granted_by: getDiscordHandles()[0] || currentUser.id
-    };
-    let { error } = await sb.from("admin_users").upsert(rowData, { onConflict: "user_id" });
-    if (error) {
-      const ins = await sb.from("admin_users").insert(rowData);
-      error = ins.error;
-    }
-    if (error) return showToast("Failed to grant admin: " + error.message);
-    adminGrantLabelInput.value = "";
-    adminGrantUserIdInput.value = "";
-    showToast("User granted admin access!");
-  } else {
-    const { error } = await sb.from("admin_users").delete().eq("user_id", userId);
-    if (error) return showToast("Failed to revoke admin: " + error.message);
-    showToast("Admin access revoked.");
-  }
-
-  await loadData();
-}
-
-adminGrantUserSelect.addEventListener("change", () => {
-  if (adminGrantUserSelect.value) {
-    adminGrantUserIdInput.value = adminGrantUserSelect.value;
-    if (!adminGrantLabelInput.value) {
-      adminGrantLabelInput.value = adminGrantUserSelect.options[adminGrantUserSelect.selectedIndex]?.text || "";
-    }
-  }
-});
-
-adminGrantForm.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const targetId = (adminGrantUserIdInput.value || adminGrantUserSelect.value || "").trim();
-  if (!targetId) return showToast("Select a player or enter a User UUID.");
-  await setUserAdmin(targetId, true, adminGrantLabelInput.value.trim());
-});
-
-adminUsersList.addEventListener("click", async (e) => {
-  const revokeUid = e.target.dataset.revokeAdmin;
-  if (!revokeUid) return;
-  await setUserAdmin(revokeUid, false);
-});
-
 inputItemCurrencyType.addEventListener("change", updateCurrencyUI);
 
 adminBlockUserSelect.addEventListener("change", () => {
@@ -1143,7 +1054,7 @@ adminShopEditForm.addEventListener("submit", async (e) => {
   const payload = {
     shop_name: adminInputShopName.value.trim(),
     mc_username: adminInputMcUsername.value.trim(),
-    coordinates: adminInputCoordinates.value.trim(),
+    coordinates: formatCoordsXYZ(adminInputCoordX.value, adminInputCoordY.value, adminInputCoordZ.value),
     plot_number: adminInputPlotNumber.value.trim(),
     image_url: normalizeImgurUrl(adminInputImageUrl.value),
     description: adminInputDescription.value.trim(),
@@ -1180,15 +1091,7 @@ adminMovePinBtn.addEventListener("click", () => {
 adminShopsList.addEventListener("click", async (e) => {
   const editShopIdBtn = e.target.dataset.adminEditShop;
   const pinShopIdBtn = e.target.dataset.adminPinShop;
-  const toggleGrantUid = e.target.dataset.adminToggleGrant;
   const toggleBlockUid = e.target.dataset.adminToggleBlock;
-
-  if (toggleGrantUid) {
-    const currentlyGranted = isUserGrantedAdminById(toggleGrantUid);
-    const labelName = e.target.dataset.adminGrantName || "";
-    await setUserAdmin(toggleGrantUid, !currentlyGranted, labelName);
-    return;
-  }
   const deleteShopIdBtn = e.target.dataset.adminDeleteShop;
 
   if (editShopIdBtn) {
@@ -1301,7 +1204,7 @@ shopProfileForm.addEventListener("submit", async (e) => {
     owner_avatar: avatar,
     shop_name: inputShopName.value.trim(),
     mc_username: inputMcUsername.value.trim(),
-    coordinates: inputCoordinates.value.trim(),
+    coordinates: formatCoordsXYZ(inputCoordX.value, inputCoordY.value, inputCoordZ.value),
     plot_number: inputPlotNumber.value.trim(),
     image_url: normalizeImgurUrl(inputImageUrl.value),
     description: inputDescription.value.trim(),
@@ -1328,6 +1231,7 @@ shopProfileForm.addEventListener("submit", async (e) => {
 
 deleteShopBtn.addEventListener("click", async () => {
   if (!selectedProfileShopId || !sb) return;
+  if (isCurrentUserBlocked()) return showToast("Your account is blocked from removing shops.");
   if (!confirm("Delete this shop and all of its listed items?")) return;
 
   const { error } = await sb.from("shops").delete().eq("id", selectedProfileShopId);
