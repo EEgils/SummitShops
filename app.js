@@ -549,7 +549,18 @@ async function init() {
   }
 
   sb.auth.onAuthStateChange(async (_event, session) => {
-    currentUser = session?.user || null;
+    const prevUserId = currentUser?.id || null;
+    const nextUser = session?.user || null;
+    const nextUserId = nextUser?.id || null;
+    currentUser = nextUser;
+
+    // Only re-render and reset forms when the signed-in user actually changes
+    // (Supabase re-emits SIGNED_IN / TOKEN_REFRESHED whenever you switch browser tabs)
+    if (prevUserId === nextUserId) {
+      syncMapData();
+      return;
+    }
+
     if (currentUser) {
       await syncCurrentUserProfile();
     }
@@ -897,6 +908,60 @@ function renderProfilePage() {
   populateShopWorkspace(myShops);
 }
 
+const SHOP_DRAFT_STORAGE_KEY = "summitshops_new_shop_draft_v4";
+
+function saveNewShopDraft() {
+  if (editShopId.value) return; // Only draft unsaved new shops
+  try {
+    const draft = {
+      shop_name: inputShopName.value,
+      mc_username: inputMcUsername.value,
+      coord_x: inputCoordX.value,
+      coord_y: inputCoordY.value,
+      coord_z: inputCoordZ.value,
+      plot_number: inputPlotNumber.value,
+      image_url: inputImageUrl.value,
+      description: inputDescription.value,
+      is_open: inputIsOpen.checked
+    };
+    localStorage.setItem(SHOP_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+  } catch {
+    // Ignore storage quota / private mode errors
+  }
+}
+
+function restoreNewShopDraft(defaultIgn = "") {
+  try {
+    const raw = localStorage.getItem(SHOP_DRAFT_STORAGE_KEY);
+    if (!raw) {
+      if (defaultIgn) inputMcUsername.value = defaultIgn;
+      inputIsOpen.checked = true;
+      return;
+    }
+    const draft = JSON.parse(raw);
+    inputShopName.value = draft.shop_name || "";
+    inputMcUsername.value = draft.mc_username || defaultIgn || "";
+    inputCoordX.value = draft.coord_x ?? "";
+    inputCoordY.value = draft.coord_y ?? "";
+    inputCoordZ.value = draft.coord_z ?? "";
+    inputPlotNumber.value = draft.plot_number || "";
+    inputImageUrl.value = draft.image_url || "";
+    inputDescription.value = draft.description || "";
+    inputIsOpen.checked = draft.is_open !== false;
+  } catch {
+    if (defaultIgn) inputMcUsername.value = defaultIgn;
+    inputIsOpen.checked = true;
+  }
+}
+
+function clearNewShopDraft() {
+  try {
+    localStorage.removeItem(SHOP_DRAFT_STORAGE_KEY);
+  } catch {
+    // Ignore
+  }
+}
+
 function renderShopPreview() {
   if (!shopLivePreviewEl) return;
   const existingShop = editShopId.value ? allShops.find((s) => s.id === editShopId.value) : null;
@@ -925,8 +990,7 @@ function populateShopWorkspace(myShops) {
     profilePinRow.classList.add("hidden");
     editShopId.value = "";
     shopProfileForm.reset();
-    if (myShops[0]?.mc_username) inputMcUsername.value = myShops[0].mc_username;
-    inputIsOpen.checked = true;
+    restoreNewShopDraft(myShops[0]?.mc_username || "");
     shopItemsPanel.classList.add("hidden");
     renderShopPreview();
     return;
@@ -1369,9 +1433,15 @@ adminUsersList.addEventListener("click", async (e) => {
 });
 
 [inputShopName, inputMcUsername, inputCoordX, inputCoordY, inputCoordZ, inputPlotNumber, inputImageUrl, inputDescription].forEach((el) => {
-  el.addEventListener("input", renderShopPreview);
+  el.addEventListener("input", () => {
+    saveNewShopDraft();
+    renderShopPreview();
+  });
 });
-inputIsOpen.addEventListener("change", renderShopPreview);
+inputIsOpen.addEventListener("change", () => {
+  saveNewShopDraft();
+  renderShopPreview();
+});
 
 inputItemCurrencyType.addEventListener("change", updateCurrencyUI);
 
@@ -1542,6 +1612,7 @@ adminShopItemsList.addEventListener("click", async (e) => {
 
 newShopBtn.addEventListener("click", () => {
   if (isCurrentUserBlocked()) return showToast("Your account is blocked from adding shops.");
+  clearNewShopDraft();
   selectedProfileShopId = null;
   resetItemForm();
   renderProfilePage();
@@ -1613,6 +1684,9 @@ shopProfileForm.addEventListener("submit", async (e) => {
     return;
   }
 
+  if (!editShopId.value) {
+    clearNewShopDraft();
+  }
   selectedProfileShopId = res.data.id;
   await loadData();
   showToast(editShopId.value ? "Shop updated." : "Shop created!");
