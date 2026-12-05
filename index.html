@@ -483,13 +483,13 @@
           <div class="panel-header">
             <div>
               <h2>Grant Admin Access</h2>
-              <p class="muted">Give another user full admin powers (edit/remove shops &amp; posts, move pins, block users, grant admin).</p>
+              <p class="muted">Select any signed-in user (even with no shops) or paste their User UUID to grant or revoke admin powers.</p>
             </div>
           </div>
 
           <form id="adminGrantForm" class="admin-block-form">
             <select id="adminGrantUserSelect" aria-label="Select User to Grant Admin">
-              <option value="">Select player from existing shops...</option>
+              <option value="">Select registered user...</option>
             </select>
             <input
               type="text"
@@ -521,7 +521,7 @@
 
           <form id="adminBlockForm" class="admin-block-form">
             <select id="adminBlockUserSelect" aria-label="Player">
-              <option value="">Select player from existing shops...</option>
+              <option value="">Select registered user...</option>
             </select>
             <input
               type="text"
@@ -540,6 +540,25 @@
           </form>
 
           <div id="adminBlockedList" class="admin-list" style="margin-top: 14px;"></div>
+        </div>
+
+        <!-- Registered Users Directory (includes users with 0 shops) -->
+        <div class="panel" style="margin-top: 20px;">
+          <div class="panel-header">
+            <div>
+              <h2>Registered Users (<span id="adminProfilesCount">0</span>)</h2>
+              <p class="muted">All users who have signed in — grant admin or block even if they have no shop.</p>
+            </div>
+            <input
+              type="text"
+              id="adminUserSearch"
+              class="inline-search"
+              placeholder="Search user by Discord name or ID..."
+              autocomplete="off"
+            />
+          </div>
+
+          <div id="adminAllUsersList" class="admin-list"></div>
         </div>
 
         <!-- All Shops Management -->

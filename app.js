@@ -17,6 +17,7 @@ const sb = isConfigured
 let currentUser = null;
 let allShops = [];
 let allItems = [];
+let allProfiles = [];
 let blockedUsers = [];
 let activeShopFilterId = null;
 let selectedProfileShopId = undefined;
@@ -154,6 +155,9 @@ const adminGrantUserSelect = document.getElementById("adminGrantUserSelect");
 const adminGrantUserIdInput = document.getElementById("adminGrantUserIdInput");
 const adminGrantLabelInput = document.getElementById("adminGrantLabelInput");
 const adminUsersList = document.getElementById("adminUsersList");
+const adminProfilesCount = document.getElementById("adminProfilesCount");
+const adminUserSearch = document.getElementById("adminUserSearch");
+const adminAllUsersList = document.getElementById("adminAllUsersList");
 const shopLivePreviewEl = document.getElementById("shopLivePreview");
 const adminPanelContent = document.getElementById("adminPanelContent");
 const adminBlockForm = document.getElementById("adminBlockForm");
@@ -491,6 +495,35 @@ function locateShopOnMap(shopId) {
   }
 }
 
+async function syncCurrentUserProfile() {
+  if (!sb || !currentUser) return;
+  const meta = currentUser.user_metadata || {};
+  const handle =
+    meta.user_name ||
+    meta.preferred_username ||
+    meta.username ||
+    meta.slug ||
+    meta.name ||
+    null;
+  const display =
+    meta.full_name ||
+    meta.custom_claims?.global_name ||
+    handle ||
+    "Player";
+  const avatar = meta.avatar_url || null;
+
+  await sb.from("profiles").upsert(
+    {
+      id: currentUser.id,
+      discord_username: handle,
+      display_name: display,
+      avatar_url: avatar,
+      last_seen_at: new Date().toISOString()
+    },
+    { onConflict: "id" }
+  );
+}
+
 async function init() {
   const title = APP_CONFIG.SERVER_NAME || "SummitShops";
   serverTitleEl.textContent = title;
@@ -511,9 +544,15 @@ async function init() {
 
   const { data: { session } } = await sb.auth.getSession();
   currentUser = session?.user || null;
+  if (currentUser) {
+    await syncCurrentUserProfile();
+  }
 
-  sb.auth.onAuthStateChange((_event, session) => {
+  sb.auth.onAuthStateChange(async (_event, session) => {
     currentUser = session?.user || null;
+    if (currentUser) {
+      await syncCurrentUserProfile();
+    }
     renderAuthControls();
     renderProfilePage();
     renderAdminPage();
@@ -579,9 +618,10 @@ async function loadData() {
   if (currentUser) {
     queries.push(sb.from("blocked_users").select("*").order("created_at", { ascending: false }));
     queries.push(sb.from("admin_users").select("*").order("created_at", { ascending: false }));
+    queries.push(sb.from("profiles").select("*").order("last_seen_at", { ascending: false }));
   }
 
-  const [shopsRes, itemsRes, blockedRes, adminsRes] = await Promise.all(queries);
+  const [shopsRes, itemsRes, blockedRes, adminsRes, profilesRes] = await Promise.all(queries);
 
   if (shopsRes.error) showToast("Error loading shops: " + shopsRes.error.message);
   else allShops = shopsRes.data || [];
@@ -599,6 +639,12 @@ async function loadData() {
     grantedAdmins = adminsRes.data || [];
   } else if (!currentUser) {
     grantedAdmins = [];
+  }
+
+  if (profilesRes && !profilesRes.error) {
+    allProfiles = profilesRes.data || [];
+  } else if (!currentUser) {
+    allProfiles = [];
   }
 
   renderAuthControls();
@@ -963,33 +1009,143 @@ function renderAdminPage() {
   adminDeniedBox.classList.add("hidden");
   adminPanelContent.classList.remove("hidden");
 
-  const seenOwners = new Map();
+  const userDirectory = new Map();
+
+  allProfiles.forEach((p) => {
+    if (!p.id) return;
+    const handle = p.discord_username || "";
+    const display = p.display_name || handle || p.id;
+    const shopCount = allShops.filter((s) => s.owner_id === p.id).length;
+    userDirectory.set(p.id, {
+      id: p.id,
+      handle,
+      display,
+      shopCount,
+      isPrimaryAdmin: handle.toLowerCase() === ADMIN_DISCORD_USERNAME
+    });
+  });
+
   allShops.forEach((s) => {
-    const uid = s.owner_id || s.id;
-    if (!uid || uid === currentUser.id) return;
-    if (!seenOwners.has(uid)) {
-      seenOwners.set(uid, `${s.mc_username || "Unknown"} (${s.owner_discord || uid})`);
+    const uid = s.owner_id;
+    if (!uid) return;
+    if (!userDirectory.has(uid)) {
+      const shopCount = allShops.filter((x) => x.owner_id === uid).length;
+      userDirectory.set(uid, {
+        id: uid,
+        handle: s.owner_discord || "",
+        display: s.mc_username || s.owner_discord || uid,
+        shopCount,
+        isPrimaryAdmin: String(s.owner_discord || "").toLowerCase() === ADMIN_DISCORD_USERNAME
+      });
     }
   });
 
-  const currentSelectVal = adminBlockUserSelect.value;
-  adminBlockUserSelect.innerHTML =
-    `<option value="">Select player from existing shops...</option>` +
-    Array.from(seenOwners.entries())
-      .map(([uid, label]) => `<option value="${escapeHtml(uid)}">${escapeHtml(label)}</option>`)
+  grantedAdmins.forEach((a) => {
+    if (a.user_id && !userDirectory.has(a.user_id)) {
+      userDirectory.set(a.user_id, {
+        id: a.user_id,
+        handle: a.discord_username || "",
+        display: a.discord_username || a.user_id,
+        shopCount: 0,
+        isPrimaryAdmin: false
+      });
+    }
+  });
+
+  blockedUsers.forEach((b) => {
+    if (b.user_id && !userDirectory.has(b.user_id)) {
+      userDirectory.set(b.user_id, {
+        id: b.user_id,
+        handle: b.discord_username || "",
+        display: b.discord_username || b.user_id,
+        shopCount: 0,
+        isPrimaryAdmin: false
+      });
+    }
+  });
+
+  const selectableUsers = Array.from(userDirectory.values()).filter((u) => u.id !== currentUser.id);
+  const dropdownOptionsHtml =
+    `<option value="">Select registered user...</option>` +
+    selectableUsers
+      .map((u) => {
+        const handlePart = u.handle && u.handle !== u.display ? ` (@${u.handle})` : "";
+        const shopsPart = u.shopCount === 0 ? " — no shops" : ` — ${u.shopCount} shop${u.shopCount === 1 ? "" : "s"}`;
+        return `<option value="${escapeHtml(u.id)}">${escapeHtml(u.display)}${escapeHtml(handlePart)}${escapeHtml(shopsPart)}</option>`;
+      })
       .join("");
-  if (currentSelectVal && seenOwners.has(currentSelectVal)) {
+
+  const currentSelectVal = adminBlockUserSelect.value;
+  adminBlockUserSelect.innerHTML = dropdownOptionsHtml;
+  if (currentSelectVal && userDirectory.has(currentSelectVal)) {
     adminBlockUserSelect.value = currentSelectVal;
   }
 
   const currentGrantSelectVal = adminGrantUserSelect.value;
-  adminGrantUserSelect.innerHTML =
-    `<option value="">Select player from existing shops...</option>` +
-    Array.from(seenOwners.entries())
-      .map(([uid, label]) => `<option value="${escapeHtml(uid)}">${escapeHtml(label)}</option>`)
-      .join("");
-  if (currentGrantSelectVal && seenOwners.has(currentGrantSelectVal)) {
+  adminGrantUserSelect.innerHTML = dropdownOptionsHtml;
+  if (currentGrantSelectVal && userDirectory.has(currentGrantSelectVal)) {
     adminGrantUserSelect.value = currentGrantSelectVal;
+  }
+
+  // Render full Registered Users Directory
+  const userSearchQ = (adminUserSearch?.value || "").trim().toLowerCase();
+  const filteredUsers = Array.from(userDirectory.values()).filter((u) => {
+    if (!userSearchQ) return true;
+    return [u.display, u.handle, u.id]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase()
+      .includes(userSearchQ);
+  });
+
+  if (adminProfilesCount) {
+    adminProfilesCount.textContent = `${filteredUsers.length}`;
+  }
+
+  if (adminAllUsersList) {
+    if (!filteredUsers.length) {
+      adminAllUsersList.innerHTML = `<p class="muted" style="font-size:0.85rem;">No registered users found.</p>`;
+    } else {
+      adminAllUsersList.innerHTML = filteredUsers
+        .map((u) => {
+          const isSelf = u.id === currentUser.id;
+          const granted = isUserGrantedAdminById(u.id);
+          const blocked = isUserBlockedById(u.id);
+          const handleLabel = u.handle ? `@${u.handle}` : "No handle";
+          const shopsLabel = `${u.shopCount} shop${u.shopCount === 1 ? "" : "s"}`;
+          const badges = [
+            u.isPrimaryAdmin ? `<span class="status-tag status-open">Primary Admin</span>` : "",
+            !u.isPrimaryAdmin && granted ? `<span class="status-tag status-open">Admin</span>` : "",
+            blocked ? `<span class="status-tag status-closed">Blocked</span>` : ""
+          ]
+            .filter(Boolean)
+            .join(" ");
+
+          const actionsHtml = isSelf
+            ? `<span class="muted" style="font-size:0.8rem;">You</span>`
+            : `
+              <button type="button" class="btn btn-sm ${granted ? "btn-primary" : "btn-ghost"}" data-dir-toggle-grant="${escapeHtml(u.id)}" data-dir-user-name="${escapeHtml(u.handle || u.display)}">
+                ${granted ? "Revoke Admin" : "Make Admin"}
+              </button>
+              <button type="button" class="btn btn-sm ${blocked ? "btn-primary" : "btn-ghost"}" data-dir-toggle-block="${escapeHtml(u.id)}" data-dir-user-name="${escapeHtml(u.handle || u.display)}">
+                ${blocked ? "Unblock" : "Block"}
+              </button>
+            `;
+
+          return `
+            <div class="admin-row">
+              <div class="admin-row-meta">
+                <strong>${escapeHtml(u.display)} ${badges}</strong>
+                <span>${escapeHtml(handleLabel)} · ${escapeHtml(shopsLabel)} · ID: ${escapeHtml(u.id)}</span>
+              </div>
+              <div class="admin-row-actions">
+                ${actionsHtml}
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    }
   }
 
   if (!grantedAdmins.length) {
@@ -1243,6 +1399,27 @@ adminBlockedList.addEventListener("click", async (e) => {
 });
 
 adminShopSearch.addEventListener("input", renderAdminPage);
+if (adminUserSearch) {
+  adminUserSearch.addEventListener("input", renderAdminPage);
+}
+if (adminAllUsersList) {
+  adminAllUsersList.addEventListener("click", async (e) => {
+    const grantUid = e.target.dataset.dirToggleGrant;
+    const blockUid = e.target.dataset.dirToggleBlock;
+    const userName = e.target.dataset.dirUserName || "";
+
+    if (grantUid) {
+      const currentlyGranted = isUserGrantedAdminById(grantUid);
+      await setUserAdmin(grantUid, !currentlyGranted, userName);
+      return;
+    }
+
+    if (blockUid) {
+      const currentlyBlocked = isUserBlockedById(blockUid);
+      await setUserBlocked(blockUid, !currentlyBlocked, userName);
+    }
+  });
+}
 
 adminCloseEditorBtn.addEventListener("click", () => {
   selectedAdminShopId = null;
