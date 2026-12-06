@@ -539,15 +539,23 @@ function animate() {
   if (!initialized) return;
 
   if (animTargetPos && animTargetLook) {
-    camera.position.lerp(animTargetPos, 0.08);
-    controls.target.lerp(animTargetLook, 0.08);
-    if (camera.position.distanceTo(animTargetPos) < 0.4) {
+    const prevMaxPolar = controls.maxPolarAngle;
+    controls.maxPolarAngle = Math.PI - 0.01;
+    camera.position.lerp(animTargetPos, 0.12);
+    controls.target.lerp(animTargetLook, 0.12);
+    controls.update();
+    controls.maxPolarAngle = prevMaxPolar;
+    if (camera.position.distanceTo(animTargetPos) < 0.35 && controls.target.distanceTo(animTargetLook) < 0.35) {
+      camera.position.copy(animTargetPos);
+      controls.target.copy(animTargetLook);
+      controls.update();
       animTargetPos = null;
       animTargetLook = null;
     }
+  } else {
+    controls.update();
   }
 
-  controls.update();
   renderer.render(scene, camera);
   updatePinPositions();
 }
@@ -633,23 +641,23 @@ function getShopCameraVectors(shop) {
   const z = Number(shop.map_z);
 
   const localSaved = customViewMap.get(shop.id);
-  const dx =
+  const dxRaw =
     shop.pin_cam_dx !== null && shop.pin_cam_dx !== undefined && Number.isFinite(Number(shop.pin_cam_dx))
       ? Number(shop.pin_cam_dx)
       : localSaved?.dx;
-  const dy =
+  const dyRaw =
     shop.pin_cam_dy !== null && shop.pin_cam_dy !== undefined && Number.isFinite(Number(shop.pin_cam_dy))
       ? Number(shop.pin_cam_dy)
       : localSaved?.dy;
-  const dz =
+  const dzRaw =
     shop.pin_cam_dz !== null && shop.pin_cam_dz !== undefined && Number.isFinite(Number(shop.pin_cam_dz))
       ? Number(shop.pin_cam_dz)
       : localSaved?.dz;
 
-  const hasCustom = dx !== undefined && dy !== undefined && dz !== undefined;
+  const hasCustom = dxRaw !== undefined && dyRaw !== undefined && dzRaw !== undefined;
   const look = new THREE.Vector3(x, y + 4, z);
   const pos = hasCustom
-    ? new THREE.Vector3(x + dx, y + dy, z + dz)
+    ? new THREE.Vector3(x + dxRaw, y + dyRaw, z + dzRaw)
     : new THREE.Vector3(x + 42, y + 38, z + 42);
   return { look, pos };
 }
@@ -667,7 +675,9 @@ function focusOnPoint(x, y, z) {
 
 function startPinPlacement(shop, onSave, onCancel) {
   placingShop = shop;
+  editingViewShop = null;
   draftCoords = null;
+  draftCamOffset = null;
   onPinSaveCallback = onSave;
   onPinCancelCallback = onCancel;
 
@@ -676,6 +686,7 @@ function startPinPlacement(shop, onSave, onCancel) {
   pinModeBanner.classList.remove("hidden");
   pinModeTitle.textContent = `Placing pin for ${shop.shop_name}`;
   pinModeHint.textContent = "Click directly on the shop building in the 3D map to drop a pin.";
+  setViewAngleBtn.classList.add("hidden");
   confirmPinBtn.classList.add("hidden");
 
   if (shop.map_x !== null && shop.map_x !== undefined) {
@@ -689,6 +700,7 @@ function startViewAngleEdit(shop, onSaveView, onCancel) {
   placingShop = shop;
   editingViewShop = shop;
   draftCoords = null;
+  draftCamOffset = null;
   onViewSaveCallback = onSaveView;
   onPinCancelCallback = onCancel;
 
@@ -696,14 +708,17 @@ function startViewAngleEdit(shop, onSaveView, onCancel) {
   viewportEl.classList.remove("placing-pin");
   pinModeBanner.classList.remove("hidden");
   pinModeTitle.textContent = `Editing click camera view for ${shop.shop_name}`;
-  pinModeHint.textContent = "Orbit and zoom to the front/side angle you want players to see when clicking this pin, then save.";
+  pinModeHint.textContent = "Drag/scroll to frame the exact view you want when clicking this pin, then click Save View.";
 
   const { look, pos } = getShopCameraVectors(shop);
   animTargetPos = null;
   animTargetLook = null;
+  const prevMaxPolar = controls.maxPolarAngle;
+  controls.maxPolarAngle = Math.PI - 0.01;
   camera.position.copy(pos);
   controls.target.copy(look);
   controls.update();
+  controls.maxPolarAngle = prevMaxPolar;
 
   setViewAngleBtn.textContent = "Capture Angle";
   setViewAngleBtn.classList.remove("hidden");
@@ -746,30 +761,28 @@ popupCloseBtn.addEventListener("click", () => {
   rebuildPins();
 });
 
-setViewAngleBtn.addEventListener("click", () => {
-  const targetShop = editingViewShop || placingShop;
-  if (!targetShop) return;
-  const baseX = draftCoords ? draftCoords.x : targetShop.map_x;
-  const baseY = draftCoords ? draftCoords.y : targetShop.map_y;
-  const baseZ = draftCoords ? draftCoords.z : targetShop.map_z;
-  if (baseX === null || baseX === undefined) return;
-
-  draftCamOffset = {
+function computeCurrentOffsetForShop(shop) {
+  const baseX = draftCoords ? Number(draftCoords.x) : Number(shop.map_x);
+  const baseY = draftCoords ? Number(draftCoords.y) : Number(shop.map_y);
+  const baseZ = draftCoords ? Number(draftCoords.z) : Number(shop.map_z);
+  return {
     dx: Number((camera.position.x - baseX).toFixed(2)),
     dy: Number((camera.position.y - baseY).toFixed(2)),
     dz: Number((camera.position.z - baseZ).toFixed(2))
   };
-  pinModeHint.textContent = `Angle captured (offset ${draftCamOffset.dx}, ${draftCamOffset.dy}, ${draftCamOffset.dz}). Click Save to apply.`;
+}
+
+setViewAngleBtn.addEventListener("click", () => {
+  const targetShop = editingViewShop || placingShop;
+  if (!targetShop) return;
+  draftCamOffset = computeCurrentOffsetForShop(targetShop);
+  pinModeHint.textContent = `Captured angle (${draftCamOffset.dx}, ${draftCamOffset.dy}, ${draftCamOffset.dz}). Click Save View to apply.`;
 });
 
 confirmPinBtn.addEventListener("click", async () => {
   if (editingViewShop) {
     const targetShop = editingViewShop;
-    const offset = draftCamOffset || {
-      dx: Number((camera.position.x - targetShop.map_x).toFixed(2)),
-      dy: Number((camera.position.y - targetShop.map_y).toFixed(2)),
-      dz: Number((camera.position.z - targetShop.map_z).toFixed(2))
-    };
+    const offset = draftCamOffset || computeCurrentOffsetForShop(targetShop);
     customViewMap.set(targetShop.id, offset);
     const sObj = shopsData.find((x) => x.id === targetShop.id);
     if (sObj) {

@@ -430,28 +430,63 @@ async function saveShopPin(shopId, coords, camOffset = null) {
   }
 }
 
+const SHOP_CAM_VIEWS_KEY = "summitshops_shop_cam_views_v4";
+
+function getLocalCamViews() {
+  try {
+    return JSON.parse(localStorage.getItem(SHOP_CAM_VIEWS_KEY) || "{}");
+  } catch {
+    return {};
+  }
+}
+
+function setLocalCamView(shopId, camOffset) {
+  try {
+    const mapObj = getLocalCamViews();
+    mapObj[shopId] = camOffset;
+    localStorage.setItem(SHOP_CAM_VIEWS_KEY, JSON.stringify(mapObj));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 async function saveShopCameraView(shopId, camOffset) {
-  if (!sb || !currentUser || !camOffset) return;
-  const { error } = await sb
-    .from("shops")
-    .update({
-      pin_cam_dx: Number(camOffset.dx),
-      pin_cam_dy: Number(camOffset.dy),
-      pin_cam_dz: Number(camOffset.dz),
-      updated_at: new Date().toISOString()
-    })
-    .eq("id", shopId);
+  if (!camOffset) return;
+  setLocalCamView(shopId, camOffset);
 
-  if (error) {
-    showToast("Failed to save camera view: " + error.message);
-    return;
+  if (sb && currentUser) {
+    const { error } = await sb
+      .from("shops")
+      .update({
+        pin_cam_dx: Number(camOffset.dx),
+        pin_cam_dy: Number(camOffset.dy),
+        pin_cam_dz: Number(camOffset.dz),
+        updated_at: new Date().toISOString()
+      })
+      .eq("id", shopId);
+
+    if (error) {
+      showToast("Saved locally (run migration-v4.sql to sync to DB): " + error.message);
+    } else {
+      showToast("Click camera view saved!");
+    }
+  } else {
+    showToast("Click camera view saved!");
   }
 
-  await loadData();
-  showToast("Click camera view saved!");
-  if (window.SummitMap) {
-    window.SummitMap.focusShop(shopId);
-  }
+  // Merge into in-memory allShops immediately so syncMapData keeps it
+  const localViews = getLocalCamViews();
+  allShops = allShops.map((s) => {
+    const lv = localViews[s.id];
+    if (!lv) return s;
+    return {
+      ...s,
+      pin_cam_dx: s.pin_cam_dx ?? lv.dx,
+      pin_cam_dy: s.pin_cam_dy ?? lv.dy,
+      pin_cam_dz: s.pin_cam_dz ?? lv.dz
+    };
+  });
+  syncMapData();
 }
 
 async function clearShopPin(shopId) {
@@ -666,7 +701,19 @@ async function loadData() {
   const [shopsRes, itemsRes, blockedRes, adminsRes, profilesRes] = await Promise.all(queries);
 
   if (shopsRes.error) showToast("Error loading shops: " + shopsRes.error.message);
-  else allShops = shopsRes.data || [];
+  else {
+    const localViews = getLocalCamViews();
+    allShops = (shopsRes.data || []).map((s) => {
+      const lv = localViews[s.id];
+      if (!lv) return s;
+      return {
+        ...s,
+        pin_cam_dx: s.pin_cam_dx ?? lv.dx,
+        pin_cam_dy: s.pin_cam_dy ?? lv.dy,
+        pin_cam_dz: s.pin_cam_dz ?? lv.dz
+      };
+    });
+  }
 
   if (itemsRes.error) showToast("Error loading items: " + itemsRes.error.message);
   else allItems = itemsRes.data || [];
@@ -1955,7 +2002,9 @@ const MC_ITEM_PRESETS = [
   { name: "Shulker Shell", category: "Mob Drops" },
   { name: "Elytra", category: "Tools & Armor" },
   { name: "Heavy Core", category: "Collectibles & Rare" },
-  { name: "Netherite Ingot", category: "Tools & Armor" },
+  { name: "Netherite Ingot", category: "Ingots" },
+  { name: "Iron Ingot", category: "Ingots" },
+  { name: "Gold Ingot", category: "Ingots" },
   { name: "Beacon", category: "Collectibles & Rare" },
   { name: "Totem of Undying", category: "Collectibles & Rare" },
   { name: "Golden Carrots", category: "Food & Potions" },
@@ -1966,7 +2015,9 @@ const MC_ITEM_PRESETS = [
   { name: "Blaze Rods", category: "Mob Drops" },
   { name: "Gunpowder", category: "Mob Drops" },
   { name: "Quartz Blocks", category: "Blocks" },
-  { name: "Name Tag", category: "Collectibles & Rare" }];
+  { name: "Name Tag", category: "Pet items" },
+  { name: "Saddle", category: "Pet items" },
+  { name: "Wolf Armor", category: "Pet items" }];
 
 const tabSingleItemBtn = document.getElementById("tabSingleItemBtn");
 const tabBulkItemBtn = document.getElementById("tabBulkItemBtn");
@@ -2252,6 +2303,23 @@ if (bulkItemForm) {
     await loadData();
     showToast(`Published ${rows.length} item${rows.length === 1 ? "" : "s"}!`);
   });
+}
+
+
+const _origInferCategoryFromName = typeof inferCategoryFromName === "function" ? inferCategoryFromName : null;
+function inferCategoryFromName(name) {
+  const lower = String(name || "").trim().toLowerCase();
+  if (!lower) return null;
+  if (lower.includes("ingot") || lower.includes("raw iron") || lower.includes("raw gold") || lower.includes("raw copper")) {
+    return "Ingots";
+  }
+  if (lower.includes("name tag") || lower.includes("saddle") || lower.includes("horse armor") || lower.includes("wolf armor") || lower.includes("lead")) {
+    return "Pet items";
+  }
+  if (_origInferCategoryFromName) {
+    return _origInferCategoryFromName(name);
+  }
+  return null;
 }
 
 initItemAutocomplete();
