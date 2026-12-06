@@ -1438,3 +1438,18 @@ textarea:focus {
   border-color: var(--accent);
   color: var(--text);
 }
+
+.qty-field-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.qty-field-wrap label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--muted);
+}

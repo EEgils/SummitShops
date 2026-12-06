@@ -435,9 +435,9 @@ async function saveShopCameraView(shopId, camOffset) {
   const { error } = await sb
     .from("shops")
     .update({
-      pin_cam_dx: camOffset.dx,
-      pin_cam_dy: camOffset.dy,
-      pin_cam_dz: camOffset.dz,
+      pin_cam_dx: Number(camOffset.dx),
+      pin_cam_dy: Number(camOffset.dy),
+      pin_cam_dz: Number(camOffset.dz),
       updated_at: new Date().toISOString()
     })
     .eq("id", shopId);
@@ -1944,44 +1944,13 @@ if (imageLinkInfoBtn && imageLinkInfoBox) {
 // ============================================================
 const MC_ITEM_PRESETS = [
   { name: "Mending Book", category: "Enchanted Books" },
-  { name: "Unbreaking III Book", category: "Enchanted Books" },
-  { name: "Efficiency V Book", category: "Enchanted Books" },
-  { name: "Fortune III Book", category: "Enchanted Books" },
-  { name: "Silk Touch Book", category: "Enchanted Books" },
-  { name: "Protection IV Book", category: "Enchanted Books" },
-  { name: "Sharpness V Book", category: "Enchanted Books" },
-  { name: "Looting III Book", category: "Enchanted Books" },
-  { name: "Feather Falling IV Book", category: "Enchanted Books" },
-  { name: "Depth Strider III Book", category: "Enchanted Books" },
-  { name: "Swift Sneak III Book", category: "Enchanted Books" },
-  { name: "Wind Burst Book", category: "Enchanted Books" },
   { name: "Shulker Box", category: "Blocks" },
-  { name: "Shulker Shell", category: "Mob Drops" },
   { name: "Elytra", category: "Tools & Armor" },
-  { name: "Heavy Core", category: "Collectibles & Rare" },
-  { name: "Netherite Ingot", category: "Tools & Armor" },
-  { name: "Netherite Upgrade Template", category: "Tools & Armor" },
-  { name: "Beacon", category: "Collectibles & Rare" },
-  { name: "Totem of Undying", category: "Collectibles & Rare" },
   { name: "Golden Carrots", category: "Food & Potions" },
-  { name: "Golden Apple", category: "Food & Potions" },
-  { name: "Enchanted Golden Apple", category: "Collectibles & Rare" },
-  { name: "Firework Rockets (Flight 1)", category: "Redstone" },
   { name: "Firework Rockets (Flight 3)", category: "Redstone" },
   { name: "Ender Pearls", category: "Mob Drops" },
-  { name: "Blaze Rods", category: "Mob Drops" },
-  { name: "Gunpowder", category: "Mob Drops" },
-  { name: "Slime Blocks", category: "Redstone" },
-  { name: "Honey Blocks", category: "Redstone" },
-  { name: "Quartz Blocks", category: "Blocks" },
-  { name: "Sea Lanterns", category: "Blocks" },
-  { name: "Glowstone", category: "Blocks" },
-  { name: "Obsidian", category: "Blocks" },
-  { name: "Sponge", category: "Blocks" },
-  { name: "Name Tag", category: "Collectibles & Rare" },
-  { name: "Saddle", category: "Tools & Armor" },
-  { name: "Ominous Trial Key", category: "Collectibles & Rare" }
-];
+  { name: "Heavy Core", category: "Collectibles & Rare" },
+  { name: "Quartz Blocks", category: "Blocks" }];
 
 const tabSingleItemBtn = document.getElementById("tabSingleItemBtn");
 const tabBulkItemBtn = document.getElementById("tabBulkItemBtn");

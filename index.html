@@ -410,12 +410,6 @@
                 <input type="hidden" id="editItemId" value="" />
                 <div class="form-header-row">
                   <span class="sub-form-title" id="itemFormHeading">Add Item</span>
-                  <div class="quick-qty-bar" id="quickQtyBar">
-                    <button type="button" class="qty-chip" data-set-qty="1">1</button>
-                    <button type="button" class="qty-chip" data-set-qty="16">16</button>
-                    <button type="button" class="qty-chip" data-set-qty="64">1 Stack (64)</button>
-                    <button type="button" class="qty-chip" data-set-qty="1728">1 Shulker (1728)</button>
-                  </div>
                   <button type="button" id="cancelEditItemBtn" class="btn btn-sm btn-ghost hidden">Cancel Edit</button>
                 </div>
 
@@ -450,10 +444,18 @@
                 </div>
 
                 <div class="form-grid-3">
-                  <label>
-                    Quantity
-                    <input type="number" id="inputItemQty" required min="1" max="9999" value="1" />
-                  </label>
+                  <div class="qty-field-wrap">
+                    <label>
+                      Quantity
+                      <input type="number" id="inputItemQty" required min="1" max="9999" value="1" />
+                    </label>
+                    <div class="quick-qty-bar" id="quickQtyBar">
+                      <button type="button" class="qty-chip" data-set-qty="1">1</button>
+                      <button type="button" class="qty-chip" data-set-qty="16">16</button>
+                      <button type="button" class="qty-chip" data-set-qty="64">64</button>
+                      <button type="button" class="qty-chip" data-set-qty="1728">1728</button>
+                    </div>
+                  </div>
                   <label>
                     Price
                     <input type="number" id="inputItemPrice" required min="0" step="any" placeholder="4" />

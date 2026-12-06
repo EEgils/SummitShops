@@ -788,7 +788,7 @@ window.SummitMap = {
     setTimeout(handleResize, 30);
     rebuildPins();
   },
-  setData({ shops, items, userId, isAdmin, onViewStock, onCopyCoords, onPinSave }) {
+  setData({ shops, items, userId, isAdmin, onViewStock, onCopyCoords, onPinSave, onViewSave }) {
     shopsData = shops || [];
     itemsData = items || [];
     currentUserId = userId || null;
