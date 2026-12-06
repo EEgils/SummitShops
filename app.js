@@ -1162,7 +1162,7 @@ function renderSelectedShopItems(shopId) {
             aria-label="Select ${escapeHtml(item.item_name)}"
           />
           <div class="manage-item-info">
-            <strong>${escapeHtml(item.item_name)} (x${escapeHtml(item.quantity)}) — ${escapeHtml(item.price)} ${escapeHtml(item.currency)}</strong>
+            <strong title="${escapeHtml(item.item_name)}">${escapeHtml(item.item_name)} (x${escapeHtml(item.quantity)}) — ${escapeHtml(item.price)} ${escapeHtml(item.currency)}</strong>
             <span>${escapeHtml(item.category)} &middot; <span class="status-tag status-${escapeHtml(item.stock_status)}">${stockLabel(item.stock_status)}</span></span>
           </div>
         </div>
@@ -1903,24 +1903,18 @@ itemForm.addEventListener("submit", async (e) => {
     updated_at: new Date().toISOString()
   };
 
-  let error;
-  if (editItemId.value) {
-    ({ error } = await sb.from("items").update(payload).eq("id", editItemId.value));
-  } else {
-    ({ error } = await sb.from("items").insert(payload));
+  if (!editItemId.value && hasDuplicateItemInShop(selectedProfileShopId, payload.item_name)) {
+    requestDuplicateConfirmation({
+      mode: "single",
+      shopId: selectedProfileShopId,
+      allRows: [payload],
+      duplicateRows: [payload],
+      nonDuplicateRows: []
+    });
+    return;
   }
 
-  if (error) return showToast("Failed to save item: " + error.message);
-  recordUsedPrice(payload.price);
-
-  const wasEditing = Boolean(editItemId.value);
-  const keepSettings = !wasEditing && Boolean(keepItemSettingsCheck?.checked);
-  resetItemForm(keepSettings);
-  await loadData();
-  showToast(wasEditing ? "Item updated." : "Item published!");
-  if (!wasEditing && inputItemName) {
-    inputItemName.focus();
-  }
+  await commitSingleItemPayload(payload, Boolean(editItemId.value), editItemId.value || null);
 });
 
 myItemsListEl.addEventListener("change", (e) => {
@@ -2011,6 +2005,145 @@ myItemsListEl.addEventListener("click", async (e) => {
 
 
 const inlineSavingIds = new Set();
+let pendingDuplicateState = null;
+
+const duplicatePromptEl = document.getElementById("duplicateItemPrompt");
+const duplicatePromptTitleEl = document.getElementById("duplicatePromptTitle");
+const duplicatePromptDescEl = document.getElementById("duplicatePromptDesc");
+const duplicatePromptListEl = document.getElementById("duplicatePromptList");
+const dupAddAnywayBtn = document.getElementById("dupAddAnywayBtn");
+const dupIgnoreBtn = document.getElementById("dupIgnoreBtn");
+const dupCancelBtn = document.getElementById("dupCancelBtn");
+
+function normalizeItemNameKey(name) {
+  return String(name || "").trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+function hasDuplicateItemInShop(shopId, itemName) {
+  const key = normalizeItemNameKey(itemName);
+  if (!key || !shopId) return false;
+  return (allItems || []).some(
+    (it) => it.shop_id === shopId && normalizeItemNameKey(it.item_name) === key
+  );
+}
+
+function hideDuplicatePrompt() {
+  pendingDuplicateState = null;
+  if (duplicatePromptEl) {
+    duplicatePromptEl.classList.add("hidden");
+  }
+  if (duplicatePromptListEl) {
+    duplicatePromptListEl.innerHTML = "";
+  }
+}
+
+function requestDuplicateConfirmation(state) {
+  pendingDuplicateState = state;
+  if (!duplicatePromptEl) return;
+
+  const uniqueDupNames = Array.from(
+    new Set((state.duplicateRows || []).map((r) => String(r.item_name || "").trim()).filter(Boolean))
+  );
+
+  if (duplicatePromptTitleEl) {
+    duplicatePromptTitleEl.textContent =
+      state.mode === "single"
+        ? `"${uniqueDupNames[0] || "Item"}" already exists in this shop`
+        : `${state.duplicateRows.length} duplicate item${state.duplicateRows.length === 1 ? "" : "s"} found in bulk paste`;
+  }
+
+  if (duplicatePromptDescEl) {
+    if (state.mode === "single") {
+      duplicatePromptDescEl.textContent = "Do you want to add another listing of this item anyway, or ignore it?";
+    } else {
+      duplicatePromptDescEl.textContent = `${state.nonDuplicateRows.length} new item${state.nonDuplicateRows.length === 1 ? "" : "s"} ready. Add duplicates anyway or ignore them?`;
+    }
+  }
+
+  if (duplicatePromptListEl) {
+    duplicatePromptListEl.innerHTML = uniqueDupNames
+      .slice(0, 8)
+      .map((n) => `<span class="dup-chip">${escapeHtml(n)}</span>`)
+      .join("");
+  }
+
+  duplicatePromptEl.classList.remove("hidden");
+  duplicatePromptEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+async function commitSingleItemPayload(payload, wasEditing, existingId = null) {
+  let error;
+  if (wasEditing && existingId) {
+    ({ error } = await sb.from("items").update(payload).eq("id", existingId));
+  } else {
+    ({ error } = await sb.from("items").insert(payload));
+  }
+
+  if (error) return showToast("Failed to save item: " + error.message);
+  recordUsedPrice(payload.price);
+  hideDuplicatePrompt();
+
+  const keepSettings = !wasEditing && Boolean(keepItemSettingsCheck?.checked);
+  resetItemForm(keepSettings);
+  await loadData();
+  showToast(wasEditing ? "Item updated." : "Item published!");
+  if (!wasEditing && inputItemName) {
+    inputItemName.focus();
+  }
+}
+
+async function commitBulkItemRows(rowsToInsert, clearBulkOnSuccess = true) {
+  if (!rowsToInsert.length) {
+    hideDuplicatePrompt();
+    showToast("No new items added (duplicates ignored).");
+    return;
+  }
+
+  if (publishBulkBtn) publishBulkBtn.disabled = true;
+  const { error } = await sb.from("items").insert(rowsToInsert);
+  if (publishBulkBtn) publishBulkBtn.disabled = false;
+
+  if (error) return showToast("Bulk publish failed: " + error.message);
+  hideDuplicatePrompt();
+
+  if (clearBulkOnSuccess && bulkItemsTextarea) {
+    bulkItemsTextarea.value = "";
+    if (bulkParsedCount) bulkParsedCount.textContent = "0 valid items ready";
+  }
+  await loadData();
+  showToast(`Published ${rowsToInsert.length} item${rowsToInsert.length === 1 ? "" : "s"}!`);
+}
+
+if (dupAddAnywayBtn) {
+  dupAddAnywayBtn.addEventListener("click", async () => {
+    const state = pendingDuplicateState;
+    if (!state) return;
+    if (state.mode === "single") {
+      await commitSingleItemPayload(state.allRows[0], false, null);
+    } else if (state.mode === "bulk") {
+      await commitBulkItemRows(state.allRows, true);
+    }
+  });
+}
+
+if (dupIgnoreBtn) {
+  dupIgnoreBtn.addEventListener("click", async () => {
+    const state = pendingDuplicateState;
+    if (!state) return;
+    if (state.mode === "single") {
+      hideDuplicatePrompt();
+      showToast("Duplicate item ignored.");
+    } else if (state.mode === "bulk") {
+      await commitBulkItemRows(state.nonDuplicateRows, true);
+    }
+  });
+}
+
+if (dupCancelBtn) {
+  dupCancelBtn.addEventListener("click", () => {
+    hideDuplicatePrompt();
+  });
+}
 
 async function commitInlineItemEdit(itemId, sourceInput = null) {
   if (!itemId || !sb || !currentUser) return;
@@ -2710,22 +2843,27 @@ if (bulkItemForm) {
       return showToast("No valid lines found. Use format: Item Name | Qty | Price");
     }
 
-    publishBulkBtn.disabled = true;
     const rows = parsed.map((p) => ({
       ...p,
       shop_id: selectedProfileShopId,
       updated_at: new Date().toISOString()
     }));
 
-    const { error } = await sb.from("items").insert(rows);
-    publishBulkBtn.disabled = false;
+    const duplicateRows = rows.filter((r) => hasDuplicateItemInShop(selectedProfileShopId, r.item_name));
+    const nonDuplicateRows = rows.filter((r) => !hasDuplicateItemInShop(selectedProfileShopId, r.item_name));
 
-    if (error) return showToast("Bulk publish failed: " + error.message);
+    if (duplicateRows.length > 0) {
+      requestDuplicateConfirmation({
+        mode: "bulk",
+        shopId: selectedProfileShopId,
+        allRows: rows,
+        duplicateRows,
+        nonDuplicateRows
+      });
+      return;
+    }
 
-    bulkItemsTextarea.value = "";
-    bulkParsedCount.textContent = "0 valid items ready";
-    await loadData();
-    showToast(`Published ${rows.length} item${rows.length === 1 ? "" : "s"}!`);
+    await commitBulkItemRows(rows, true);
   });
 }
 

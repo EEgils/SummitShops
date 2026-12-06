@@ -586,7 +586,20 @@
                 </div>
               </form>
 
-<div id="myItemsList" class="manage-items-list"></div>
+              <div id="duplicateItemPrompt" class="dup-prompt-box hidden" role="region" aria-live="polite">
+                <div class="dup-prompt-body">
+                  <strong id="duplicatePromptTitle">Duplicate items detected in this shop</strong>
+                  <p id="duplicatePromptDesc" class="field-hint"></p>
+                  <div id="duplicatePromptList" class="dup-prompt-list"></div>
+                </div>
+                <div class="dup-prompt-actions">
+                  <button type="button" class="btn btn-sm btn-primary" id="dupAddAnywayBtn">Add Anyway</button>
+                  <button type="button" class="btn btn-sm btn-ghost" id="dupIgnoreBtn">Ignore Duplicates</button>
+                  <button type="button" class="btn btn-sm btn-ghost" id="dupCancelBtn">Cancel</button>
+                </div>
+              </div>
+
+              <div id="myItemsList" class="manage-items-list"></div>
             </div>
           </div>
         </div>
