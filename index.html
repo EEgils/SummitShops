@@ -298,6 +298,10 @@
           <aside class="profile-sidebar">
             <div class="sidebar-label">Your Shops</div>
             <div id="myShopsList" class="my-shops-list"></div>
+
+            <div class="sidebar-label" style="margin-top: 20px;">Public Trading Halls</div>
+            <p class="field-hint" style="margin-bottom: 8px;">Select any public hall to list &amp; manage your own items there.</p>
+            <div id="publicHallsList" class="my-shops-list"></div>
           </aside>
 
           <!-- Right Panel: Active Shop Form + Items -->
@@ -380,11 +384,17 @@
                   </div>
                 </div>
 
-                <div class="form-footer">
-                  <label class="checkbox-row">
-                    <input type="checkbox" id="inputIsOpen" checked />
-                    <span>Shop is open</span>
-                  </label>
+                <div class="form-footer" style="flex-wrap: wrap;">
+                  <div style="display: flex; gap: 16px; flex-wrap: wrap;">
+                    <label class="checkbox-row">
+                      <input type="checkbox" id="inputIsOpen" checked />
+                      <span>Shop is open</span>
+                    </label>
+                    <label class="checkbox-row" title="Allow any player to list, edit, and remove their own items in this hall">
+                      <input type="checkbox" id="inputIsPublicHall" />
+                      <span>Public Trading Hall (anyone can list items)</span>
+                    </label>
+                  </div>
                   <button type="submit" class="btn btn-primary" id="saveShopBtn">Save Shop</button>
                 </div>
               </form>
@@ -412,6 +422,11 @@
                     Delete (<span id="selectedItemsCount">0</span>)
                   </button>
                 </div>
+              </div>
+
+              <div id="publicHallMemberBanner" class="hall-member-banner hidden">
+                <strong>Public Trading Hall Mode</strong>
+                <span>You can add new listings here and edit or delete only your own items.</span>
               </div>
 
               <div class="item-mode-tabs">
@@ -801,11 +816,17 @@
                 </div>
               </div>
 
-              <div class="form-footer">
-                <label class="checkbox-row">
-                  <input type="checkbox" id="adminInputIsOpen" />
-                  <span>Shop is open</span>
-                </label>
+              <div class="form-footer" style="flex-wrap: wrap;">
+                <div style="display: flex; gap: 16px; flex-wrap: wrap;">
+                  <label class="checkbox-row">
+                    <input type="checkbox" id="adminInputIsOpen" />
+                    <span>Shop is open</span>
+                  </label>
+                  <label class="checkbox-row">
+                    <input type="checkbox" id="adminInputIsPublicHall" />
+                    <span>Public Trading Hall (anyone can list items)</span>
+                  </label>
+                </div>
                 <button type="submit" class="btn btn-primary">Save Shop</button>
               </div>
             </form>

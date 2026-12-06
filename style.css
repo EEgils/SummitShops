@@ -1792,3 +1792,46 @@ textarea:focus {
   border-radius: 6px;
   background: var(--bg);
 }
+
+
+/* Public Trading Halls */
+.status-hall {
+  color: #fde047;
+  border-color: rgba(234, 179, 8, 0.38);
+  background: rgba(234, 179, 8, 0.12);
+}
+
+.hall-member-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  background: rgba(234, 179, 8, 0.08);
+  border: 1px solid rgba(234, 179, 8, 0.35);
+  border-radius: 6px;
+  font-size: 0.82rem;
+}
+
+.hall-member-banner strong {
+  color: #fde047;
+}
+
+.hall-member-banner span {
+  color: var(--muted);
+}
+
+.seller-pill {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.seller-pill.is-you {
+  color: #fde047;
+  border-color: rgba(234, 179, 8, 0.4);
+}

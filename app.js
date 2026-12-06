@@ -125,6 +125,10 @@ const inputPlotNumber = document.getElementById("inputPlotNumber");
 const inputImageUrl = document.getElementById("inputImageUrl");
 const inputDescription = document.getElementById("inputDescription");
 const inputIsOpen = document.getElementById("inputIsOpen");
+const inputIsPublicHall = document.getElementById("inputIsPublicHall");
+const publicHallsListEl = document.getElementById("publicHallsList");
+const shopEditorPanel = document.getElementById("shopEditorPanel");
+const publicHallMemberBanner = document.getElementById("publicHallMemberBanner");
 
 const profilePinRow = document.getElementById("profilePinRow");
 const profilePinText = document.getElementById("profilePinText");
@@ -342,9 +346,62 @@ function getDiscordInfo() {
   };
 }
 
+function isPublicHall(shop) {
+  return Boolean(shop && shop.is_public_hall);
+}
+
 function getMyShops() {
   if (!currentUser) return [];
   return allShops.filter((s) => (s.owner_id || s.id) === currentUser.id);
+}
+
+function getPublicHalls() {
+  return allShops.filter((s) => isPublicHall(s));
+}
+
+function isShopOwner(shop) {
+  if (!currentUser || !shop) return false;
+  return (shop.owner_id || shop.id) === currentUser.id;
+}
+
+function canManageShopSettings(shop) {
+  if (!currentUser || !shop) return false;
+  return isShopOwner(shop) || isAdmin();
+}
+
+function canPostToShop(shop) {
+  if (!currentUser || !shop || isCurrentUserBlocked()) return false;
+  return isShopOwner(shop) || isPublicHall(shop) || isAdmin();
+}
+
+function canManageItem(item, shop = null) {
+  if (!currentUser || !item || isCurrentUserBlocked()) return false;
+  if (isAdmin()) return true;
+  const parentShop = shop || allShops.find((s) => s.id === item.shop_id) || null;
+  if (parentShop && isShopOwner(parentShop)) {
+    if (isPublicHall(parentShop)) {
+      return item.seller_id ? item.seller_id === currentUser.id : true;
+    }
+    return true;
+  }
+  if (parentShop && isPublicHall(parentShop)) {
+    return item.seller_id === currentUser.id;
+  }
+  return false;
+}
+
+function getCurrentSellerPayload() {
+  if (!currentUser) return {};
+  const { name } = getDiscordInfo();
+  const activeOwnedShop = getMyShops()[0];
+  const ign =
+    (inputMcUsername?.value || "").trim() ||
+    activeOwnedShop?.mc_username ||
+    name;
+  return {
+    seller_id: currentUser.id,
+    seller_name: ign
+  };
 }
 
 function hasMapPin(shop) {
@@ -751,7 +808,7 @@ function itemCardHtml(item, shopMap) {
           ${shop.is_open === false ? `<span class="status-tag status-closed">Closed</span>` : ""}
         </div>
         <div class="foot-row">
-          <span>${escapeHtml(shop.mc_username || "Unknown")}</span>
+          <span>${escapeHtml((isPublicHall(shop) && item.seller_name) ? item.seller_name : (shop.mc_username || "Unknown"))}</span>
           <div class="foot-btn-group">
             ${mapBtn}
             <button class="coords-btn" data-copy="${escapeHtml(coords)}" title="Copy coordinates">
@@ -786,9 +843,12 @@ function shopCardHtml(shop, includeY = false) {
           </div>
           <div class="card-sub">${escapeHtml(shop.mc_username)}${escapeHtml(plotPart)} &middot; ${count} item${count === 1 ? "" : "s"}</div>
         </div>
-        <span class="status-tag ${shop.is_open ? "status-open" : "status-closed"}">
-          ${shop.is_open ? "Open" : "Closed"}
-        </span>
+        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+          ${isPublicHall(shop) ? `<span class="status-tag status-hall">Public Hall</span>` : ""}
+          <span class="status-tag ${shop.is_open ? "status-open" : "status-closed"}">
+            ${shop.is_open ? "Open" : "Closed"}
+          </span>
+        </div>
       </div>
 
       ${shop.description ? `<p class="card-note">${escapeHtml(shop.description)}</p>` : ""}
@@ -926,21 +986,24 @@ function renderProfilePage() {
 
   const { name, avatar } = getDiscordInfo();
   const myShops = getMyShops();
-  const myShopIds = new Set(myShops.map((s) => s.id));
-  const myTotalItems = allItems.filter((i) => myShopIds.has(i.shop_id)).length;
+  const publicHalls = getPublicHalls();
+  const accessibleIds = new Set([...myShops.map((s) => s.id), ...publicHalls.map((s) => s.id)]);
+  const myTotalItems = allItems.filter(
+    (i) => i.seller_id === currentUser.id || (!i.seller_id && myShops.some((s) => s.id === i.shop_id))
+  ).length;
 
   profileAvatar.src = avatar;
   profileName.textContent = name;
   profileStats.textContent = `${myShops.length} shop${myShops.length === 1 ? "" : "s"} · ${myTotalItems} item${myTotalItems === 1 ? "" : "s"} listed`;
 
-  if (selectedProfileShopId && !myShops.some((s) => s.id === selectedProfileShopId)) {
+  if (selectedProfileShopId && !accessibleIds.has(selectedProfileShopId)) {
+    selectedProfileShopId = myShops[0]?.id || publicHalls[0]?.id || null;
+  } else if (selectedProfileShopId === undefined) {
     selectedProfileShopId = myShops[0]?.id || null;
-  } else if (selectedProfileShopId === undefined && myShops.length > 0) {
-    selectedProfileShopId = myShops[0].id;
   }
 
   if (!myShops.length) {
-    myShopsListEl.innerHTML = `<p class="muted" style="font-size:0.84rem;">You don't have any shops yet. Fill out the form to create your first one.</p>`;
+    myShopsListEl.innerHTML = `<p class="muted" style="font-size:0.84rem;">You don't have any personal shops yet.</p>`;
   } else {
     myShopsListEl.innerHTML = myShops
       .map((s) => {
@@ -948,17 +1011,40 @@ function renderProfilePage() {
         const active = s.id === selectedProfileShopId ? "active" : "";
         const plotPart = s.plot_number ? ` · ${s.plot_number}` : "";
         const pinTag = hasMapPin(s) ? " · Pinned" : "";
+        const hallTag = isPublicHall(s) ? " · Public Hall" : "";
         return `
           <button type="button" class="shop-select-btn ${active}" data-select-shop="${escapeHtml(s.id)}">
             <strong>${escapeHtml(s.shop_name)}</strong>
-            <span>${escapeHtml(s.coordinates)}${escapeHtml(plotPart)} · ${count} item${count === 1 ? "" : "s"}${pinTag}</span>
+            <span>${escapeHtml(s.coordinates)}${escapeHtml(plotPart)} · ${count} item${count === 1 ? "" : "s"}${hallTag}${pinTag}</span>
           </button>
         `;
       })
       .join("");
   }
 
-  populateShopWorkspace(myShops);
+  if (publicHallsListEl) {
+    const otherHalls = publicHalls.filter((h) => !isShopOwner(h));
+    if (!otherHalls.length) {
+      publicHallsListEl.innerHTML = `<p class="muted" style="font-size:0.82rem;">No community public halls yet.</p>`;
+    } else {
+      publicHallsListEl.innerHTML = otherHalls
+        .map((h) => {
+          const totalCount = allItems.filter((i) => i.shop_id === h.id).length;
+          const mineCount = allItems.filter((i) => i.shop_id === h.id && i.seller_id === currentUser.id).length;
+          const active = h.id === selectedProfileShopId ? "active" : "";
+          const plotPart = h.plot_number ? ` · ${h.plot_number}` : "";
+          return `
+            <button type="button" class="shop-select-btn ${active}" data-select-shop="${escapeHtml(h.id)}">
+              <strong>${escapeHtml(h.shop_name)}</strong>
+              <span>Host: ${escapeHtml(h.mc_username)}${escapeHtml(plotPart)} · ${mineCount} yours / ${totalCount} total</span>
+            </button>
+          `;
+        })
+        .join("");
+    }
+  }
+
+  populateShopWorkspace(myShops, publicHalls);
 }
 
 const SHOP_DRAFT_STORAGE_KEY = "summitshops_new_shop_draft_v4";
@@ -1027,6 +1113,7 @@ function renderShopPreview() {
     image_url: inputImageUrl.value.trim(),
     description: inputDescription.value.trim(),
     is_open: inputIsOpen.checked,
+    is_public_hall: Boolean(inputIsPublicHall?.checked),
     map_x: existingShop?.map_x ?? null,
     map_y: existingShop?.map_y ?? null,
     map_z: existingShop?.map_z ?? null
@@ -1034,22 +1121,47 @@ function renderShopPreview() {
   shopLivePreviewEl.innerHTML = shopCardHtml(draftShop, true);
 }
 
-function populateShopWorkspace(myShops) {
-  const shop = myShops.find((s) => s.id === selectedProfileShopId) || null;
+function populateShopWorkspace(myShops, publicHalls = []) {
+  const allAccessible = [...myShops, ...publicHalls];
+  const shop = allAccessible.find((s) => s.id === selectedProfileShopId) || null;
 
   if (!shop) {
-    shopFormTitle.textContent = "Create New Shop";
+    if (shopEditorPanel) shopEditorPanel.classList.remove("hidden");
+    if (publicHallMemberBanner) publicHallMemberBanner.classList.add("hidden");
+    shopFormTitle.textContent = "Create New Shop / Public Hall";
     deleteShopBtn.classList.add("hidden");
     profilePinRow.classList.add("hidden");
     editShopId.value = "";
     shopProfileForm.reset();
+    if (inputIsPublicHall) inputIsPublicHall.checked = false;
     restoreNewShopDraft(myShops[0]?.mc_username || "");
     shopItemsPanel.classList.add("hidden");
     renderShopPreview();
     return;
   }
 
-  shopFormTitle.textContent = `Shop Details — ${shop.shop_name}`;
+  const owned = isShopOwner(shop);
+  const hall = isPublicHall(shop);
+
+  if (!owned && hall) {
+    if (shopEditorPanel) shopEditorPanel.classList.add("hidden");
+    if (publicHallMemberBanner) publicHallMemberBanner.classList.remove("hidden");
+    shopItemsPanel.classList.remove("hidden");
+    renderRecentPriceChips();
+    selectedShopItemsTitle.textContent = `Public Hall Stock — ${shop.shop_name}`;
+    const subEl = document.getElementById("selectedShopItemsSub");
+    if (subEl) {
+      subEl.textContent = `Hosted by ${shop.mc_username} · Loc: ${shop.coordinates}${shop.plot_number ? ` (${shop.plot_number})` : ""}`;
+    }
+    renderSelectedShopItems(shop.id);
+    return;
+  }
+
+  if (shopEditorPanel) shopEditorPanel.classList.remove("hidden");
+  if (publicHallMemberBanner) publicHallMemberBanner.classList.toggle("hidden", !hall);
+  shopFormTitle.textContent = hall
+    ? `Public Trading Hall — ${shop.shop_name}`
+    : `Shop Details — ${shop.shop_name}`;
   deleteShopBtn.classList.remove("hidden");
   editShopId.value = shop.id;
   inputShopName.value = shop.shop_name || "";
@@ -1062,6 +1174,7 @@ function populateShopWorkspace(myShops) {
   inputImageUrl.value = shop.image_url || "";
   inputDescription.value = shop.description || "";
   inputIsOpen.checked = shop.is_open !== false;
+  if (inputIsPublicHall) inputIsPublicHall.checked = hall;
 
   profilePinRow.classList.remove("hidden");
   if (hasMapPin(shop)) {
@@ -1077,6 +1190,12 @@ function populateShopWorkspace(myShops) {
   shopItemsPanel.classList.remove("hidden");
   renderRecentPriceChips();
   selectedShopItemsTitle.textContent = `Stock — ${shop.shop_name}`;
+  const subEl = document.getElementById("selectedShopItemsSub");
+  if (subEl) {
+    subEl.textContent = hall
+      ? "Public hall: members manage their own items; you manage your own listings here"
+      : "Add or update items for this shop";
+  }
   renderShopPreview();
   renderSelectedShopItems(shop.id);
 }
@@ -1138,14 +1257,17 @@ if (bulkDeleteItemsBtn) {
 }
 
 function renderSelectedShopItems(shopId) {
+  const shop = allShops.find((s) => s.id === shopId) || null;
+  const hall = isPublicHall(shop);
   const items = allItems.filter((i) => i.shop_id === shopId);
   if (!items.length) {
     if (bulkManageBar) bulkManageBar.classList.add("hidden");
-    myItemsListEl.innerHTML = `<p class="muted" style="font-size:0.85rem;">No items in this shop yet.</p>`;
+    myItemsListEl.innerHTML = `<p class="muted" style="font-size:0.85rem;">No items in this ${hall ? "hall" : "shop"} yet.</p>`;
     return;
   }
 
-  if (bulkManageBar) bulkManageBar.classList.remove("hidden");
+  const editableItems = items.filter((it) => canManageItem(it, shop));
+  if (bulkManageBar) bulkManageBar.classList.toggle("hidden", editableItems.length === 0);
   if (selectAllItemsCheck) {
     selectAllItemsCheck.checked = false;
     selectAllItemsCheck.indeterminate = false;
@@ -1154,23 +1276,25 @@ function renderSelectedShopItems(shopId) {
   if (bulkDeleteItemsBtn) bulkDeleteItemsBtn.disabled = true;
 
   myItemsListEl.innerHTML = items
-    .map(
-      (item) => `
-      <div class="manage-item-row" data-item-row-id="${escapeHtml(item.id)}">
-        <div class="manage-item-left">
-          <input
+    .map((item) => {
+      const editable = canManageItem(item, shop);
+      const isMine = currentUser && item.seller_id === currentUser.id;
+      const sellerLabel = item.seller_name || shop?.mc_username || "Seller";
+      const sellerPillHtml = hall
+        ? `<span class="seller-pill ${isMine ? "is-you" : ""}">${isMine ? "You" : escapeHtml(sellerLabel)}</span>`
+        : "";
+
+      const checkboxHtml = editable
+        ? `<input
             type="checkbox"
             class="item-select-check"
             data-item-select-id="${escapeHtml(item.id)}"
             aria-label="Select ${escapeHtml(item.item_name)}"
-          />
-          ${externalItemIconHtml(item.item_name, "item-row-icon", item.category)}
-          <div class="manage-item-info">
-            <strong title="${escapeHtml(item.item_name)}">${escapeHtml(item.item_name)} (x${escapeHtml(item.quantity)}) — ${escapeHtml(item.price)} ${escapeHtml(item.currency)}</strong>
-            <span>${escapeHtml(item.category)} &middot; <span class="status-tag status-${escapeHtml(item.stock_status)}">${stockLabel(item.stock_status)}</span></span>
-          </div>
-        </div>
-        <div class="manage-item-actions">
+          />`
+        : `<span style="width:16px;display:inline-block;"></span>`;
+
+      const actionsHtml = editable
+        ? `
           <div class="inline-fields-editor" title="Edit quantity, price, or currency and press Enter or leave box to save">
             <span class="inline-field-cell">
               <span class="inline-field-caption">Qty</span>
@@ -1213,10 +1337,27 @@ function renderSelectedShopItems(shopId) {
           <button type="button" class="btn btn-sm btn-ghost" data-cycle-stock="${escapeHtml(item.id)}">Toggle Stock</button>
           <button type="button" class="btn btn-sm btn-ghost" data-edit-item="${escapeHtml(item.id)}">Edit</button>
           <button type="button" class="btn btn-sm btn-danger" data-delete-item="${escapeHtml(item.id)}">Delete</button>
+        `
+        : `
+          <button type="button" class="btn btn-sm btn-ghost" data-copy-item="${escapeHtml(item.id)}" title="Copy item template to your own listing">Copy</button>
+        `;
+
+      return `
+      <div class="manage-item-row" data-item-row-id="${escapeHtml(item.id)}">
+        <div class="manage-item-left">
+          ${checkboxHtml}
+          ${externalItemIconHtml(item.item_name, "item-row-icon", item.category)}
+          <div class="manage-item-info">
+            <strong title="${escapeHtml(item.item_name)}">${escapeHtml(item.item_name)} (x${escapeHtml(item.quantity)}) — ${escapeHtml(item.price)} ${escapeHtml(item.currency)}</strong>
+            <span>${sellerPillHtml} ${escapeHtml(item.category)} &middot; <span class="status-tag status-${escapeHtml(item.stock_status)}">${stockLabel(item.stock_status)}</span></span>
+          </div>
+        </div>
+        <div class="manage-item-actions">
+          ${actionsHtml}
         </div>
       </div>
-    `
-    )
+    `;
+    })
     .join("");
 }
 
@@ -1753,6 +1894,8 @@ function openAdminShopEditor(shopId, focusForm = true) {
   adminInputImageUrl.value = shop.image_url || "";
   adminInputDescription.value = shop.description || "";
   adminInputIsOpen.checked = shop.is_open !== false;
+  const adminPublicHallEl = document.getElementById("adminInputIsPublicHall");
+  if (adminPublicHallEl) adminPublicHallEl.checked = isPublicHall(shop);
 
   const pinTextEl = document.getElementById("adminPinText");
   const clearPinBtnEl = document.getElementById("adminClearPinBtn");
@@ -1868,6 +2011,12 @@ inputIsOpen.addEventListener("change", () => {
   saveNewShopDraft();
   renderShopPreview();
 });
+if (inputIsPublicHall) {
+  inputIsPublicHall.addEventListener("change", () => {
+    saveNewShopDraft();
+    renderShopPreview();
+  });
+}
 
 inputItemCurrencyType.addEventListener("change", updateCurrencyUI);
 
@@ -1936,6 +2085,7 @@ adminShopEditForm.addEventListener("submit", async (e) => {
     image_url: normalizeImgurUrl(adminInputImageUrl.value),
     description: adminInputDescription.value.trim(),
     is_open: adminInputIsOpen.checked,
+    is_public_hall: Boolean(document.getElementById("adminInputIsPublicHall")?.checked),
     updated_at: new Date().toISOString()
   };
 
@@ -2045,13 +2195,17 @@ newShopBtn.addEventListener("click", () => {
   inputShopName.focus();
 });
 
-myShopsListEl.addEventListener("click", (e) => {
+function handleProfileShopSelect(e) {
   const btn = e.target.closest("[data-select-shop]");
   if (!btn) return;
   selectedProfileShopId = btn.dataset.selectShop;
   resetItemForm();
   renderProfilePage();
-});
+}
+myShopsListEl.addEventListener("click", handleProfileShopSelect);
+if (publicHallsListEl) {
+  publicHallsListEl.addEventListener("click", handleProfileShopSelect);
+}
 
 placePinFromProfileBtn.addEventListener("click", () => {
   if (isCurrentUserBlocked()) return showToast("Your account is blocked from modifying shops.");
@@ -2082,6 +2236,12 @@ shopProfileForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!currentUser || !sb) return;
   if (isCurrentUserBlocked()) return showToast("Your account is blocked from adding or editing shops.");
+  if (editShopId.value) {
+    const targetShop = allShops.find((s) => s.id === editShopId.value);
+    if (!canManageShopSettings(targetShop)) {
+      return showToast("You do not have permission to edit this hall's settings.");
+    }
+  }
 
   const { name, avatar } = getDiscordInfo();
   const payload = {
@@ -2095,6 +2255,7 @@ shopProfileForm.addEventListener("submit", async (e) => {
     image_url: normalizeImgurUrl(inputImageUrl.value),
     description: inputDescription.value.trim(),
     is_open: inputIsOpen.checked,
+    is_public_hall: Boolean(inputIsPublicHall?.checked),
     updated_at: new Date().toISOString()
   };
 
@@ -2121,6 +2282,10 @@ shopProfileForm.addEventListener("submit", async (e) => {
 deleteShopBtn.addEventListener("click", async () => {
   if (!selectedProfileShopId || !sb) return;
   if (isCurrentUserBlocked()) return showToast("Your account is blocked from removing shops.");
+  const targetShop = allShops.find((s) => s.id === selectedProfileShopId);
+  if (!canManageShopSettings(targetShop)) {
+    return showToast("Only the hall owner can delete this hall.");
+  }
   if (!confirm("Delete this shop and all of its listed items?")) return;
 
   const { error } = await sb.from("shops").delete().eq("id", selectedProfileShopId);
@@ -2136,6 +2301,12 @@ itemForm.addEventListener("submit", async (e) => {
   if (!currentUser || !selectedProfileShopId || !sb) return;
   if (isCurrentUserBlocked()) return showToast("Your account is blocked from posting items.");
 
+  const targetShop = allShops.find((s) => s.id === selectedProfileShopId);
+  if (!canPostToShop(targetShop)) {
+    return showToast("You cannot post items to this shop.");
+  }
+
+  const sellerInfo = getCurrentSellerPayload();
   const payload = {
     shop_id: selectedProfileShopId,
     item_name: inputItemName.value.trim(),
@@ -2150,9 +2321,13 @@ itemForm.addEventListener("submit", async (e) => {
 
   let error;
   if (editItemId.value) {
+    const existingItem = allItems.find((i) => i.id === editItemId.value);
+    if (!canManageItem(existingItem, targetShop)) {
+      return showToast("You can only edit your own items.");
+    }
     ({ error } = await sb.from("items").update(payload).eq("id", editItemId.value));
   } else {
-    ({ error } = await sb.from("items").insert(payload));
+    ({ error } = await sb.from("items").insert({ ...payload, ...sellerInfo }));
   }
 
   if (error) return showToast("Failed to save item: " + error.message);
@@ -2212,6 +2387,7 @@ myItemsListEl.addEventListener("click", async (e) => {
     if (isCurrentUserBlocked()) return showToast("Your account is blocked from editing items.");
     const item = allItems.find((i) => i.id === cycleId);
     if (!item) return;
+    if (!canManageItem(item)) return showToast("You can only edit your own items.");
     const order = ["in_stock", "low_stock", "out_of_stock"];
     const nextStatus = order[(order.indexOf(item.stock_status) + 1) % order.length];
     const { error } = await sb.from("items").update({ stock_status: nextStatus }).eq("id", cycleId);
@@ -2224,6 +2400,7 @@ myItemsListEl.addEventListener("click", async (e) => {
     if (isCurrentUserBlocked()) return showToast("Your account is blocked from editing items.");
     const item = allItems.find((i) => i.id === editId);
     if (!item) return;
+    if (!canManageItem(item)) return showToast("You can only edit your own items.");
     editItemId.value = item.id;
     inputItemName.value = item.item_name;
     inputItemCategory.value = item.category;
@@ -2246,6 +2423,8 @@ myItemsListEl.addEventListener("click", async (e) => {
   }
 
   if (deleteId) {
+    const item = allItems.find((i) => i.id === deleteId);
+    if (!item || !canManageItem(item)) return showToast("You can only delete your own items.");
     if (!confirm("Delete this item?")) return;
     const { error } = await sb.from("items").delete().eq("id", deleteId);
     if (error) return showToast("Error: " + error.message);
@@ -2953,8 +3132,14 @@ if (bulkItemForm) {
     }
 
     publishBulkBtn.disabled = true;
+    const targetShop = allShops.find((s) => s.id === selectedProfileShopId);
+    if (!canPostToShop(targetShop)) {
+      return showToast("You cannot post items to this shop.");
+    }
+    const sellerInfo = getCurrentSellerPayload();
     const rows = parsed.map((p) => ({
       ...p,
+      ...sellerInfo,
       shop_id: selectedProfileShopId,
       updated_at: new Date().toISOString()
     }));
