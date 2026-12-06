@@ -2635,6 +2635,21 @@ function inferCategoryFromName(name) {
   if (lower.includes("name tag") || lower.includes("saddle") || lower.includes("horse armor") || lower.includes("wolf armor") || lower.includes("lead")) {
     return "Pet items";
   }
+  if (
+    lower.includes("sapling") || lower.includes("sappling") || lower.includes("flower") ||
+    lower.includes("seed") || lower.includes("leaves") || lower.includes("fern") ||
+    lower.includes("vine") || lower.includes("moss") || lower.includes("lily") ||
+    lower.includes("orchid") || lower.includes("tulip") || lower.includes("daisy") ||
+    lower.includes("poppy") || lower.includes("dandelion") || lower.includes("allium") ||
+    lower.includes("cornflower") || lower.includes("rose") || lower.includes("azalea") ||
+    lower.includes("bamboo") || lower.includes("sugar cane") || lower.includes("cactus") ||
+    lower.includes("kelp") || lower.includes("seagrass") || lower.includes("spore blossom") ||
+    lower.includes("dripleaf") || lower.includes("sweet berries") || lower.includes("glow berries") ||
+    lower.includes("wheat") || lower.includes("nether wart") || lower.includes("propagule") ||
+    lower.includes("cherry blossom") || lower.includes("pink petals")
+  ) {
+    return "Plants";
+  }
 
   const exact = MC_ITEM_PRESETS.find((p) => p.name.toLowerCase() === lower);
   if (exact) return exact.category;
@@ -2705,6 +2720,12 @@ const ITEM_SLUG_ALIASES = {
   "bottles o' enchanting": "experience_bottle",
   "nether quartz": "quartz",
   "quartz": "quartz",
+  "ender chest": "ender_chest",
+  "ender chests": "ender_chest",
+  "cinnabar": "redstone",
+  "cinnabar block": "redstone_block",
+  "sulfur": "glowstone_dust",
+  "sulfur block": "yellow_concrete_powder",
   "admire": "goat_horn",
   "sing": "goat_horn",
   "dream": "goat_horn",
@@ -2818,15 +2839,30 @@ function getExternalItemIconUrls(itemName, category = "") {
   const resolvedSlug = ITEM_SLUG_ALIASES[clean] || normalizeItemTextureSlug(clean);
   if (!resolvedSlug) return [];
 
+  // Handle custom/server blocks like "<color>_wool_slab" -> "<color>_wool" and "<color>_cushion" -> "<color>_carpet" / "<color>_wool"
+  const extraSlugs = [];
+  const woolSlabMatch = resolvedSlug.match(/^([a-z_]+_wool)_slabs?$/);
+  if (woolSlabMatch) {
+    extraSlugs.push(woolSlabMatch[1]);
+  }
+  const cushionMatch = resolvedSlug.match(/^([a-z_]+)_cushions?$/);
+  if (cushionMatch) {
+    extraSlugs.push(`${cushionMatch[1]}_carpet`, `${cushionMatch[1]}_wool`);
+  }
+
   const singularSlug = resolvedSlug.endsWith("s") && resolvedSlug.length > 3 ? resolvedSlug.slice(0, -1) : null;
-  const candidates = singularSlug && singularSlug !== resolvedSlug ? [resolvedSlug, singularSlug] : [resolvedSlug];
+  const candidates = Array.from(
+    new Set([resolvedSlug, ...(singularSlug ? [singularSlug] : []), ...extraSlugs])
+  );
 
   const urls = [];
   for (const s of candidates) {
     urls.push(`${mcIconsBase}/${s}.png`);
   }
   for (const s of candidates) {
-    if (s.endsWith("_froglight")) {
+    if (s === "ender_chest") {
+      urls.push(`${mcAssetsBase}/block/obsidian.png`);
+    } else if (s.endsWith("_froglight")) {
       urls.push(`${mcAssetsBase}/block/${s}_top.png`, `${mcAssetsBase}/block/${s}_side.png`);
     } else if (catLower === "blocks") {
       urls.push(`${mcAssetsBase}/block/${s}.png`, `${mcAssetsBase}/block/${s}_top.png`, `${mcAssetsBase}/item/${s}.png`);
