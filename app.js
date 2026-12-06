@@ -725,7 +725,7 @@ function itemCardHtml(item, shopMap) {
     <article class="card">
       <div class="card-head">
         <div class="card-title-group">
-          ${externalItemIconHtml(item.item_name, "item-card-icon")}
+          ${externalItemIconHtml(item.item_name, "item-card-icon", item.category)}
           <div>
             <div class="card-title">
               ${escapeHtml(item.item_name)}<span class="qty-tag">x${escapeHtml(item.quantity)}</span>
@@ -1164,7 +1164,7 @@ function renderSelectedShopItems(shopId) {
             data-item-select-id="${escapeHtml(item.id)}"
             aria-label="Select ${escapeHtml(item.item_name)}"
           />
-          ${externalItemIconHtml(item.item_name, "item-row-icon")}
+          ${externalItemIconHtml(item.item_name, "item-row-icon", item.category)}
           <div class="manage-item-info">
             <strong title="${escapeHtml(item.item_name)}">${escapeHtml(item.item_name)} (x${escapeHtml(item.quantity)}) — ${escapeHtml(item.price)} ${escapeHtml(item.currency)}</strong>
             <span>${escapeHtml(item.category)} &middot; <span class="status-tag status-${escapeHtml(item.stock_status)}">${stockLabel(item.stock_status)}</span></span>
@@ -2491,6 +2491,10 @@ const ITEM_SLUG_ALIASES = {
   "feather falling": "enchanted_book",
   "feather falling iv": "enchanted_book",
   "feather falling iv book": "enchanted_book",
+  "swift sneak": "enchanted_book",
+  "swift sneak iii": "enchanted_book",
+  "swift sneek": "enchanted_book",
+  "swift sneek iii": "enchanted_book",
   "firework rocket": "firework_rocket",
   "firework rockets": "firework_rocket",
   "firework rockets (flight 1)": "firework_rocket",
@@ -2505,35 +2509,47 @@ const ITEM_SLUG_ALIASES = {
   "quartz blocks": "quartz_block"
 };
 
-function getExternalItemIconUrl(itemName) {
+function getExternalItemIconUrls(itemName, category = "") {
   const clean = String(itemName || "").trim().toLowerCase().replace(/\s+/g, " ");
-  if (!clean) return "";
+  if (!clean) return [];
+  const base = "https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@1.21.5/assets/minecraft/textures";
+
   if (ITEM_SLUG_ALIASES[clean]) {
-    return `https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@1.21.5/assets/minecraft/textures/item/${ITEM_SLUG_ALIASES[clean]}.png`;
+    return [`${base}/item/${ITEM_SLUG_ALIASES[clean]}.png`];
   }
+
   const enchKeywords = [
-    "mending", "aqua affinity", "depth strider", "unbreaking", "efficiency",
-    "fortune", "silk touch", "protection", "sharpness", "feather falling",
-    "looting", "thorns", "respiration", "swift sneak", "soul speed", "sweeping",
-    "knockback", "fire aspect", "power", "punch", "flame", "infinity", "impaling",
-    "loyalty", "riptide", "channeling", "multishot", "quick charge", "piercing",
-    "wind burst", "density", "breach"
+    "mending", "aqua affinity", "depth strider", "swift sneak", "swift sneek",
+    "unbreaking", "efficiency", "fortune", "silk touch", "protection",
+    "sharpness", "feather falling", "respiration", "looting", "thorns",
+    "soul speed", "sweeping", "knockback", "fire aspect", "power", "punch",
+    "flame", "infinity", "impaling", "loyalty", "riptide", "channeling",
+    "multishot", "quick charge", "piercing", "wind burst", "density", "breach"
   ];
   if (enchKeywords.some((kw) => clean.includes(kw))) {
-    return "https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@1.21.5/assets/minecraft/textures/item/enchanted_book.png";
+    return [`${base}/item/enchanted_book.png`];
   }
+
   const slug = clean
     .replace(/^minecraft:/, "")
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "");
-  if (!slug) return "";
-  return `https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@1.21.5/assets/minecraft/textures/item/${slug}.png`;
+  if (!slug) return [];
+
+  const urls = [];
+  if (String(category || "").toLowerCase() === "blocks") {
+    urls.push(`${base}/block/${slug}.png`, `${base}/item/${slug}.png`);
+  } else {
+    urls.push(`${base}/item/${slug}.png`, `${base}/block/${slug}.png`);
+  }
+  return urls;
 }
 
-function externalItemIconHtml(itemName, className = "item-row-icon") {
-  const url = getExternalItemIconUrl(itemName);
-  if (!url) return "";
-  return `<img class="${className}" src="${escapeHtml(url)}" alt="" loading="lazy" onerror="this.style.display='none'" />`;
+function externalItemIconHtml(itemName, className = "item-row-icon", category = "") {
+  const urls = getExternalItemIconUrls(itemName, category);
+  if (!urls.length) return "";
+  const fallbackList = JSON.stringify(urls.slice(1)).replace(/"/g, "&quot;");
+  return `<img class="${className}" src="${escapeHtml(urls[0])}" data-fallbacks="${fallbackList}" alt="" loading="lazy" onerror="const fb=JSON.parse(this.dataset.fallbacks||'[]');if(fb.length){this.src=fb.shift();this.dataset.fallbacks=JSON.stringify(fb);}else{this.style.display='none';}" />`;
 }
 function getItemSuggestionCandidates() {
   const shopById = new Map((allShops || []).map((s) => [s.id, s]));
