@@ -2477,6 +2477,24 @@ const ITEM_SLUG_ALIASES = {
   "pearlescent froglights": "pearlescent_froglight",
   "ochre froglight": "ochre_froglight",
   "ochre froglights": "ochre_froglight",
+  "snout banner pattern": "banner_pattern",
+  "piglin banner pattern": "banner_pattern",
+  "thing banner pattern": "banner_pattern",
+  "skull banner pattern": "banner_pattern",
+  "creeper banner pattern": "banner_pattern",
+  "flower banner pattern": "banner_pattern",
+  "globe banner pattern": "banner_pattern",
+  "flow banner pattern": "banner_pattern",
+  "guster banner pattern": "banner_pattern",
+  "field masoned banner pattern": "banner_pattern",
+  "bordure indented banner pattern": "banner_pattern",
+  "wither skeleton skull": "wither_skeleton_skull",
+  "skeleton skull": "skeleton_skull",
+  "zombie head": "zombie_head",
+  "creeper head": "creeper_head",
+  "piglin head": "piglin_head",
+  "dragon head": "dragon_head",
+  "player head": "player_head",
   "firework rocket": "firework_rocket",
   "firework rockets": "firework_rocket",
   "firework rockets (flight 1)": "firework_rocket",
@@ -2495,18 +2513,15 @@ function getExternalItemIconUrls(itemName, category = "") {
   const clean = String(itemName || "").trim().toLowerCase().replace(/\s+/g, " ");
   if (!clean) return [];
   const catLower = String(category || "").trim().toLowerCase();
-  const base = "https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@1.21.5/assets/minecraft/textures";
+  const mcIconsBase = "https://cdn.jsdelivr.net/gh/Krutoy242/mc-icons@master/i";
+  const mcAssetsBase = "https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@1.21.5/assets/minecraft/textures";
 
   if (catLower === "enchanted books") {
-    return [`${base}/item/enchanted_book.png`];
+    return [`${mcIconsBase}/enchanted_book.png`, `${mcAssetsBase}/item/enchanted_book.png`];
   }
 
-  if (ITEM_SLUG_ALIASES[clean]) {
-    const s = ITEM_SLUG_ALIASES[clean];
-    if (s.endsWith("_froglight")) {
-      return [`${base}/block/${s}_top.png`, `${base}/block/${s}_side.png`, `${base}/item/${s}.png`];
-    }
-    return [`${base}/item/${s}.png`, `${base}/block/${s}.png`];
+  if (clean.includes("banner pattern")) {
+    return [`${mcIconsBase}/banner_pattern.png`, `${mcAssetsBase}/item/banner_pattern.png`];
   }
 
   const enchKeywords = [
@@ -2521,34 +2536,46 @@ function getExternalItemIconUrls(itemName, category = "") {
     "enchanted book"
   ];
   if (enchKeywords.some((kw) => clean.includes(kw))) {
-    return [`${base}/item/enchanted_book.png`];
+    return [`${mcIconsBase}/enchanted_book.png`, `${mcAssetsBase}/item/enchanted_book.png`];
   }
 
-  const slug = clean
+  const resolvedSlug = ITEM_SLUG_ALIASES[clean] || clean
     .replace(/^minecraft:/, "")
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "");
-  if (!slug) return [];
+  if (!resolvedSlug) return [];
 
-  const singularSlug = slug.endsWith("s") && slug.length > 3 ? slug.slice(0, -1) : null;
-  const candidates = singularSlug && singularSlug !== slug ? [slug, singularSlug] : [slug];
+  const singularSlug = resolvedSlug.endsWith("s") && resolvedSlug.length > 3 ? resolvedSlug.slice(0, -1) : null;
+  const candidates = singularSlug && singularSlug !== resolvedSlug ? [resolvedSlug, singularSlug] : [resolvedSlug];
 
   const urls = [];
   for (const s of candidates) {
-    if (catLower === "blocks") {
-      urls.push(`${base}/block/${s}.png`, `${base}/block/${s}_top.png`, `${base}/item/${s}.png`);
+    urls.push(`${mcIconsBase}/${s}.png`);
+  }
+  for (const s of candidates) {
+    if (s.endsWith("_froglight")) {
+      urls.push(`${mcAssetsBase}/block/${s}_top.png`, `${mcAssetsBase}/block/${s}_side.png`);
+    } else if (catLower === "blocks") {
+      urls.push(`${mcAssetsBase}/block/${s}.png`, `${mcAssetsBase}/block/${s}_top.png`, `${mcAssetsBase}/item/${s}.png`);
     } else {
-      urls.push(`${base}/item/${s}.png`, `${base}/block/${s}.png`, `${base}/block/${s}_top.png`);
+      urls.push(`${mcAssetsBase}/item/${s}.png`, `${mcAssetsBase}/block/${s}.png`, `${mcAssetsBase}/block/${s}_top.png`);
     }
   }
   return urls;
+}
+
+function handleItemIconLoad(img) {
+  // Crop animated vertical spritesheets (e.g., 16x80 sea_lantern.png) to their top 1:1 square frame
+  if (img && img.naturalWidth > 0 && img.naturalHeight > img.naturalWidth * 1.5) {
+    img.classList.add("is-spritesheet");
+  }
 }
 
 function externalItemIconHtml(itemName, className = "item-row-icon", category = "") {
   const urls = getExternalItemIconUrls(itemName, category);
   if (!urls.length) return "";
   const fallbackList = JSON.stringify(urls.slice(1)).replace(/"/g, "&quot;");
-  return `<img class="${className}" src="${escapeHtml(urls[0])}" data-fallbacks="${fallbackList}" alt="" loading="lazy" onerror="const fb=JSON.parse(this.dataset.fallbacks||'[]');if(fb.length){this.src=fb.shift();this.dataset.fallbacks=JSON.stringify(fb);}else{this.style.display='none';}" />`;
+  return `<img class="${className}" src="${escapeHtml(urls[0])}" data-fallbacks="${fallbackList}" alt="" loading="lazy" onload="handleItemIconLoad(this)" onerror="const fb=JSON.parse(this.dataset.fallbacks||'[]');if(fb.length){this.src=fb.shift();this.dataset.fallbacks=JSON.stringify(fb);}else{this.style.display='none';}" />`;
 }
 function getItemSuggestionCandidates() {
   const shopById = new Map((allShops || []).map((s) => [s.id, s]));

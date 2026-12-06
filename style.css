@@ -1171,6 +1171,12 @@ textarea:focus {
   padding: 3px;
 }
 
+.item-card-icon.is-spritesheet,
+.item-row-icon.is-spritesheet {
+  object-fit: cover;
+  object-position: top center;
+}
+
 .inline-fields-editor {
   display: inline-flex;
   align-items: center;
