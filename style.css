@@ -1769,3 +1769,26 @@ textarea:focus {
   align-items: center;
   gap: 10px;
 }
+
+
+.item-icon-fallback {
+  width: 30px;
+  height: 30px;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+
+.item-icon-fallback.is-card {
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  background: var(--bg);
+}

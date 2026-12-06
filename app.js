@@ -2477,24 +2477,10 @@ const ITEM_SLUG_ALIASES = {
   "pearlescent froglights": "pearlescent_froglight",
   "ochre froglight": "ochre_froglight",
   "ochre froglights": "ochre_froglight",
-  "snout banner pattern": "banner_pattern",
-  "piglin banner pattern": "banner_pattern",
-  "thing banner pattern": "banner_pattern",
-  "skull banner pattern": "banner_pattern",
-  "creeper banner pattern": "banner_pattern",
-  "flower banner pattern": "banner_pattern",
-  "globe banner pattern": "banner_pattern",
-  "flow banner pattern": "banner_pattern",
-  "guster banner pattern": "banner_pattern",
-  "field masoned banner pattern": "banner_pattern",
-  "bordure indented banner pattern": "banner_pattern",
+  "snout banner pattern": "piglin_banner_pattern",
+  "piglin banner pattern": "piglin_banner_pattern",
   "wither skeleton skull": "wither_skeleton_skull",
   "skeleton skull": "skeleton_skull",
-  "zombie head": "zombie_head",
-  "creeper head": "creeper_head",
-  "piglin head": "piglin_head",
-  "dragon head": "dragon_head",
-  "player head": "player_head",
   "firework rocket": "firework_rocket",
   "firework rockets": "firework_rocket",
   "firework rockets (flight 1)": "firework_rocket",
@@ -2521,7 +2507,12 @@ function getExternalItemIconUrls(itemName, category = "") {
   }
 
   if (clean.includes("banner pattern")) {
-    return [`${mcIconsBase}/banner_pattern.png`, `${mcAssetsBase}/item/banner_pattern.png`];
+    return [
+      `${mcIconsBase}/piglin_banner_pattern.png`,
+      `${mcIconsBase}/banner_pattern.png`,
+      `${mcAssetsBase}/item/banner_pattern.png`,
+      `${mcAssetsBase}/item/paper.png`
+    ];
   }
 
   const enchKeywords = [
@@ -2565,7 +2556,6 @@ function getExternalItemIconUrls(itemName, category = "") {
 }
 
 function handleItemIconLoad(img) {
-  // Crop animated vertical spritesheets (e.g., 16x80 sea_lantern.png) to their top 1:1 square frame
   if (img && img.naturalWidth > 0 && img.naturalHeight > img.naturalWidth * 1.5) {
     img.classList.add("is-spritesheet");
   }
@@ -2575,7 +2565,10 @@ function externalItemIconHtml(itemName, className = "item-row-icon", category = 
   const urls = getExternalItemIconUrls(itemName, category);
   if (!urls.length) return "";
   const fallbackList = JSON.stringify(urls.slice(1)).replace(/"/g, "&quot;");
-  return `<img class="${className}" src="${escapeHtml(urls[0])}" data-fallbacks="${fallbackList}" alt="" loading="lazy" onload="handleItemIconLoad(this)" onerror="const fb=JSON.parse(this.dataset.fallbacks||'[]');if(fb.length){this.src=fb.shift();this.dataset.fallbacks=JSON.stringify(fb);}else{this.style.display='none';}" />`;
+  const badgeChar = escapeHtml((String(itemName || "?").trim()[0] || "?").toUpperCase());
+  const isCard = className.includes("item-card-icon");
+  const badgeClass = isCard ? "item-icon-fallback is-card" : "item-icon-fallback";
+  return `<img class="${className}" src="${escapeHtml(urls[0])}" data-fallbacks="${fallbackList}" alt="" loading="lazy" onload="handleItemIconLoad(this)" onerror="const fb=JSON.parse(this.dataset.fallbacks||'[]');if(fb.length){this.src=fb.shift();this.dataset.fallbacks=JSON.stringify(fb);}else{this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline-flex';}" /><span class="${badgeClass}" style="display:none;" aria-hidden="true">${badgeChar}</span>`;
 }
 function getItemSuggestionCandidates() {
   const shopById = new Map((allShops || []).map((s) => [s.id, s]));
