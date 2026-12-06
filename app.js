@@ -2321,9 +2321,30 @@ if (itemSuggestDropdown) {
     e.preventDefault();
     const chosenName = opt.dataset.suggestName;
     const chosenCat = opt.dataset.suggestCat;
+    const chosenQty = opt.dataset.suggestQty;
+    const chosenPrice = opt.dataset.suggestPrice;
+    const chosenCurrency = opt.dataset.suggestCurrency;
+    const chosenStock = opt.dataset.suggestStock;
+    const chosenNotes = opt.dataset.suggestNotes;
+
     inputItemName.value = chosenName;
     if (!editItemId.value) {
       inputItemCategory.value = chosenCat || inferCategoryFromName(chosenName) || inputItemCategory.value;
+      if (chosenQty !== undefined && chosenQty !== "") {
+        inputItemQty.value = chosenQty;
+      }
+      if (chosenPrice !== undefined && chosenPrice !== "") {
+        inputItemPrice.value = chosenPrice;
+      }
+      if (chosenCurrency) {
+        setCurrencyFormValue(chosenCurrency);
+      }
+      if (chosenStock && inputItemStock) {
+        inputItemStock.value = chosenStock;
+      }
+      if (chosenNotes !== undefined && inputItemNotes) {
+        inputItemNotes.value = chosenNotes;
+      }
     }
     hideItemSuggestions();
     inputItemPrice.focus();
