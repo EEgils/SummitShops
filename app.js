@@ -724,11 +724,14 @@ function itemCardHtml(item, shopMap) {
   return `
     <article class="card">
       <div class="card-head">
-        <div>
-          <div class="card-title">
-            ${escapeHtml(item.item_name)}<span class="qty-tag">x${escapeHtml(item.quantity)}</span>
+        <div class="card-title-group">
+          ${externalItemIconHtml(item.item_name, "item-card-icon")}
+          <div>
+            <div class="card-title">
+              ${escapeHtml(item.item_name)}<span class="qty-tag">x${escapeHtml(item.quantity)}</span>
+            </div>
+            <div class="card-sub">${escapeHtml(item.category)}</div>
           </div>
-          <div class="card-sub">${escapeHtml(item.category)}</div>
         </div>
         <span class="status-tag status-${escapeHtml(item.stock_status)}">${stockLabel(item.stock_status)}</span>
       </div>
@@ -1161,6 +1164,7 @@ function renderSelectedShopItems(shopId) {
             data-item-select-id="${escapeHtml(item.id)}"
             aria-label="Select ${escapeHtml(item.item_name)}"
           />
+          ${externalItemIconHtml(item.item_name, "item-row-icon")}
           <div class="manage-item-info">
             <strong title="${escapeHtml(item.item_name)}">${escapeHtml(item.item_name)} (x${escapeHtml(item.quantity)}) — ${escapeHtml(item.price)} ${escapeHtml(item.currency)}</strong>
             <span>${escapeHtml(item.category)} &middot; <span class="status-tag status-${escapeHtml(item.stock_status)}">${stockLabel(item.stock_status)}</span></span>
@@ -2460,6 +2464,41 @@ function inferCategoryFromName(name) {
   return null;
 }
 
+
+const ITEM_SLUG_ALIASES = {
+  "mending book": "enchanted_book",
+  "unbreaking iii book": "enchanted_book",
+  "efficiency v book": "enchanted_book",
+  "fortune iii book": "enchanted_book",
+  "silk touch book": "enchanted_book",
+  "protection iv book": "enchanted_book",
+  "sharpness v book": "enchanted_book",
+  "feather falling iv book": "enchanted_book",
+  "firework rockets (flight 1)": "firework_rocket",
+  "firework rockets (flight 3)": "firework_rocket",
+  "golden carrots": "golden_carrot",
+  "ender pearls": "ender_pearl",
+  "blaze rods": "blaze_rod",
+  "quartz blocks": "quartz_block"
+};
+
+function getExternalItemIconUrl(itemName) {
+  const clean = String(itemName || "").trim().toLowerCase().replace(/\s+/g, " ");
+  if (!clean) return "";
+  const aliased = ITEM_SLUG_ALIASES[clean];
+  const slug = (aliased || clean)
+    .replace(/^minecraft:/, "")
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  if (!slug) return "";
+  return `https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@1.21.5/assets/minecraft/textures/item/${slug}.png`;
+}
+
+function externalItemIconHtml(itemName, className = "item-row-icon") {
+  const url = getExternalItemIconUrl(itemName);
+  if (!url) return "";
+  return `<img class="${className}" src="${escapeHtml(url)}" alt="" loading="lazy" onerror="this.remove()" />`;
+}
 function getItemSuggestionCandidates() {
   const shopById = new Map((allShops || []).map((s) => [s.id, s]));
   const candidates = [];
