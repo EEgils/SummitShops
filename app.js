@@ -2428,7 +2428,12 @@ const ITEM_SLUG_ALIASES = {
 function getExternalItemIconUrls(itemName, category = "") {
   const clean = String(itemName || "").trim().toLowerCase().replace(/\s+/g, " ");
   if (!clean) return [];
+  const catLower = String(category || "").trim().toLowerCase();
   const base = "https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@1.21.5/assets/minecraft/textures";
+
+  if (catLower === "enchanted books") {
+    return [`${base}/item/enchanted_book.png`];
+  }
 
   if (ITEM_SLUG_ALIASES[clean]) {
     return [`${base}/item/${ITEM_SLUG_ALIASES[clean]}.png`];
@@ -2437,10 +2442,13 @@ function getExternalItemIconUrls(itemName, category = "") {
   const enchKeywords = [
     "mending", "aqua affinity", "depth strider", "swift sneak", "swift sneek",
     "unbreaking", "efficiency", "fortune", "silk touch", "protection",
-    "sharpness", "feather falling", "respiration", "looting", "thorns",
-    "soul speed", "sweeping", "knockback", "fire aspect", "power", "punch",
-    "flame", "infinity", "impaling", "loyalty", "riptide", "channeling",
-    "multishot", "quick charge", "piercing", "wind burst", "density", "breach"
+    "blast protection", "fire protection", "projectile protection",
+    "sharpness", "smite", "bane of arthropods", "feather falling", "frost walker",
+    "respiration", "looting", "thorns", "soul speed", "sweeping", "sweeping edge",
+    "knockback", "fire aspect", "power", "punch", "flame", "infinity", "impaling",
+    "loyalty", "riptide", "channeling", "multishot", "quick charge", "piercing",
+    "wind burst", "density", "breach", "curse of binding", "curse of vanishing",
+    "enchanted book"
   ];
   if (enchKeywords.some((kw) => clean.includes(kw))) {
     return [`${base}/item/enchanted_book.png`];
@@ -2452,11 +2460,16 @@ function getExternalItemIconUrls(itemName, category = "") {
     .replace(/^_+|_+$/g, "");
   if (!slug) return [];
 
+  const singularSlug = slug.endsWith("s") && slug.length > 3 ? slug.slice(0, -1) : null;
+  const candidates = singularSlug && singularSlug !== slug ? [slug, singularSlug] : [slug];
+
   const urls = [];
-  if (String(category || "").toLowerCase() === "blocks") {
-    urls.push(`${base}/block/${slug}.png`, `${base}/item/${slug}.png`);
-  } else {
-    urls.push(`${base}/item/${slug}.png`, `${base}/block/${slug}.png`);
+  for (const s of candidates) {
+    if (catLower === "blocks") {
+      urls.push(`${base}/block/${s}.png`, `${base}/item/${s}.png`);
+    } else {
+      urls.push(`${base}/item/${s}.png`, `${base}/block/${s}.png`);
+    }
   }
   return urls;
 }
