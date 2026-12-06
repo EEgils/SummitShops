@@ -212,6 +212,7 @@
           <span id="pinModeHint">Click directly on your shop building in the 3D map to drop a pin.</span>
         </div>
         <div class="pin-mode-actions">
+          <button type="button" class="btn btn-sm btn-ghost hidden" id="setViewAngleBtn">Capture Angle</button>
           <button type="button" class="btn btn-sm btn-primary hidden" id="confirmPinBtn">Save Pin</button>
           <button type="button" class="btn btn-sm btn-ghost" id="cancelPinBtn">Cancel</button>
         </div>
@@ -250,6 +251,7 @@
             </div>
             <div class="popup-actions">
               <button type="button" class="btn btn-sm btn-primary" id="popupViewStockBtn">View Stock</button>
+              <button type="button" class="btn btn-sm btn-ghost hidden" id="popupEditViewBtn">Edit View</button>
               <button type="button" class="btn btn-sm btn-ghost hidden" id="popupMovePinBtn">Move Pin</button>
             </div>
           </div>
@@ -336,11 +338,26 @@
                   <input type="text" id="inputPlotNumber" maxlength="32" placeholder="e.g., Plot D-02" />
                 </label>
 
-                <label>
-                  Imgur Image URL (optional)
-                  <input type="url" id="inputImageUrl" maxlength="300" placeholder="https://i.imgur.com/example.png" />
-                  <span class="field-hint">Paste a direct Imgur image link (i.imgur.com) so photos do not use database space.</span>
-                </label>
+                <div class="field-with-info">
+                  <div class="field-label-row">
+                    <span>Shop Image URL (optional)</span>
+                    <button
+                      type="button"
+                      class="info-icon-btn"
+                      id="imageLinkInfoBtn"
+                      aria-expanded="false"
+                      aria-controls="imageLinkInfoBox"
+                      title="How to paste image links"
+                    >i</button>
+                  </div>
+                  <input type="url" id="inputImageUrl" maxlength="300" placeholder="https://i.redd.it/... or https://i.imgur.com/..." />
+                  <div id="imageLinkInfoBox" class="info-callout hidden">
+                    <p><strong>How to paste a working image link:</strong></p>
+                    <p>Right-click the actual image (not the webpage or album) and choose <strong>Copy image link</strong> / <strong>Copy image address</strong> so the URL points directly to an image file (like <code>i.redd.it</code> or <code>i.imgur.com</code>).</p>
+                    <p><strong>Works:</strong> Direct image links (<code>.png</code>, <code>.jpg</code>, <code>.jpeg</code>, <code>.webp</code>, <code>.gif</code>) from hosts like Imgur or Reddit.</p>
+                    <p><strong>Does not work:</strong> Album/gallery pages (<code>imgur.com/a/...</code>), share/viewer pages, blocked hotlink hosts, or expiring Discord attachment links.</p>
+                  </div>
+                </div>
 
                 <label>
                   Description
@@ -384,17 +401,38 @@
                 </div>
               </div>
 
+              <div class="item-mode-tabs">
+                <button type="button" class="mode-tab active" id="tabSingleItemBtn">Single Item (Fast)</button>
+                <button type="button" class="mode-tab" id="tabBulkItemBtn">Bulk Paste (Multiple at Once)</button>
+              </div>
+
               <form id="itemForm" class="form-stack sub-form">
                 <input type="hidden" id="editItemId" value="" />
                 <div class="form-header-row">
                   <span class="sub-form-title" id="itemFormHeading">Add Item</span>
+                  <div class="quick-qty-bar" id="quickQtyBar">
+                    <button type="button" class="qty-chip" data-set-qty="1">1</button>
+                    <button type="button" class="qty-chip" data-set-qty="16">16</button>
+                    <button type="button" class="qty-chip" data-set-qty="64">1 Stack (64)</button>
+                    <button type="button" class="qty-chip" data-set-qty="1728">1 Shulker (1728)</button>
+                  </div>
                   <button type="button" id="cancelEditItemBtn" class="btn btn-sm btn-ghost hidden">Cancel Edit</button>
                 </div>
+
+                <datalist id="mcItemSuggestions"></datalist>
 
                 <div class="form-grid-2">
                   <label>
                     Item Name
-                    <input type="text" id="inputItemName" required maxlength="80" placeholder="e.g., Mending Book" />
+                    <input
+                      type="text"
+                      id="inputItemName"
+                      list="mcItemSuggestions"
+                      required
+                      maxlength="80"
+                      placeholder="Type or pick item (auto-fills category)..."
+                      autocomplete="off"
+                    />
                   </label>
                   <label>
                     Category
@@ -451,8 +489,77 @@
                   </label>
                 </div>
 
-                <div class="form-footer end">
-                  <button type="submit" class="btn btn-primary" id="saveItemBtn">Publish Item</button>
+                <div class="form-footer">
+                  <label class="checkbox-row" id="keepSettingsLabel">
+                    <input type="checkbox" id="keepItemSettingsCheck" checked />
+                    <span>Keep category, qty &amp; currency after adding</span>
+                  </label>
+                  <button type="submit" class="btn btn-primary" id="saveItemBtn">Publish &amp; Next</button>
+                </div>
+              </form>
+
+              <!-- Bulk Paste Form -->
+              <form id="bulkItemForm" class="form-stack sub-form hidden">
+                <div class="form-header-row">
+                  <span class="sub-form-title">Bulk Add Items (One Per Line)</span>
+                  <button type="button" class="btn btn-sm btn-ghost" id="bulkFillExampleBtn">Insert Example</button>
+                </div>
+
+                <p class="field-hint">
+                  You only need the <strong>Item Name</strong> per line (uses your defaults below), or optionally override with <code>Name | Price</code> or <code>Name | Qty | Price | Notes</code>.
+                </p>
+
+                <div class="form-grid-3">
+                  <label>
+                    Default Qty
+                    <input type="number" id="bulkDefaultQty" min="1" max="9999" value="1" />
+                  </label>
+                  <label>
+                    Default Price
+                    <input type="number" id="bulkDefaultPrice" min="0" step="any" value="1" placeholder="1" />
+                  </label>
+                  <label>
+                    Currency
+                    <input type="text" id="bulkDefaultCurrency" maxlength="25" value="au" placeholder="au" />
+                  </label>
+                </div>
+
+                <div class="form-grid-2">
+                  <label>
+                    Fallback Category
+                    <select id="bulkDefaultCategory">
+                      <option value="Blocks">Blocks</option>
+                      <option value="Tools & Armor">Tools &amp; Armor</option>
+                      <option value="Enchanted Books">Enchanted Books</option>
+                      <option value="Redstone">Redstone</option>
+                      <option value="Food & Potions">Food &amp; Potions</option>
+                      <option value="Mob Drops">Mob Drops</option>
+                      <option value="Collectibles & Rare">Collectibles &amp; Rare</option>
+                      <option value="Other" selected>Other</option>
+                    </select>
+                  </label>
+                  <label>
+                    Stock Status
+                    <select id="bulkDefaultStock">
+                      <option value="in_stock">In Stock</option>
+                      <option value="low_stock">Low Stock</option>
+                      <option value="out_of_stock">Out of Stock</option>
+                    </select>
+                  </label>
+                </div>
+
+                <label>
+                  Items List
+                  <textarea
+                    id="bulkItemsTextarea"
+                    rows="6"
+                    placeholder="Mending Book&#10;Unbreaking III Book&#10;Fortune III Book | 5&#10;Golden Carrots | 64 | 1 | Left chest"
+                  ></textarea>
+                </label>
+
+                <div class="form-footer">
+                  <span class="muted" id="bulkParsedCount">0 valid lines ready</span>
+                  <button type="submit" class="btn btn-primary" id="publishBulkBtn">Publish All Items</button>
                 </div>
               </form>
 

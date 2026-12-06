@@ -1308,3 +1308,133 @@ textarea:focus {
   flex-wrap: wrap;
   margin-top: 4px;
 }
+
+.field-with-info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.info-icon-btn {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-family: var(--mono);
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.info-icon-btn:hover,
+.info-icon-btn[aria-expanded="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #111113;
+}
+
+.info-callout {
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  padding: 10px 12px;
+  font-size: 0.8rem;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.info-callout strong {
+  color: var(--text);
+}
+
+.info-callout code {
+  font-family: var(--mono);
+  background: var(--surface);
+  padding: 1px 4px;
+  border-radius: 4px;
+  color: var(--text);
+}
+
+.map-cluster-pin {
+  border-color: var(--accent);
+  background: rgba(39, 32, 9, 0.94);
+  color: #fde047;
+  z-index: 12;
+}
+
+.map-cluster-pin:hover {
+  background: #33290b;
+  z-index: 18;
+}
+
+.item-mode-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.mode-tab {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.mode-tab:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.mode-tab.active {
+  background: var(--surface-2);
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.quick-qty-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.qty-chip {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  padding: 2px 7px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.qty-chip:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}

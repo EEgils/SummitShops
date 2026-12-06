@@ -395,20 +395,27 @@ function syncMapData() {
     isAdmin: isAdmin(),
     onViewStock: (shopId) => openShopStock(shopId),
     onCopyCoords: (coords) => copyText(coords),
-    onPinSave: async (shopId, coords) => await saveShopPin(shopId, coords)
+    onPinSave: async (shopId, coords, camOffset) => await saveShopPin(shopId, coords, camOffset),
+    onViewSave: async (shopId, camOffset) => await saveShopCameraView(shopId, camOffset)
   });
 }
 
-async function saveShopPin(shopId, coords) {
+async function saveShopPin(shopId, coords, camOffset = null) {
   if (!sb || !currentUser) return;
+  const updatePayload = {
+    map_x: coords.x,
+    map_y: coords.y,
+    map_z: coords.z,
+    updated_at: new Date().toISOString()
+  };
+  if (camOffset) {
+    updatePayload.pin_cam_dx = camOffset.dx;
+    updatePayload.pin_cam_dy = camOffset.dy;
+    updatePayload.pin_cam_dz = camOffset.dz;
+  }
   const { error } = await sb
     .from("shops")
-    .update({
-      map_x: coords.x,
-      map_y: coords.y,
-      map_z: coords.z,
-      updated_at: new Date().toISOString()
-    })
+    .update(updatePayload)
     .eq("id", shopId);
 
   if (error) {
@@ -418,6 +425,30 @@ async function saveShopPin(shopId, coords) {
 
   await loadData();
   showToast("3D Map pin saved!");
+  if (window.SummitMap) {
+    window.SummitMap.focusShop(shopId);
+  }
+}
+
+async function saveShopCameraView(shopId, camOffset) {
+  if (!sb || !currentUser || !camOffset) return;
+  const { error } = await sb
+    .from("shops")
+    .update({
+      pin_cam_dx: camOffset.dx,
+      pin_cam_dy: camOffset.dy,
+      pin_cam_dz: camOffset.dz,
+      updated_at: new Date().toISOString()
+    })
+    .eq("id", shopId);
+
+  if (error) {
+    showToast("Failed to save camera view: " + error.message);
+    return;
+  }
+
+  await loadData();
+  showToast("Click camera view saved!");
   if (window.SummitMap) {
     window.SummitMap.focusShop(shopId);
   }
@@ -1043,6 +1074,7 @@ function renderSelectedShopItems(shopId) {
           <span>${escapeHtml(item.category)} &middot; <span class="status-tag status-${escapeHtml(item.stock_status)}">${stockLabel(item.stock_status)}</span></span>
         </div>
         <div class="manage-item-actions">
+          <button type="button" class="btn btn-sm btn-ghost" data-copy-item="${escapeHtml(item.id)}" title="Duplicate item settings and rename">Copy</button>
           <button type="button" class="btn btn-sm btn-ghost" data-cycle-stock="${escapeHtml(item.id)}">Toggle Stock</button>
           <button type="button" class="btn btn-sm btn-ghost" data-edit-item="${escapeHtml(item.id)}">Edit</button>
           <button type="button" class="btn btn-sm btn-danger" data-delete-item="${escapeHtml(item.id)}">Delete</button>
@@ -1053,13 +1085,31 @@ function renderSelectedShopItems(shopId) {
     .join("");
 }
 
-function resetItemForm() {
+function resetItemForm(keepSettings = false) {
+  const savedCat = inputItemCategory.value;
+  const savedQty = inputItemQty.value;
+  const savedCurType = inputItemCurrencyType.value;
+  const savedCurCustom = inputItemCurrencyCustom.value;
+  const savedStock = inputItemStock.value;
+
   itemForm.reset();
   editItemId.value = "";
-  inputItemQty.value = 1;
-  setCurrencyFormValue("au");
+
+  if (keepSettings) {
+    inputItemCategory.value = savedCat;
+    inputItemQty.value = savedQty || 1;
+    inputItemCurrencyType.value = savedCurType;
+    inputItemCurrencyCustom.value = savedCurCustom;
+    inputItemStock.value = savedStock;
+    updateCurrencyUI();
+  } else {
+    inputItemQty.value = 1;
+    setCurrencyFormValue("au");
+  }
+
   itemFormHeading.textContent = "Add Item";
-  saveItemBtn.textContent = "Publish Item";
+  saveItemBtn.textContent = "Publish & Next";
+  if (keepSettingsLabel) keepSettingsLabel.classList.remove("hidden");
   cancelEditItemBtn.classList.add("hidden");
 }
 
@@ -1731,15 +1781,49 @@ itemForm.addEventListener("submit", async (e) => {
 
   if (error) return showToast("Failed to save item: " + error.message);
 
-  resetItemForm();
+  const wasEditing = Boolean(editItemId.value);
+  const keepSettings = !wasEditing && Boolean(keepItemSettingsCheck?.checked);
+  resetItemForm(keepSettings);
   await loadData();
-  showToast("Item saved.");
+  showToast(wasEditing ? "Item updated." : "Item published!");
+  if (!wasEditing && inputItemName) {
+    inputItemName.focus();
+  }
 });
 
 myItemsListEl.addEventListener("click", async (e) => {
+  const copyId = e.target.dataset.copyItem;
   const cycleId = e.target.dataset.cycleStock;
   const editId = e.target.dataset.editItem;
   const deleteId = e.target.dataset.deleteItem;
+
+  if (copyId) {
+    if (isCurrentUserBlocked()) return showToast("Your account is blocked from posting items.");
+    const item = allItems.find((i) => i.id === copyId);
+    if (!item) return;
+    editItemId.value = "";
+    inputItemName.value = item.item_name;
+    inputItemCategory.value = item.category;
+    inputItemQty.value = item.quantity;
+    inputItemPrice.value = item.price;
+    setCurrencyFormValue(item.currency);
+    inputItemStock.value = item.stock_status;
+    inputItemNotes.value = item.notes || "";
+    if (tabSingleItemBtn && tabBulkItemBtn) {
+      tabSingleItemBtn.classList.add("active");
+      tabBulkItemBtn.classList.remove("active");
+      itemForm.classList.remove("hidden");
+      bulkItemForm.classList.add("hidden");
+    }
+    if (keepSettingsLabel) keepSettingsLabel.classList.remove("hidden");
+    itemFormHeading.textContent = "Copy Item (Rename & Publish)";
+    saveItemBtn.textContent = "Publish Copy";
+    cancelEditItemBtn.classList.remove("hidden");
+    itemForm.scrollIntoView({ behavior: "smooth" });
+    inputItemName.focus();
+    inputItemName.select();
+    return;
+  }
 
   if (cycleId) {
     if (isCurrentUserBlocked()) return showToast("Your account is blocked from editing items.");
@@ -1765,6 +1849,13 @@ myItemsListEl.addEventListener("click", async (e) => {
     setCurrencyFormValue(item.currency);
     inputItemStock.value = item.stock_status;
     inputItemNotes.value = item.notes || "";
+    if (tabSingleItemBtn && tabBulkItemBtn) {
+      tabSingleItemBtn.classList.add("active");
+      tabBulkItemBtn.classList.remove("active");
+      itemForm.classList.remove("hidden");
+      bulkItemForm.classList.add("hidden");
+    }
+    if (keepSettingsLabel) keepSettingsLabel.classList.add("hidden");
     itemFormHeading.textContent = "Edit Item";
     saveItemBtn.textContent = "Update Item";
     cancelEditItemBtn.classList.remove("hidden");
@@ -1837,4 +1928,276 @@ profileLoginBtn.addEventListener("click", signInWithDiscord);
 profileSignOutBtn.addEventListener("click", signOut);
 cancelEditItemBtn.addEventListener("click", resetItemForm);
 
+const imageLinkInfoBtn = document.getElementById("imageLinkInfoBtn");
+const imageLinkInfoBox = document.getElementById("imageLinkInfoBox");
+
+if (imageLinkInfoBtn && imageLinkInfoBox) {
+  imageLinkInfoBtn.addEventListener("click", () => {
+    const isHidden = imageLinkInfoBox.classList.toggle("hidden");
+    imageLinkInfoBtn.setAttribute("aria-expanded", String(!isHidden));
+  });
+}
+
+
+// ============================================================
+// FAST ITEM ENTRY: PRESETS, AUTO-CATEGORY, KEEP-SETTINGS & BULK
+// ============================================================
+const MC_ITEM_PRESETS = [
+  { name: "Mending Book", category: "Enchanted Books" },
+  { name: "Unbreaking III Book", category: "Enchanted Books" },
+  { name: "Efficiency V Book", category: "Enchanted Books" },
+  { name: "Fortune III Book", category: "Enchanted Books" },
+  { name: "Silk Touch Book", category: "Enchanted Books" },
+  { name: "Protection IV Book", category: "Enchanted Books" },
+  { name: "Sharpness V Book", category: "Enchanted Books" },
+  { name: "Looting III Book", category: "Enchanted Books" },
+  { name: "Feather Falling IV Book", category: "Enchanted Books" },
+  { name: "Depth Strider III Book", category: "Enchanted Books" },
+  { name: "Swift Sneak III Book", category: "Enchanted Books" },
+  { name: "Wind Burst Book", category: "Enchanted Books" },
+  { name: "Shulker Box", category: "Blocks" },
+  { name: "Shulker Shell", category: "Mob Drops" },
+  { name: "Elytra", category: "Tools & Armor" },
+  { name: "Heavy Core", category: "Collectibles & Rare" },
+  { name: "Netherite Ingot", category: "Tools & Armor" },
+  { name: "Netherite Upgrade Template", category: "Tools & Armor" },
+  { name: "Beacon", category: "Collectibles & Rare" },
+  { name: "Totem of Undying", category: "Collectibles & Rare" },
+  { name: "Golden Carrots", category: "Food & Potions" },
+  { name: "Golden Apple", category: "Food & Potions" },
+  { name: "Enchanted Golden Apple", category: "Collectibles & Rare" },
+  { name: "Firework Rockets (Flight 1)", category: "Redstone" },
+  { name: "Firework Rockets (Flight 3)", category: "Redstone" },
+  { name: "Ender Pearls", category: "Mob Drops" },
+  { name: "Blaze Rods", category: "Mob Drops" },
+  { name: "Gunpowder", category: "Mob Drops" },
+  { name: "Slime Blocks", category: "Redstone" },
+  { name: "Honey Blocks", category: "Redstone" },
+  { name: "Quartz Blocks", category: "Blocks" },
+  { name: "Sea Lanterns", category: "Blocks" },
+  { name: "Glowstone", category: "Blocks" },
+  { name: "Obsidian", category: "Blocks" },
+  { name: "Sponge", category: "Blocks" },
+  { name: "Name Tag", category: "Collectibles & Rare" },
+  { name: "Saddle", category: "Tools & Armor" },
+  { name: "Ominous Trial Key", category: "Collectibles & Rare" }
+];
+
+const tabSingleItemBtn = document.getElementById("tabSingleItemBtn");
+const tabBulkItemBtn = document.getElementById("tabBulkItemBtn");
+const bulkItemForm = document.getElementById("bulkItemForm");
+const quickQtyBar = document.getElementById("quickQtyBar");
+const mcItemSuggestions = document.getElementById("mcItemSuggestions");
+const keepItemSettingsCheck = document.getElementById("keepItemSettingsCheck");
+const keepSettingsLabel = document.getElementById("keepSettingsLabel");
+
+const bulkFillExampleBtn = document.getElementById("bulkFillExampleBtn");
+const bulkDefaultQty = document.getElementById("bulkDefaultQty");
+const bulkDefaultPrice = document.getElementById("bulkDefaultPrice");
+const bulkDefaultCategory = document.getElementById("bulkDefaultCategory");
+const bulkDefaultCurrency = document.getElementById("bulkDefaultCurrency");
+const bulkDefaultStock = document.getElementById("bulkDefaultStock");
+const bulkItemsTextarea = document.getElementById("bulkItemsTextarea");
+const bulkParsedCount = document.getElementById("bulkParsedCount");
+const publishBulkBtn = document.getElementById("publishBulkBtn");
+
+function initItemAutocomplete() {
+  if (!mcItemSuggestions) return;
+  mcItemSuggestions.innerHTML = MC_ITEM_PRESETS.map(
+    (p) => `<option value="${escapeHtml(p.name)}"></option>`
+  ).join("");
+}
+
+function inferCategoryFromName(name) {
+  const lower = String(name || "").trim().toLowerCase();
+  if (!lower) return null;
+  const exact = MC_ITEM_PRESETS.find((p) => p.name.toLowerCase() === lower);
+  if (exact) return exact.category;
+
+  if (lower.includes("book") || lower.includes("mending") || lower.includes("unbreaking") || lower.includes("efficiency") || lower.includes("fortune") || lower.includes("silk touch") || lower.includes("sharpness") || lower.includes("protection")) {
+    return "Enchanted Books";
+  }
+  if (lower.includes("sword") || lower.includes("pickaxe") || lower.includes("axe") || lower.includes("shovel") || lower.includes("helmet") || lower.includes("chestplate") || lower.includes("leggings") || lower.includes("boots") || lower.includes("elytra") || lower.includes("trident") || lower.includes("mace") || lower.includes("netherite")) {
+    return "Tools & Armor";
+  }
+  if (lower.includes("redstone") || lower.includes("piston") || lower.includes("observer") || lower.includes("repeater") || lower.includes("comparator") || lower.includes("hopper") || lower.includes("rocket")) {
+    return "Redstone";
+  }
+  if (lower.includes("potion") || lower.includes("carrot") || lower.includes("steak") || lower.includes("apple") || lower.includes("bread") || lower.includes("chorus")) {
+    return "Food & Potions";
+  }
+  if (lower.includes("pearl") || lower.includes("blaze") || lower.includes("gunpowder") || lower.includes("bone") || lower.includes("membrane") || lower.includes("ghast") || lower.includes("wither")) {
+    return "Mob Drops";
+  }
+  if (lower.includes("shulker") || lower.includes("stone") || lower.includes("wood") || lower.includes("log") || lower.includes("plank") || lower.includes("glass") || lower.includes("concrete") || lower.includes("terracotta") || lower.includes("wool") || lower.includes("lantern") || lower.includes("quartz") || lower.includes("brick")) {
+    return "Blocks";
+  }
+  if (lower.includes("head") || lower.includes("disc") || lower.includes("trim") || lower.includes("beacon") || lower.includes("totem") || lower.includes("core") || lower.includes("key")) {
+    return "Collectibles & Rare";
+  }
+  return null;
+}
+
+if (inputItemName) {
+  inputItemName.addEventListener("input", () => {
+    if (editItemId.value) return;
+    const inferred = inferCategoryFromName(inputItemName.value);
+    if (inferred) {
+      inputItemCategory.value = inferred;
+    }
+  });
+}
+
+if (quickQtyBar) {
+  quickQtyBar.addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-set-qty]");
+    if (!chip) return;
+    inputItemQty.value = chip.dataset.setQty;
+    inputItemPrice.focus();
+  });
+}
+
+if (tabSingleItemBtn && tabBulkItemBtn) {
+  tabSingleItemBtn.addEventListener("click", () => {
+    tabSingleItemBtn.classList.add("active");
+    tabBulkItemBtn.classList.remove("active");
+    itemForm.classList.remove("hidden");
+    bulkItemForm.classList.add("hidden");
+  });
+
+  tabBulkItemBtn.addEventListener("click", () => {
+    tabBulkItemBtn.classList.add("active");
+    tabSingleItemBtn.classList.remove("active");
+    bulkItemForm.classList.remove("hidden");
+    itemForm.classList.add("hidden");
+    bulkItemsTextarea.focus();
+  });
+}
+
+function parseBulkLines(rawText) {
+  const lines = String(rawText || "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const defaultQty = Math.max(1, parseInt(bulkDefaultQty?.value, 10) || 1);
+  const rawDefaultPrice = bulkDefaultPrice?.value;
+  const defaultPrice = rawDefaultPrice !== "" && rawDefaultPrice !== undefined ? Number(rawDefaultPrice) : 1;
+  const fallbackPrice = Number.isFinite(defaultPrice) && defaultPrice >= 0 ? defaultPrice : 1;
+  const defaultCat = bulkDefaultCategory?.value || "Other";
+  const defaultCur = (bulkDefaultCurrency?.value || "au").trim() || "au";
+  const defaultStock = bulkDefaultStock?.value || "in_stock";
+
+  const parsed = [];
+  for (const line of lines) {
+    if (line.includes("|")) {
+      const parts = line.split("|").map((p) => p.trim());
+      const name = parts[0];
+      if (!name) continue;
+      let qty = defaultQty;
+      let price = fallbackPrice;
+      let notes = "";
+
+      if (parts.length === 2) {
+        const p1 = Number(parts[1]);
+        if (Number.isFinite(p1) && p1 >= 0) price = p1;
+      } else if (parts.length >= 3) {
+        qty = Math.max(1, parseInt(parts[1], 10) || defaultQty);
+        const p2 = Number(parts[2]);
+        if (Number.isFinite(p2) && p2 >= 0) price = p2;
+        notes = parts.slice(3).join(" | ").trim();
+      }
+
+      parsed.push({
+        item_name: name.slice(0, 80),
+        category: inferCategoryFromName(name) || defaultCat,
+        quantity: qty,
+        price,
+        currency: defaultCur,
+        stock_status: defaultStock,
+        notes: notes.slice(0, 120)
+      });
+    } else {
+      // Support "Item Name - Price", "Item Name: Price", or just "Item Name"
+      const m = line.match(/^(.+?)(?:\s+-\s+|:\s+)(\d+(?:\.\d+)?)$/);
+      if (m) {
+        const name = m[1].trim();
+        const price = Number(m[2]);
+        if (!name || !Number.isFinite(price) || price < 0) continue;
+        parsed.push({
+          item_name: name.slice(0, 80),
+          category: inferCategoryFromName(name) || defaultCat,
+          quantity: defaultQty,
+          price,
+          currency: defaultCur,
+          stock_status: defaultStock,
+          notes: ""
+        });
+      } else {
+        parsed.push({
+          item_name: line.slice(0, 80),
+          category: inferCategoryFromName(line) || defaultCat,
+          quantity: defaultQty,
+          price: fallbackPrice,
+          currency: defaultCur,
+          stock_status: defaultStock,
+          notes: ""
+        });
+      }
+    }
+  }
+  return parsed;
+}
+
+if (bulkItemsTextarea) {
+  bulkItemsTextarea.addEventListener("input", () => {
+    const count = parseBulkLines(bulkItemsTextarea.value).length;
+    bulkParsedCount.textContent = `${count} valid item${count === 1 ? "" : "s"} ready`;
+  });
+}
+
+if (bulkFillExampleBtn) {
+  bulkFillExampleBtn.addEventListener("click", () => {
+    bulkItemsTextarea.value = [
+      "Mending Book",
+      "Unbreaking III Book",
+      "Efficiency V Book | 5",
+      "Shulker Box | 1 | 2",
+      "Golden Carrots | 64 | 1 | Left chest"
+    ].join("\n");
+    bulkItemsTextarea.dispatchEvent(new Event("input"));
+  });
+}
+
+if (bulkItemForm) {
+  bulkItemForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!currentUser || !selectedProfileShopId || !sb) return;
+    if (isCurrentUserBlocked()) return showToast("Your account is blocked from posting items.");
+
+    const parsed = parseBulkLines(bulkItemsTextarea.value);
+    if (!parsed.length) {
+      return showToast("No valid lines found. Use format: Item Name | Qty | Price");
+    }
+
+    publishBulkBtn.disabled = true;
+    const rows = parsed.map((p) => ({
+      ...p,
+      shop_id: selectedProfileShopId,
+      updated_at: new Date().toISOString()
+    }));
+
+    const { error } = await sb.from("items").insert(rows);
+    publishBulkBtn.disabled = false;
+
+    if (error) return showToast("Bulk publish failed: " + error.message);
+
+    bulkItemsTextarea.value = "";
+    bulkParsedCount.textContent = "0 valid items ready";
+    await loadData();
+    showToast(`Published ${rows.length} item${rows.length === 1 ? "" : "s"}!`);
+  });
+}
+
+initItemAutocomplete();
 init();

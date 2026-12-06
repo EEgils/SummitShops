@@ -28,8 +28,11 @@ let selectedShopId = null;
 let filterQuery = "";
 
 let placingShop = null;
+let editingViewShop = null;
 let draftCoords = null;
+let draftCamOffset = null;
 let onPinSaveCallback = null;
+let onViewSaveCallback = null;
 let onPinCancelCallback = null;
 let onViewStockCallback = null;
 let onCopyCoordsCallback = null;
@@ -37,7 +40,9 @@ let onCopyCoordsCallback = null;
 let beaconGroup = null;
 let draftBeacon = null;
 const pinDomMap = new Map();
+const clusterDomPool = [];
 let draftPinEl = null;
+const CLUSTER_RADIUS_PX = 48;
 
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
@@ -62,6 +67,7 @@ const resetViewBtn = document.getElementById("mapResetViewBtn");
 const pinModeBanner = document.getElementById("pinModeBanner");
 const pinModeTitle = document.getElementById("pinModeTitle");
 const pinModeHint = document.getElementById("pinModeHint");
+const setViewAngleBtn = document.getElementById("setViewAngleBtn");
 const confirmPinBtn = document.getElementById("confirmPinBtn");
 const cancelPinBtn = document.getElementById("cancelPinBtn");
 
@@ -73,6 +79,7 @@ const popupShopDesc = document.getElementById("popupShopDesc");
 const popupShopStatus = document.getElementById("popupShopStatus");
 const popupShopCoords = document.getElementById("popupShopCoords");
 const popupViewStockBtn = document.getElementById("popupViewStockBtn");
+const popupEditViewBtn = document.getElementById("popupEditViewBtn");
 const popupMovePinBtn = document.getElementById("popupMovePinBtn");
 const popupCloseBtn = document.getElementById("popupCloseBtn");
 
@@ -116,7 +123,8 @@ function initScene() {
 
   controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
-  controls.dampingFactor = 0.08;
+  controls.dampingFactor = 0.1;
+  controls.rotateSpeed = 0.55;
   controls.screenSpacePanning = false;
   controls.maxPolarAngle = Math.PI / 2 - 0.03;
   controls.minDistance = 8;
@@ -222,7 +230,7 @@ function initScene() {
   });
 
   canvasEl.addEventListener("pointerup", (e) => {
-    if (!placingShop || !mapRoot) return;
+    if (!placingShop || editingViewShop || !mapRoot) return;
     const dist = Math.hypot(e.clientX - downX, e.clientY - downY);
     if (dist > 6) return;
 
@@ -299,6 +307,52 @@ function matchesMapFilter(shop) {
   });
 }
 
+function formatCompactShopLabel(shop) {
+  const name = (shop.shop_name || "").trim();
+  const plot = (shop.plot_number || "").trim();
+  if (plot && name && plot.toLowerCase() !== name.toLowerCase()) {
+    return plot;
+  }
+  return name || plot || "Shop";
+}
+
+function formatFullShopLabel(shop) {
+  const name = (shop.shop_name || "").trim();
+  const plot = (shop.plot_number || "").trim();
+  if (plot && name && plot.toLowerCase() !== name.toLowerCase()) {
+    return `${name} (${plot})`;
+  }
+  return name || plot || "Shop";
+}
+
+function getZoomScaleFactor() {
+  if (!camera || !controls) return 1;
+  const dist = camera.position.distanceTo(controls.target);
+  const maxDim = Math.max(modelSize.x, modelSize.z, 120);
+  const ratio = dist / maxDim;
+  // Clamp scale between 0.72 (far zoomed out) and 1.0 (zoomed in)
+  const clamped = Math.max(0.72, Math.min(1.0, 1.08 - ratio * 0.35));
+  return Number(clamped.toFixed(3));
+}
+
+function isZoomedOutEnoughToCluster() {
+  if (!camera || !controls) return false;
+  const dist = camera.position.distanceTo(controls.target);
+  const maxDim = Math.max(modelSize.x, modelSize.z, 120);
+  return dist > maxDim * 0.48;
+}
+
+function syncPinLabelText(entry) {
+  const { el, shop } = entry;
+  const labelSpan = el.querySelector(".pin-label");
+  if (!labelSpan) return;
+  const showFull =
+    Boolean(filterQuery) ||
+    shop.id === selectedShopId ||
+    el.matches(":hover");
+  labelSpan.textContent = showFull ? formatFullShopLabel(shop) : formatCompactShopLabel(shop);
+}
+
 function rebuildPins() {
   if (!initialized) return;
 
@@ -321,9 +375,13 @@ function rebuildPins() {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = `map-pin ${shop.id === selectedShopId ? "selected" : ""}`;
-    btn.innerHTML = `<span class="pin-dot ${shop.is_open ? "" : "closed"}"></span><span></span>`;
-    const label = shop.plot_number ? `${shop.shop_name} (${shop.plot_number})` : shop.shop_name;
-    btn.querySelector("span:last-child").textContent = label;
+    btn.innerHTML = `<span class="pin-dot ${shop.is_open ? "" : "closed"}"></span><span class="pin-label"></span>`;
+    btn.querySelector(".pin-label").textContent =
+      filterQuery || shop.id === selectedShopId ? formatFullShopLabel(shop) : formatCompactShopLabel(shop);
+
+    const entry = { el: btn, shop, beacon };
+    btn.addEventListener("mouseenter", () => syncPinLabelText(entry));
+    btn.addEventListener("mouseleave", () => syncPinLabelText(entry));
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
       if (placingShop) return;
@@ -331,8 +389,23 @@ function rebuildPins() {
     });
 
     pinsLayerEl.appendChild(btn);
-    pinDomMap.set(shop.id, { el: btn, shop, beacon });
+    pinDomMap.set(shop.id, entry);
   });
+}
+
+function hideAllClusterEls() {
+  clusterDomPool.forEach((el) => el.classList.add("hidden"));
+}
+
+function getClusterEl(idx) {
+  if (clusterDomPool[idx]) return clusterDomPool[idx];
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "map-pin map-cluster-pin";
+  btn.innerHTML = `<span class="pin-dot draft"></span><span class="pin-label"></span>`;
+  pinsLayerEl.appendChild(btn);
+  clusterDomPool.push(btn);
+  return btn;
 }
 
 function updateDraftMarker() {
@@ -351,8 +424,8 @@ function updateDraftMarker() {
 
   draftPinEl = document.createElement("div");
   draftPinEl.className = "map-pin draft";
-  draftPinEl.innerHTML = `<span class="pin-dot draft"></span><span></span>`;
-  draftPinEl.querySelector("span:last-child").textContent = `${placingShop.shop_name} (New Pin)`;
+  draftPinEl.innerHTML = `<span class="pin-dot draft"></span><span class="pin-label"></span>`;
+  draftPinEl.querySelector(".pin-label").textContent = `${placingShop.shop_name} (New Pin)`;
   pinsLayerEl.appendChild(draftPinEl);
 }
 
@@ -370,17 +443,81 @@ function projectToScreen(vec3) {
 function updatePinPositions() {
   if (!initialized) return;
 
-  pinDomMap.forEach(({ el, shop, beacon }) => {
+  const scale = getZoomScaleFactor();
+  const shouldCluster = isZoomedOutEnoughToCluster() && !filterQuery;
+
+  const projectedEntries = [];
+  pinDomMap.forEach((entry) => {
+    const { el, shop, beacon } = entry;
+    syncPinLabelText(entry);
     const h = beacon.userData.pinHeight || 12;
     const pos = projectToScreen(new THREE.Vector3(shop.map_x, shop.map_y + h + 1.5, shop.map_z));
     if (!pos.visible) {
       el.classList.add("hidden");
     } else {
-      el.classList.remove("hidden");
-      el.style.left = `${pos.x}px`;
-      el.style.top = `${pos.y}px`;
+      projectedEntries.push({ entry, x: pos.x, y: pos.y });
     }
   });
+
+  hideAllClusterEls();
+
+  if (!shouldCluster) {
+    projectedEntries.forEach(({ entry, x, y }) => {
+      entry.el.classList.remove("hidden");
+      entry.el.style.left = `${x}px`;
+      entry.el.style.top = `${y}px`;
+      entry.el.style.transform = `translate(-50%, -100%) scale(${scale})`;
+    });
+  } else {
+    const visited = new Set();
+    let clusterIdx = 0;
+
+    for (let i = 0; i < projectedEntries.length; i++) {
+      if (visited.has(i)) continue;
+      const base = projectedEntries[i];
+      const group = [base];
+      visited.add(i);
+
+      for (let j = i + 1; j < projectedEntries.length; j++) {
+        if (visited.has(j)) continue;
+        const other = projectedEntries[j];
+        // Keep selected shop pin separate if possible
+        if (other.entry.shop.id === selectedShopId) continue;
+        const d = Math.hypot(base.x - other.x, base.y - other.y);
+        if (d <= CLUSTER_RADIUS_PX) {
+          group.push(other);
+          visited.add(j);
+        }
+      }
+
+      if (group.length >= 2 && !group.some((g) => g.entry.shop.id === selectedShopId)) {
+        group.forEach((g) => g.entry.el.classList.add("hidden"));
+        const avgX = group.reduce((acc, g) => acc + g.x, 0) / group.length;
+        const avgY = group.reduce((acc, g) => acc + g.y, 0) / group.length;
+        const cEl = getClusterEl(clusterIdx++);
+        cEl.classList.remove("hidden");
+        cEl.querySelector(".pin-label").textContent = `${group.length} shops here`;
+        cEl.style.left = `${avgX}px`;
+        cEl.style.top = `${avgY}px`;
+        cEl.style.transform = `translate(-50%, -100%) scale(${scale})`;
+        cEl.onclick = (e) => {
+          e.stopPropagation();
+          const cx = group.reduce((acc, g) => acc + g.entry.shop.map_x, 0) / group.length;
+          const cy = group.reduce((acc, g) => acc + g.entry.shop.map_y, 0) / group.length;
+          const cz = group.reduce((acc, g) => acc + g.entry.shop.map_z, 0) / group.length;
+          animTargetLook = new THREE.Vector3(cx, cy + 4, cz);
+          animTargetPos = new THREE.Vector3(cx + 24, cy + 22, cz + 24);
+        };
+      } else {
+        group.forEach((g) => {
+          g.entry.el.classList.remove("hidden");
+          g.entry.el.style.left = `${g.x}px`;
+          g.entry.el.style.top = `${g.y}px`;
+          g.entry.el.style.transform = `translate(-50%, -100%) scale(${scale})`;
+        });
+      }
+    }
+  }
 
   if (draftPinEl && draftCoords && draftBeacon) {
     const h = draftBeacon.userData.pinHeight || 12;
@@ -391,6 +528,7 @@ function updatePinPositions() {
       draftPinEl.classList.remove("hidden");
       draftPinEl.style.left = `${pos.x}px`;
       draftPinEl.style.top = `${pos.y}px`;
+      draftPinEl.style.transform = `translate(-50%, -100%) scale(${scale})`;
     }
   }
 }
@@ -474,6 +612,9 @@ function selectShop(shopId, focusCamera = false) {
   popupViewStockBtn.onclick = () => onViewStockCallback && onViewStockCallback(shop.id);
 
   const canMovePin = Boolean(isAdminUser || (currentUserId && (shop.owner_id || shop.id) === currentUserId));
+  popupEditViewBtn.classList.toggle("hidden", !canMovePin);
+  popupEditViewBtn.onclick = () => startViewAngleEdit(shop, onViewSaveCallback, null);
+
   popupMovePinBtn.classList.toggle("hidden", !canMovePin);
   popupMovePinBtn.onclick = () => startPinPlacement(shop, onPinSaveCallback, null);
 
@@ -481,8 +622,33 @@ function selectShop(shopId, focusCamera = false) {
   rebuildPins();
 
   if (focusCamera && shop.map_x !== null && shop.map_x !== undefined) {
-    focusOnPoint(shop.map_x, shop.map_y, shop.map_z);
+    focusOnShop(shop);
   }
+}
+
+function getShopCameraVectors(shop) {
+  const x = shop.map_x;
+  const y = shop.map_y;
+  const z = shop.map_z;
+  const hasCustom =
+    shop.pin_cam_dx !== null &&
+    shop.pin_cam_dx !== undefined &&
+    shop.pin_cam_dy !== null &&
+    shop.pin_cam_dy !== undefined &&
+    shop.pin_cam_dz !== null &&
+    shop.pin_cam_dz !== undefined;
+
+  const look = new THREE.Vector3(x, y + 4, z);
+  const pos = hasCustom
+    ? new THREE.Vector3(x + Number(shop.pin_cam_dx), y + Number(shop.pin_cam_dy), z + Number(shop.pin_cam_dz))
+    : new THREE.Vector3(x + 42, y + 38, z + 42);
+  return { look, pos };
+}
+
+function focusOnShop(shop) {
+  const { look, pos } = getShopCameraVectors(shop);
+  animTargetLook = look;
+  animTargetPos = pos;
 }
 
 function focusOnPoint(x, y, z) {
@@ -504,14 +670,46 @@ function startPinPlacement(shop, onSave, onCancel) {
   confirmPinBtn.classList.add("hidden");
 
   if (shop.map_x !== null && shop.map_x !== undefined) {
-    focusOnPoint(shop.map_x, shop.map_y, shop.map_z);
+    focusOnShop(shop);
   }
+  updateDraftMarker();
+}
+
+function startViewAngleEdit(shop, onSaveView, onCancel) {
+  if (!shop || shop.map_x === null || shop.map_x === undefined) return;
+  placingShop = shop;
+  editingViewShop = shop;
+  draftCoords = null;
+  onViewSaveCallback = onSaveView;
+  onPinCancelCallback = onCancel;
+
+  popupEl.classList.add("hidden");
+  viewportEl.classList.remove("placing-pin");
+  pinModeBanner.classList.remove("hidden");
+  pinModeTitle.textContent = `Editing click camera view for ${shop.shop_name}`;
+  pinModeHint.textContent = "Orbit and zoom to the front/side angle you want players to see when clicking this pin, then save.";
+
+  const { look, pos } = getShopCameraVectors(shop);
+  animTargetPos = null;
+  animTargetLook = null;
+  camera.position.copy(pos);
+  controls.target.copy(look);
+  controls.update();
+
+  setViewAngleBtn.textContent = "Capture Angle";
+  setViewAngleBtn.classList.remove("hidden");
+  confirmPinBtn.textContent = "Save View";
+  confirmPinBtn.classList.remove("hidden");
   updateDraftMarker();
 }
 
 function exitPinPlacement() {
   placingShop = null;
+  editingViewShop = null;
   draftCoords = null;
+  draftCamOffset = null;
+  setViewAngleBtn.classList.add("hidden");
+  confirmPinBtn.textContent = "Save Pin";
   viewportEl.classList.remove("placing-pin");
   pinModeBanner.classList.add("hidden");
   updateDraftMarker();
@@ -539,13 +737,43 @@ popupCloseBtn.addEventListener("click", () => {
   rebuildPins();
 });
 
+setViewAngleBtn.addEventListener("click", () => {
+  const targetShop = editingViewShop || placingShop;
+  if (!targetShop) return;
+  const baseX = draftCoords ? draftCoords.x : targetShop.map_x;
+  const baseY = draftCoords ? draftCoords.y : targetShop.map_y;
+  const baseZ = draftCoords ? draftCoords.z : targetShop.map_z;
+  if (baseX === null || baseX === undefined) return;
+
+  draftCamOffset = {
+    dx: Number((camera.position.x - baseX).toFixed(2)),
+    dy: Number((camera.position.y - baseY).toFixed(2)),
+    dz: Number((camera.position.z - baseZ).toFixed(2))
+  };
+  pinModeHint.textContent = `Angle captured (offset ${draftCamOffset.dx}, ${draftCamOffset.dy}, ${draftCamOffset.dz}). Click Save to apply.`;
+});
+
 confirmPinBtn.addEventListener("click", async () => {
+  if (editingViewShop) {
+    const targetShop = editingViewShop;
+    const offset = draftCamOffset || {
+      dx: Number((camera.position.x - targetShop.map_x).toFixed(2)),
+      dy: Number((camera.position.y - targetShop.map_y).toFixed(2)),
+      dz: Number((camera.position.z - targetShop.map_z).toFixed(2))
+    };
+    const cb = onViewSaveCallback;
+    exitPinPlacement();
+    if (cb) await cb(targetShop.id, offset);
+    return;
+  }
+
   if (!placingShop || !draftCoords) return;
   const shopId = placingShop.id;
   const coords = { ...draftCoords };
+  const camOffset = draftCamOffset ? { ...draftCamOffset } : null;
   const cb = onPinSaveCallback;
   exitPinPlacement();
-  if (cb) await cb(shopId, coords);
+  if (cb) await cb(shopId, coords, camOffset);
 });
 
 cancelPinBtn.addEventListener("click", () => {
