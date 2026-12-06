@@ -2234,7 +2234,6 @@ function renderItemSuggestions() {
     .join("");
   itemSuggestDropdown.classList.remove("hidden");
 }
-}
 
 function getRecentPricesStorageKey() {
   const uid = currentUser?.id || "guest";
