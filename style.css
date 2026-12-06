@@ -1082,6 +1082,13 @@ textarea:focus {
   gap: 8px;
 }
 
+.admin-full-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  margin-top: 20px;
+}
+
 .manage-item-row {
   display: grid;
   grid-template-columns: minmax(170px, 1fr) auto;

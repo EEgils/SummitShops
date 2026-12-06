@@ -1156,7 +1156,7 @@ function renderSelectedShopItems(shopId) {
   myItemsListEl.innerHTML = items
     .map(
       (item) => `
-      <div class="manage-item-row" data-item-row-id="${escapeHtml(item.id)}">
+      <div class="manage-item-row">
         <div class="manage-item-left">
           <input
             type="checkbox"
@@ -1166,49 +1166,11 @@ function renderSelectedShopItems(shopId) {
           />
           ${externalItemIconHtml(item.item_name, "item-row-icon", item.category)}
           <div class="manage-item-info">
-            <strong title="${escapeHtml(item.item_name)}">${escapeHtml(item.item_name)} (x${escapeHtml(item.quantity)}) — ${escapeHtml(item.price)} ${escapeHtml(item.currency)}</strong>
+            <strong>${escapeHtml(item.item_name)} (x${escapeHtml(item.quantity)}) — ${escapeHtml(item.price)} ${escapeHtml(item.currency)}</strong>
             <span>${escapeHtml(item.category)} &middot; <span class="status-tag status-${escapeHtml(item.stock_status)}">${stockLabel(item.stock_status)}</span></span>
           </div>
         </div>
         <div class="manage-item-actions">
-          <div class="inline-fields-editor" title="Edit quantity, price, or currency and press Enter or leave box to save">
-            <span class="inline-field-cell">
-              <span class="inline-field-caption">Qty</span>
-              <input
-                type="number"
-                class="inline-qty-input"
-                data-inline-qty-id="${escapeHtml(item.id)}"
-                value="${escapeHtml(item.quantity)}"
-                min="1"
-                max="9999"
-                aria-label="Quantity for ${escapeHtml(item.item_name)}"
-              />
-            </span>
-            <span class="inline-field-cell">
-              <span class="inline-field-caption">Price</span>
-              <input
-                type="number"
-                class="inline-price-input"
-                data-inline-price-id="${escapeHtml(item.id)}"
-                value="${escapeHtml(item.price)}"
-                min="0"
-                step="any"
-                aria-label="Price for ${escapeHtml(item.item_name)}"
-              />
-            </span>
-            <span class="inline-field-cell">
-              <span class="inline-field-caption">Currency</span>
-              <input
-                type="text"
-                class="inline-currency-input"
-                data-inline-currency-id="${escapeHtml(item.id)}"
-                value="${escapeHtml(item.currency || "au")}"
-                maxlength="25"
-                aria-label="Currency for ${escapeHtml(item.item_name)}"
-              />
-            </span>
-            <span class="inline-fields-badge" data-inline-status-id="${escapeHtml(item.id)}"></span>
-          </div>
           <button type="button" class="btn btn-sm btn-ghost" data-copy-item="${escapeHtml(item.id)}" title="Duplicate item settings and rename">Copy</button>
           <button type="button" class="btn btn-sm btn-ghost" data-cycle-stock="${escapeHtml(item.id)}">Toggle Stock</button>
           <button type="button" class="btn btn-sm btn-ghost" data-edit-item="${escapeHtml(item.id)}">Edit</button>
@@ -1493,13 +1455,255 @@ function renderAdminPage() {
   }
 }
 
+function renderShopCardMarkup(shop, includeY = false) {
+  const count = allItems.filter((i) => i.shop_id === shop.id).length;
+  const safeImg = normalizeImgurUrl(shop.image_url);
+  const coverHtml = safeImg
+    ? `<img class="shop-cover-img" src="${escapeHtml(safeImg)}" alt="${escapeHtml(shop.shop_name)}" loading="lazy" onerror="this.remove()" />`
+    : "";
+  const mapBtn = hasMapPin(shop)
+    ? `<button class="locate-btn" data-locate-shop="${escapeHtml(shop.id)}">3D Map</button>`
+    : "";
+  const plotPart = shop.plot_number ? ` · ${shop.plot_number}` : "";
+  const displayCoords = formatDisplayCoords(shop.coordinates, includeY);
+
+  return `
+    <article class="card">
+      ${coverHtml}
+      <div class="card-head">
+        <div>
+          <div class="card-title">
+            <button class="shop-link-btn" data-filter-shop="${escapeHtml(shop.id)}">${escapeHtml(shop.shop_name)}</button>
+          </div>
+          <div class="card-sub">${escapeHtml(shop.mc_username)}${escapeHtml(plotPart)} &middot; ${count} item${count === 1 ? "" : "s"}</div>
+        </div>
+        <span class="status-tag ${shop.is_open ? "status-open" : "status-closed"}">
+          ${shop.is_open ? "Open" : "Closed"}
+        </span>
+      </div>
+
+      ${shop.description ? `<p class="card-note">${escapeHtml(shop.description)}</p>` : ""}
+
+      <div class="card-foot">
+        <div class="foot-row">
+          <button class="coords-btn" data-copy="${escapeHtml(shop.coordinates)}">
+            ${escapeHtml(displayCoords)}
+          </button>
+          <div class="foot-btn-group">
+            ${mapBtn}
+            <button class="btn btn-sm btn-ghost" data-filter-shop="${escapeHtml(shop.id)}">Open Shop</button>
+          </div>
+        </div>
+      </div>
+    </article>
+  `;
+}
+
+function renderAdminShopLivePreview() {
+  const previewEl = document.getElementById("adminShopLivePreview");
+  const shopIdVal = document.getElementById("adminEditShopId")?.value;
+  if (!previewEl || !shopIdVal) return;
+  const existingShop = allShops.find((s) => s.id === shopIdVal) || {};
+  const draftShop = {
+    id: existingShop.id || shopIdVal,
+    shop_name: (document.getElementById("adminInputShopName")?.value || "").trim() || "Untitled Shop",
+    mc_username: (document.getElementById("adminInputMcUsername")?.value || "").trim() || "Player",
+    coordinates: formatCoordsXYZ(
+      document.getElementById("adminInputCoordX")?.value,
+      document.getElementById("adminInputCoordY")?.value,
+      document.getElementById("adminInputCoordZ")?.value
+    ) || "0 0 0",
+    plot_number: (document.getElementById("adminInputPlotNumber")?.value || "").trim(),
+    image_url: (document.getElementById("adminInputImageUrl")?.value || "").trim(),
+    description: (document.getElementById("adminInputDescription")?.value || "").trim(),
+    is_open: Boolean(document.getElementById("adminInputIsOpen")?.checked),
+    map_x: existingShop.map_x ?? null,
+    map_y: existingShop.map_y ?? null,
+    map_z: existingShop.map_z ?? null
+  };
+  previewEl.innerHTML = renderShopCardMarkup(draftShop, true);
+}
+
+function getAdminSelectedItemIds() {
+  const listEl = document.getElementById("adminShopItemsList");
+  if (!listEl) return [];
+  return Array.from(listEl.querySelectorAll(".admin-item-select-check:checked"))
+    .map((cb) => cb.dataset.adminItemSelectId)
+    .filter(Boolean);
+}
+
+function syncAdminBulkSelectionState() {
+  const listEl = document.getElementById("adminShopItemsList");
+  const bulkBar = document.getElementById("adminBulkManageBar");
+  const selectAllEl = document.getElementById("adminSelectAllItemsCheck");
+  const countEl = document.getElementById("adminSelectedItemsCount");
+  const delBtn = document.getElementById("adminBulkDeleteItemsBtn");
+  if (!listEl || !bulkBar) return;
+
+  const allChecks = Array.from(listEl.querySelectorAll(".admin-item-select-check"));
+  const checkedCount = allChecks.filter((c) => c.checked).length;
+  if (countEl) countEl.textContent = `${checkedCount}`;
+  if (delBtn) delBtn.disabled = checkedCount === 0;
+  if (selectAllEl) {
+    selectAllEl.checked = allChecks.length > 0 && checkedCount === allChecks.length;
+    selectAllEl.indeterminate = checkedCount > 0 && checkedCount < allChecks.length;
+  }
+}
+
+function resetAdminItemForm(keepSettings = false) {
+  const formEl = document.getElementById("adminItemForm");
+  const editIdEl = document.getElementById("adminEditItemId");
+  const catEl = document.getElementById("adminInputItemCategory");
+  const qtyEl = document.getElementById("adminInputItemQty");
+  const priceEl = document.getElementById("adminInputItemPrice");
+  const curTypeEl = document.getElementById("adminInputItemCurrencyType");
+  const curCustomEl = document.getElementById("adminInputItemCurrencyCustom");
+  const customRowEl = document.getElementById("adminCustomCurrencyRow");
+  const stockEl = document.getElementById("adminInputItemStock");
+  const notesEl = document.getElementById("adminInputItemNotes");
+  const headingEl = document.getElementById("adminItemFormHeading");
+  const saveBtnEl = document.getElementById("adminSaveItemBtn");
+  const cancelBtnEl = document.getElementById("adminCancelEditItemBtn");
+  const keepLblEl = document.getElementById("adminKeepSettingsLabel");
+  if (!formEl) return;
+
+  const savedCat = catEl?.value || "Other";
+  const savedQty = qtyEl?.value || "1";
+  const savedCurType = curTypeEl?.value || "au";
+  const savedCurCustom = curCustomEl?.value || "";
+  const savedStock = stockEl?.value || "in_stock";
+
+  formEl.reset();
+  if (editIdEl) editIdEl.value = "";
+
+  if (keepSettings) {
+    if (catEl) catEl.value = savedCat;
+    if (qtyEl) qtyEl.value = savedQty || 1;
+    if (curTypeEl) curTypeEl.value = savedCurType;
+    if (curCustomEl) curCustomEl.value = savedCurCustom;
+    if (stockEl) stockEl.value = savedStock;
+    const isOther = curTypeEl?.value === "other";
+    if (customRowEl) customRowEl.classList.toggle("hidden", !isOther);
+    if (curCustomEl) curCustomEl.required = isOther;
+  } else {
+    if (qtyEl) qtyEl.value = 1;
+    if (curTypeEl) curTypeEl.value = "au";
+    if (curCustomEl) {
+      curCustomEl.value = "";
+      curCustomEl.required = false;
+    }
+    if (customRowEl) customRowEl.classList.add("hidden");
+  }
+
+  if (headingEl) headingEl.textContent = "Add Item";
+  if (saveBtnEl) saveBtnEl.textContent = "Publish & Next";
+  if (keepLblEl) keepLblEl.classList.remove("hidden");
+  if (cancelBtnEl) cancelBtnEl.classList.add("hidden");
+  if (priceEl) priceEl.placeholder = "4";
+  if (notesEl) notesEl.placeholder = "Optional details...";
+}
+
+function renderAdminShopStockList(shopId) {
+  const listEl = document.getElementById("adminShopItemsList");
+  const bulkBar = document.getElementById("adminBulkManageBar");
+  const selectAllEl = document.getElementById("adminSelectAllItemsCheck");
+  const countEl = document.getElementById("adminSelectedItemsCount");
+  const delBtn = document.getElementById("adminBulkDeleteItemsBtn");
+  if (!listEl) return;
+
+  const items = allItems.filter((i) => i.shop_id === shopId);
+  if (!items.length) {
+    if (bulkBar) bulkBar.classList.add("hidden");
+    listEl.innerHTML = `<p class="muted" style="font-size:0.85rem;">No items in this shop yet.</p>`;
+    return;
+  }
+
+  if (bulkBar) bulkBar.classList.remove("hidden");
+  if (selectAllEl) {
+    selectAllEl.checked = false;
+    selectAllEl.indeterminate = false;
+  }
+  if (countEl) countEl.textContent = "0";
+  if (delBtn) delBtn.disabled = true;
+
+  listEl.innerHTML = items
+    .map(
+      (item) => `
+      <div class="manage-item-row" data-admin-item-row-id="${escapeHtml(item.id)}">
+        <div class="manage-item-left">
+          <input
+            type="checkbox"
+            class="item-select-check admin-item-select-check"
+            data-admin-item-select-id="${escapeHtml(item.id)}"
+            aria-label="Select ${escapeHtml(item.item_name)}"
+          />
+          ${externalItemIconHtml(item.item_name, "item-row-icon", item.category)}
+          <div class="manage-item-info">
+            <strong title="${escapeHtml(item.item_name)}">${escapeHtml(item.item_name)} (x${escapeHtml(item.quantity)}) — ${escapeHtml(item.price)} ${escapeHtml(item.currency)}</strong>
+            <span>${escapeHtml(item.category)} &middot; <span class="status-tag status-${escapeHtml(item.stock_status)}">${stockLabel(item.stock_status)}</span></span>
+          </div>
+        </div>
+        <div class="manage-item-actions">
+          <div class="inline-fields-editor" title="Edit quantity, price, or currency and press Enter or leave box to save">
+            <span class="inline-field-cell">
+              <span class="inline-field-caption">Qty</span>
+              <input
+                type="number"
+                class="inline-qty-input"
+                data-admin-inline-qty-id="${escapeHtml(item.id)}"
+                value="${escapeHtml(item.quantity)}"
+                min="1"
+                max="9999"
+                aria-label="Quantity for ${escapeHtml(item.item_name)}"
+              />
+            </span>
+            <span class="inline-field-cell">
+              <span class="inline-field-caption">Price</span>
+              <input
+                type="number"
+                class="inline-price-input"
+                data-admin-inline-price-id="${escapeHtml(item.id)}"
+                value="${escapeHtml(item.price)}"
+                min="0"
+                step="any"
+                aria-label="Price for ${escapeHtml(item.item_name)}"
+              />
+            </span>
+            <span class="inline-field-cell">
+              <span class="inline-field-caption">Currency</span>
+              <input
+                type="text"
+                class="inline-currency-input"
+                data-admin-inline-currency-id="${escapeHtml(item.id)}"
+                value="${escapeHtml(item.currency || "au")}"
+                maxlength="25"
+                aria-label="Currency for ${escapeHtml(item.item_name)}"
+              />
+            </span>
+            <span class="inline-fields-badge" data-admin-inline-status-id="${escapeHtml(item.id)}"></span>
+          </div>
+          <button type="button" class="btn btn-sm btn-ghost" data-admin-copy-item="${escapeHtml(item.id)}" title="Duplicate item settings and rename">Copy</button>
+          <button type="button" class="btn btn-sm btn-ghost" data-admin-cycle-stock="${escapeHtml(item.id)}">Toggle Stock</button>
+          <button type="button" class="btn btn-sm btn-ghost" data-admin-edit-item="${escapeHtml(item.id)}">Edit</button>
+          <button type="button" class="btn btn-sm btn-danger" data-admin-delete-item="${escapeHtml(item.id)}">Delete</button>
+        </div>
+      </div>
+    `
+    )
+    .join("");
+}
+
 function openAdminShopEditor(shopId, focusForm = true) {
   const shop = allShops.find((s) => s.id === shopId);
   if (!shop) return;
   selectedAdminShopId = shop.id;
 
   adminShopEditorBox.classList.remove("hidden");
-  adminEditShopHeading.textContent = `Admin Edit — ${shop.shop_name}`;
+  adminEditShopHeading.textContent = `Shop Details — ${shop.shop_name}`;
+  const subEl = document.getElementById("adminEditShopSub");
+  if (subEl) {
+    subEl.textContent = `Owner: ${shop.mc_username || shop.owner_discord || shop.owner_id || "Player"}`;
+  }
   adminEditShopId.value = shop.id;
   adminInputShopName.value = shop.shop_name || "";
   adminInputMcUsername.value = shop.mc_username || "";
@@ -1512,26 +1716,25 @@ function openAdminShopEditor(shopId, focusForm = true) {
   adminInputDescription.value = shop.description || "";
   adminInputIsOpen.checked = shop.is_open !== false;
 
-  const shopItems = allItems.filter((i) => i.shop_id === shop.id);
-  if (!shopItems.length) {
-    adminShopItemsList.innerHTML = `<p class="muted" style="font-size:0.85rem;">No items/posts in this shop.</p>`;
-  } else {
-    adminShopItemsList.innerHTML = shopItems
-      .map(
-        (item) => `
-        <div class="admin-row">
-          <div class="admin-row-meta">
-            <strong>${escapeHtml(item.item_name)} (x${escapeHtml(item.quantity)}) — ${escapeHtml(item.price)} ${escapeHtml(item.currency)}</strong>
-            <span>${escapeHtml(item.category)} · ${stockLabel(item.stock_status)}${item.notes ? ` · ${escapeHtml(item.notes)}` : ""}</span>
-          </div>
-          <div class="admin-row-actions">
-            <button type="button" class="btn btn-sm btn-danger" data-admin-delete-item="${escapeHtml(item.id)}">Remove Post</button>
-          </div>
-        </div>
-      `
-      )
-      .join("");
+  const pinTextEl = document.getElementById("adminPinText");
+  const clearPinBtnEl = document.getElementById("adminClearPinBtn");
+  if (pinTextEl) {
+    pinTextEl.textContent = hasMapPin(shop)
+      ? "Pin is active on the 3D Spawn Map."
+      : "No pin placed yet — drop one so players can find this shop visually.";
   }
+  if (clearPinBtnEl) {
+    clearPinBtnEl.classList.toggle("hidden", !hasMapPin(shop));
+  }
+
+  const itemsTitleEl = document.getElementById("adminShopItemsTitle");
+  if (itemsTitleEl) {
+    itemsTitleEl.textContent = `Stock — ${shop.shop_name}`;
+  }
+
+  renderAdminShopLivePreview();
+  resetAdminItemForm(false);
+  renderAdminShopStockList(shop.id);
 
   if (focusForm) {
     adminShopEditorBox.scrollIntoView({ behavior: "smooth" });
@@ -1907,18 +2110,24 @@ itemForm.addEventListener("submit", async (e) => {
     updated_at: new Date().toISOString()
   };
 
-  if (!editItemId.value && hasDuplicateItemInShop(selectedProfileShopId, payload.item_name)) {
-    requestDuplicateConfirmation({
-      mode: "single",
-      shopId: selectedProfileShopId,
-      allRows: [payload],
-      duplicateRows: [payload],
-      nonDuplicateRows: []
-    });
-    return;
+  let error;
+  if (editItemId.value) {
+    ({ error } = await sb.from("items").update(payload).eq("id", editItemId.value));
+  } else {
+    ({ error } = await sb.from("items").insert(payload));
   }
 
-  await commitSingleItemPayload(payload, Boolean(editItemId.value), editItemId.value || null);
+  if (error) return showToast("Failed to save item: " + error.message);
+  recordUsedPrice(payload.price);
+
+  const wasEditing = Boolean(editItemId.value);
+  const keepSettings = !wasEditing && Boolean(keepItemSettingsCheck?.checked);
+  resetItemForm(keepSettings);
+  await loadData();
+  showToast(wasEditing ? "Item updated." : "Item published!");
+  if (!wasEditing && inputItemName) {
+    inputItemName.focus();
+  }
 });
 
 myItemsListEl.addEventListener("change", (e) => {
@@ -2006,299 +2215,6 @@ myItemsListEl.addEventListener("click", async (e) => {
     showToast("Item deleted.");
   }
 });
-
-
-const inlineSavingIds = new Set();
-let pendingDuplicateState = null;
-
-const duplicatePromptEl = document.getElementById("duplicateItemPrompt");
-const duplicatePromptTitleEl = document.getElementById("duplicatePromptTitle");
-const duplicatePromptDescEl = document.getElementById("duplicatePromptDesc");
-const duplicatePromptListEl = document.getElementById("duplicatePromptList");
-const dupAddAnywayBtn = document.getElementById("dupAddAnywayBtn");
-const dupIgnoreBtn = document.getElementById("dupIgnoreBtn");
-const dupCancelBtn = document.getElementById("dupCancelBtn");
-
-function normalizeItemNameKey(name) {
-  return String(name || "").trim().toLowerCase().replace(/\s+/g, " ");
-}
-
-function hasDuplicateItemInShop(shopId, itemName) {
-  const key = normalizeItemNameKey(itemName);
-  if (!key || !shopId) return false;
-  return (allItems || []).some(
-    (it) => it.shop_id === shopId && normalizeItemNameKey(it.item_name) === key
-  );
-}
-
-function hideDuplicatePrompt() {
-  pendingDuplicateState = null;
-  if (duplicatePromptEl) {
-    duplicatePromptEl.classList.add("hidden");
-  }
-  if (duplicatePromptListEl) {
-    duplicatePromptListEl.innerHTML = "";
-  }
-}
-
-function requestDuplicateConfirmation(state) {
-  pendingDuplicateState = state;
-  if (!duplicatePromptEl) return;
-
-  const uniqueDupNames = Array.from(
-    new Set((state.duplicateRows || []).map((r) => String(r.item_name || "").trim()).filter(Boolean))
-  );
-
-  if (duplicatePromptTitleEl) {
-    duplicatePromptTitleEl.textContent =
-      state.mode === "single"
-        ? `"${uniqueDupNames[0] || "Item"}" already exists in this shop`
-        : `${state.duplicateRows.length} duplicate item${state.duplicateRows.length === 1 ? "" : "s"} found in bulk paste`;
-  }
-
-  if (duplicatePromptDescEl) {
-    if (state.mode === "single") {
-      duplicatePromptDescEl.textContent = "Do you want to add another listing of this item anyway, or ignore it?";
-    } else {
-      duplicatePromptDescEl.textContent = `${state.nonDuplicateRows.length} new item${state.nonDuplicateRows.length === 1 ? "" : "s"} ready. Add duplicates anyway or ignore them?`;
-    }
-  }
-
-  if (duplicatePromptListEl) {
-    duplicatePromptListEl.innerHTML = uniqueDupNames
-      .slice(0, 8)
-      .map((n) => `<span class="dup-chip">${escapeHtml(n)}</span>`)
-      .join("");
-  }
-
-  duplicatePromptEl.classList.remove("hidden");
-  duplicatePromptEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
-}
-
-async function commitSingleItemPayload(payload, wasEditing, existingId = null) {
-  let error;
-  if (wasEditing && existingId) {
-    ({ error } = await sb.from("items").update(payload).eq("id", existingId));
-  } else {
-    ({ error } = await sb.from("items").insert(payload));
-  }
-
-  if (error) return showToast("Failed to save item: " + error.message);
-  recordUsedPrice(payload.price);
-  hideDuplicatePrompt();
-
-  const keepSettings = !wasEditing && Boolean(keepItemSettingsCheck?.checked);
-  resetItemForm(keepSettings);
-  await loadData();
-  showToast(wasEditing ? "Item updated." : "Item published!");
-  if (!wasEditing && inputItemName) {
-    inputItemName.focus();
-  }
-}
-
-async function commitBulkItemRows(rowsToInsert, clearBulkOnSuccess = true) {
-  if (!rowsToInsert.length) {
-    hideDuplicatePrompt();
-    showToast("No new items added (duplicates ignored).");
-    return;
-  }
-
-  if (publishBulkBtn) publishBulkBtn.disabled = true;
-  const { error } = await sb.from("items").insert(rowsToInsert);
-  if (publishBulkBtn) publishBulkBtn.disabled = false;
-
-  if (error) return showToast("Bulk publish failed: " + error.message);
-  hideDuplicatePrompt();
-
-  if (clearBulkOnSuccess && bulkItemsTextarea) {
-    bulkItemsTextarea.value = "";
-    if (bulkParsedCount) bulkParsedCount.textContent = "0 valid items ready";
-  }
-  await loadData();
-  showToast(`Published ${rowsToInsert.length} item${rowsToInsert.length === 1 ? "" : "s"}!`);
-}
-
-if (dupAddAnywayBtn) {
-  dupAddAnywayBtn.addEventListener("click", async () => {
-    const state = pendingDuplicateState;
-    if (!state) return;
-    if (state.mode === "single") {
-      await commitSingleItemPayload(state.allRows[0], false, null);
-    } else if (state.mode === "bulk") {
-      await commitBulkItemRows(state.allRows, true);
-    }
-  });
-}
-
-if (dupIgnoreBtn) {
-  dupIgnoreBtn.addEventListener("click", async () => {
-    const state = pendingDuplicateState;
-    if (!state) return;
-    if (state.mode === "single") {
-      hideDuplicatePrompt();
-      showToast("Duplicate item ignored.");
-    } else if (state.mode === "bulk") {
-      await commitBulkItemRows(state.nonDuplicateRows, true);
-    }
-  });
-}
-
-if (dupCancelBtn) {
-  dupCancelBtn.addEventListener("click", () => {
-    hideDuplicatePrompt();
-  });
-}
-
-async function commitInlineItemEdit(itemId, sourceInput = null) {
-  if (!itemId || !sb || !currentUser) return;
-  if (isCurrentUserBlocked()) {
-    showToast("Your account is blocked from editing items.");
-    return;
-  }
-  if (inlineSavingIds.has(itemId)) return;
-
-  const existingItem = allItems.find((i) => i.id === itemId);
-  if (!existingItem) return;
-
-  const rowEl = myItemsListEl?.querySelector(`[data-item-row-id="${CSS.escape(itemId)}"]`);
-  const qtyInput = rowEl?.querySelector(`[data-inline-qty-id="${CSS.escape(itemId)}"]`);
-  const priceInput = rowEl?.querySelector(`[data-inline-price-id="${CSS.escape(itemId)}"]`);
-  const currencyInput = rowEl?.querySelector(`[data-inline-currency-id="${CSS.escape(itemId)}"]`);
-  const editorWrap = rowEl?.querySelector(".inline-fields-editor");
-  const statusBadge = rowEl?.querySelector(`[data-inline-status-id="${CSS.escape(itemId)}"]`);
-
-  const prevQty = Math.max(1, parseInt(existingItem.quantity, 10) || 1);
-  const prevPrice = Number(existingItem.price);
-  const prevCurrency = String(existingItem.currency || "au");
-
-  const rawQty = qtyInput ? parseInt(qtyInput.value, 10) : prevQty;
-  const nextQty = Number.isFinite(rawQty) && rawQty >= 1 ? Math.min(9999, rawQty) : prevQty;
-
-  const rawPrice = priceInput ? Number(priceInput.value) : prevPrice;
-  const nextPrice = Number.isFinite(rawPrice) && rawPrice >= 0 ? rawPrice : prevPrice;
-
-  const nextCurrency = currencyInput
-    ? (currencyInput.value.trim() || "au")
-    : prevCurrency;
-
-  if (nextQty === prevQty && nextPrice === prevPrice && nextCurrency === prevCurrency) {
-    if (qtyInput) qtyInput.value = String(prevQty);
-    if (priceInput) priceInput.value = String(prevPrice);
-    if (currencyInput) currencyInput.value = prevCurrency;
-    return;
-  }
-
-  inlineSavingIds.add(itemId);
-  if (editorWrap) {
-    editorWrap.classList.remove("saved");
-    editorWrap.classList.add("saving");
-  }
-  if (statusBadge) {
-    statusBadge.textContent = "…";
-    statusBadge.classList.remove("is-saved");
-  }
-
-  const { error } = await sb
-    .from("items")
-    .update({
-      quantity: nextQty,
-      price: nextPrice,
-      currency: nextCurrency,
-      updated_at: new Date().toISOString()
-    })
-    .eq("id", itemId);
-
-  inlineSavingIds.delete(itemId);
-  if (editorWrap) editorWrap.classList.remove("saving");
-
-  if (error) {
-    if (qtyInput) qtyInput.value = String(prevQty);
-    if (priceInput) priceInput.value = String(prevPrice);
-    if (currencyInput) currencyInput.value = prevCurrency;
-    if (statusBadge) statusBadge.textContent = "!";
-    showToast("Failed to update item: " + error.message);
-    return;
-  }
-
-  if (nextPrice !== prevPrice) {
-    recordUsedPrice(nextPrice);
-  }
-  allItems = allItems.map((it) =>
-    it.id === itemId ? { ...it, quantity: nextQty, price: nextPrice, currency: nextCurrency } : it
-  );
-
-  if (qtyInput) qtyInput.value = String(nextQty);
-
-  const titleEl = rowEl?.querySelector(".manage-item-info strong");
-  if (titleEl) {
-    titleEl.textContent = `${existingItem.item_name} (x${nextQty}) — ${nextPrice} ${nextCurrency}`;
-  }
-  if (editorWrap) {
-    editorWrap.classList.add("saved");
-    setTimeout(() => editorWrap.classList.remove("saved"), 1400);
-  }
-  if (statusBadge) {
-    statusBadge.textContent = "✓";
-    statusBadge.classList.add("is-saved");
-    setTimeout(() => {
-      statusBadge.textContent = "";
-      statusBadge.classList.remove("is-saved");
-    }, 1400);
-  }
-
-  renderHomePage();
-  renderBrowsePage();
-  syncMapData();
-  if (sourceInput && sourceInput.dataset && sourceInput.dataset.pressedEnter === "true") {
-    sourceInput.dataset.pressedEnter = "";
-    sourceInput.blur();
-  }
-}
-
-if (myItemsListEl) {
-  myItemsListEl.addEventListener("keydown", async (e) => {
-    const target = e.target;
-    if (!target.matches("[data-inline-qty-id], [data-inline-price-id], [data-inline-currency-id]")) return;
-    if (e.key === "Enter") {
-      e.preventDefault();
-      const itemId =
-        target.dataset.inlineQtyId || target.dataset.inlinePriceId || target.dataset.inlineCurrencyId;
-      target.dataset.pressedEnter = "true";
-      await commitInlineItemEdit(itemId, target);
-    } else if (e.key === "Escape") {
-      const itemId =
-        target.dataset.inlineQtyId || target.dataset.inlinePriceId || target.dataset.inlineCurrencyId;
-      const existing = allItems.find((i) => i.id === itemId);
-      const rowEl = myItemsListEl.querySelector(`[data-item-row-id="${CSS.escape(itemId)}"]`);
-      const qEl = rowEl?.querySelector(`[data-inline-qty-id="${CSS.escape(itemId)}"]`);
-      const pEl = rowEl?.querySelector(`[data-inline-price-id="${CSS.escape(itemId)}"]`);
-      const cEl = rowEl?.querySelector(`[data-inline-currency-id="${CSS.escape(itemId)}"]`);
-      if (qEl && existing) qEl.value = String(existing.quantity);
-      if (pEl && existing) pEl.value = String(existing.price);
-      if (cEl && existing) cEl.value = String(existing.currency || "au");
-      target.blur();
-    }
-  });
-
-  myItemsListEl.addEventListener("focusout", async (e) => {
-    const target = e.target;
-    if (!target.matches("[data-inline-qty-id], [data-inline-price-id], [data-inline-currency-id]")) return;
-    const itemId =
-      target.dataset.inlineQtyId || target.dataset.inlinePriceId || target.dataset.inlineCurrencyId;
-    await new Promise((r) => setTimeout(r, 60));
-    const active = document.activeElement;
-    const rowEl = myItemsListEl.querySelector(`[data-item-row-id="${CSS.escape(itemId)}"]`);
-    if (
-      rowEl &&
-      active &&
-      rowEl.contains(active) &&
-      active.matches("[data-inline-qty-id], [data-inline-price-id], [data-inline-currency-id]")
-    ) {
-      return;
-    }
-    await commitInlineItemEdit(itemId, target);
-  });
-}
 
 homeSearchForm.addEventListener("submit", (e) => {
   e.preventDefault();
@@ -2556,7 +2472,6 @@ function getItemSuggestionCandidates() {
   const candidates = [];
   const seenExact = new Set();
 
-  // Only show existing live items from shops (preferring other shops/sellers first)
   const myShopIds = new Set(getMyShops().map((s) => s.id));
   const sortedItems = [...(allItems || [])].sort((a, b) => {
     const aOther = myShopIds.has(a.shop_id) ? 1 : 0;
@@ -2934,27 +2849,644 @@ if (bulkItemForm) {
       return showToast("No valid lines found. Use format: Item Name | Qty | Price");
     }
 
+    publishBulkBtn.disabled = true;
     const rows = parsed.map((p) => ({
       ...p,
       shop_id: selectedProfileShopId,
       updated_at: new Date().toISOString()
     }));
 
-    const duplicateRows = rows.filter((r) => hasDuplicateItemInShop(selectedProfileShopId, r.item_name));
-    const nonDuplicateRows = rows.filter((r) => !hasDuplicateItemInShop(selectedProfileShopId, r.item_name));
+    const { error } = await sb.from("items").insert(rows);
+    publishBulkBtn.disabled = false;
 
-    if (duplicateRows.length > 0) {
-      requestDuplicateConfirmation({
-        mode: "bulk",
-        shopId: selectedProfileShopId,
-        allRows: rows,
-        duplicateRows,
-        nonDuplicateRows
+    if (error) return showToast("Bulk publish failed: " + error.message);
+
+    bulkItemsTextarea.value = "";
+    bulkParsedCount.textContent = "0 valid items ready";
+    await loadData();
+    showToast(`Published ${rows.length} item${rows.length === 1 ? "" : "s"}!`);
+  });
+}
+
+
+const adminImageLinkInfoBtn = document.getElementById("adminImageLinkInfoBtn");
+const adminImageLinkInfoBox = document.getElementById("adminImageLinkInfoBox");
+if (adminImageLinkInfoBtn && adminImageLinkInfoBox) {
+  adminImageLinkInfoBtn.addEventListener("click", () => {
+    const isHidden = adminImageLinkInfoBox.classList.toggle("hidden");
+    adminImageLinkInfoBtn.setAttribute("aria-expanded", String(!isHidden));
+  });
+}
+
+[
+  adminInputShopName,
+  adminInputMcUsername,
+  adminInputCoordX,
+  adminInputCoordY,
+  adminInputCoordZ,
+  adminInputPlotNumber,
+  adminInputImageUrl,
+  adminInputDescription
+].forEach((el) => {
+  if (el) el.addEventListener("input", renderAdminShopLivePreview);
+});
+if (adminInputIsOpen) {
+  adminInputIsOpen.addEventListener("change", renderAdminShopLivePreview);
+}
+
+const adminClearPinBtnEl = document.getElementById("adminClearPinBtn");
+if (adminClearPinBtnEl) {
+  adminClearPinBtnEl.addEventListener("click", async () => {
+    if (!sb || !isAdmin()) return;
+    const shopId = adminEditShopId.value;
+    if (!shopId) return;
+    const { error } = await sb
+      .from("shops")
+      .update({ map_x: null, map_y: null, map_z: null, updated_at: new Date().toISOString() })
+      .eq("id", shopId);
+    if (error) return showToast("Failed to remove pin: " + error.message);
+    await loadData();
+    openAdminShopEditor(shopId, false);
+    showToast("Map pin removed.");
+  });
+}
+
+const adminTabSingleBtn = document.getElementById("adminTabSingleItemBtn");
+const adminTabBulkBtn = document.getElementById("adminTabBulkItemBtn");
+const adminItemFormEl = document.getElementById("adminItemForm");
+const adminBulkItemFormEl = document.getElementById("adminBulkItemForm");
+if (adminTabSingleBtn && adminTabBulkBtn && adminItemFormEl && adminBulkItemFormEl) {
+  adminTabSingleBtn.addEventListener("click", () => {
+    adminTabSingleBtn.classList.add("active");
+    adminTabBulkBtn.classList.remove("active");
+    adminItemFormEl.classList.remove("hidden");
+    adminBulkItemFormEl.classList.add("hidden");
+  });
+  adminTabBulkBtn.addEventListener("click", () => {
+    adminTabBulkBtn.classList.add("active");
+    adminTabSingleBtn.classList.remove("active");
+    adminBulkItemFormEl.classList.remove("hidden");
+    adminItemFormEl.classList.add("hidden");
+    document.getElementById("adminBulkItemsTextarea")?.focus();
+  });
+}
+
+const adminCurTypeEl = document.getElementById("adminInputItemCurrencyType");
+const adminCurCustomEl = document.getElementById("adminInputItemCurrencyCustom");
+const adminCurRowEl = document.getElementById("adminCustomCurrencyRow");
+if (adminCurTypeEl && adminCurCustomEl && adminCurRowEl) {
+  adminCurTypeEl.addEventListener("change", () => {
+    const isOther = adminCurTypeEl.value === "other";
+    adminCurRowEl.classList.toggle("hidden", !isOther);
+    adminCurCustomEl.required = isOther;
+    if (!isOther) adminCurCustomEl.value = "";
+  });
+}
+
+const adminQuickQtyBarEl = document.getElementById("adminQuickQtyBar");
+const adminInputItemQtyEl = document.getElementById("adminInputItemQty");
+const adminInputItemPriceEl = document.getElementById("adminInputItemPrice");
+if (adminQuickQtyBarEl && adminInputItemQtyEl && adminInputItemPriceEl) {
+  adminQuickQtyBarEl.addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-admin-set-qty]");
+    if (!chip) return;
+    adminInputItemQtyEl.value = chip.dataset.adminSetQty;
+    adminInputItemPriceEl.focus();
+  });
+}
+
+const adminRecentPriceBarEl = document.getElementById("adminRecentPriceBar");
+const adminInputItemNotesEl = document.getElementById("adminInputItemNotes");
+if (adminRecentPriceBarEl && adminInputItemPriceEl && adminInputItemNotesEl) {
+  const recentPrices = getRecentPrices(4);
+  if (recentPrices.length) {
+    adminRecentPriceBarEl.innerHTML = recentPrices
+      .map((p) => `<button type="button" class="qty-chip" data-admin-set-price="${escapeHtml(p)}">${escapeHtml(p)}</button>`)
+      .join("");
+  }
+  adminRecentPriceBarEl.addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-admin-set-price]");
+    if (!chip) return;
+    adminInputItemPriceEl.value = chip.dataset.adminSetPrice;
+    adminInputItemNotesEl.focus();
+  });
+}
+
+const adminItemNameEl = document.getElementById("adminInputItemName");
+const adminItemCatEl = document.getElementById("adminInputItemCategory");
+const adminItemSuggestEl = document.getElementById("adminItemSuggestDropdown");
+const adminEditItemIdEl = document.getElementById("adminEditItemId");
+if (adminItemNameEl && adminItemCatEl && adminItemSuggestEl) {
+  adminItemNameEl.addEventListener("input", () => {
+    if (!adminEditItemIdEl?.value) {
+      const inferred = inferCategoryFromName(adminItemNameEl.value);
+      if (inferred) adminItemCatEl.value = inferred;
+    }
+    const q = adminItemNameEl.value.trim().toLowerCase();
+    if (!q || adminEditItemIdEl?.value) {
+      adminItemSuggestEl.innerHTML = "";
+      adminItemSuggestEl.classList.add("hidden");
+      return;
+    }
+    const matches = getItemSuggestionCandidates()
+      .filter((entry) => entry.name.toLowerCase().includes(q) || entry.category.toLowerCase().includes(q) || entry.sourceLabel.toLowerCase().includes(q))
+      .slice(0, 4);
+    if (!matches.length) {
+      adminItemSuggestEl.innerHTML = "";
+      adminItemSuggestEl.classList.add("hidden");
+      return;
+    }
+    adminItemSuggestEl.innerHTML = matches
+      .map(
+        (m, idx) => `<button type="button" class="item-suggest-option" data-admin-suggest-idx="${idx}" data-suggest-name="${escapeHtml(m.name)}" data-suggest-cat="${escapeHtml(m.category)}" data-suggest-qty="${escapeHtml(m.quantity)}" data-suggest-price="${escapeHtml(m.price)}" data-suggest-currency="${escapeHtml(m.currency)}" data-suggest-stock="${escapeHtml(m.stock_status)}" data-suggest-notes="${escapeHtml(m.notes)}">
+          <span>${escapeHtml(m.name)}</span>
+          <span class="item-suggest-meta">${escapeHtml(m.sourceLabel)}</span>
+        </button>`
+      )
+      .join("");
+    adminItemSuggestEl.classList.remove("hidden");
+  });
+
+  adminItemSuggestEl.addEventListener("mousedown", (e) => {
+    const opt = e.target.closest("[data-suggest-name]");
+    if (!opt) return;
+    e.preventDefault();
+    adminItemNameEl.value = opt.dataset.suggestName;
+    if (!adminEditItemIdEl?.value) {
+      adminItemCatEl.value = opt.dataset.suggestCat || inferCategoryFromName(opt.dataset.suggestName) || adminItemCatEl.value;
+      if (opt.dataset.suggestQty) adminInputItemQtyEl.value = opt.dataset.suggestQty;
+      if (opt.dataset.suggestPrice) adminInputItemPriceEl.value = opt.dataset.suggestPrice;
+      if (opt.dataset.suggestCurrency && adminCurTypeEl && adminCurCustomEl && adminCurRowEl) {
+        const cur = opt.dataset.suggestCurrency;
+        if (!cur || cur.toLowerCase() === "au") {
+          adminCurTypeEl.value = "au";
+          adminCurCustomEl.value = "";
+          adminCurRowEl.classList.add("hidden");
+        } else {
+          adminCurTypeEl.value = "other";
+          adminCurCustomEl.value = cur;
+          adminCurRowEl.classList.remove("hidden");
+        }
+      }
+      const stockSel = document.getElementById("adminInputItemStock");
+      if (opt.dataset.suggestStock && stockSel) stockSel.value = opt.dataset.suggestStock;
+      if (opt.dataset.suggestNotes !== undefined && adminInputItemNotesEl) adminInputItemNotesEl.value = opt.dataset.suggestNotes;
+    }
+    adminItemSuggestEl.innerHTML = "";
+    adminItemSuggestEl.classList.add("hidden");
+    adminInputItemPriceEl.focus();
+  });
+
+  adminItemNameEl.addEventListener("blur", () => {
+    setTimeout(() => {
+      adminItemSuggestEl.innerHTML = "";
+      adminItemSuggestEl.classList.add("hidden");
+    }, 120);
+  });
+}
+
+document.getElementById("adminCancelEditItemBtn")?.addEventListener("click", () => resetAdminItemForm(false));
+
+let adminPendingDupState = null;
+const adminDupBoxEl = document.getElementById("adminDuplicateItemPrompt");
+function hideAdminDupPrompt() {
+  adminPendingDupState = null;
+  if (adminDupBoxEl) adminDupBoxEl.classList.add("hidden");
+  const listEl = document.getElementById("adminDuplicatePromptList");
+  if (listEl) listEl.innerHTML = "";
+}
+function showAdminDupPrompt(state) {
+  adminPendingDupState = state;
+  if (!adminDupBoxEl) return;
+  const names = Array.from(new Set((state.duplicateRows || []).map((r) => String(r.item_name || "").trim()).filter(Boolean)));
+  const titleEl = document.getElementById("adminDuplicatePromptTitle");
+  const descEl = document.getElementById("adminDuplicatePromptDesc");
+  const listEl = document.getElementById("adminDuplicatePromptList");
+  if (titleEl) {
+    titleEl.textContent =
+      state.mode === "single"
+        ? `"${names[0] || "Item"}" already exists in this shop`
+        : `${state.duplicateRows.length} duplicate item${state.duplicateRows.length === 1 ? "" : "s"} found in bulk paste`;
+  }
+  if (descEl) {
+    descEl.textContent =
+      state.mode === "single"
+        ? "Add another listing of this item anyway, or ignore it?"
+        : `${state.nonDuplicateRows.length} new item${state.nonDuplicateRows.length === 1 ? "" : "s"} ready. Add duplicates anyway or ignore them?`;
+  }
+  if (listEl) {
+    listEl.innerHTML = names.slice(0, 8).map((n) => `<span class="dup-chip">${escapeHtml(n)}</span>`).join("");
+  }
+  adminDupBoxEl.classList.remove("hidden");
+}
+
+async function commitAdminSinglePayload(payload, wasEditing, existingId) {
+  let error;
+  if (wasEditing && existingId) {
+    ({ error } = await sb.from("items").update(payload).eq("id", existingId));
+  } else {
+    ({ error } = await sb.from("items").insert(payload));
+  }
+  if (error) return showToast("Failed to save item: " + error.message);
+  recordUsedPrice(payload.price);
+  hideAdminDupPrompt();
+  const keepSettings = !wasEditing && Boolean(document.getElementById("adminKeepItemSettingsCheck")?.checked);
+  resetAdminItemForm(keepSettings);
+  await loadData();
+  renderAdminShopStockList(payload.shop_id);
+  showToast(wasEditing ? "Item updated." : "Item published!");
+  if (!wasEditing) adminItemNameEl?.focus();
+}
+
+async function commitAdminBulkRows(rowsToInsert) {
+  const shopId = adminEditShopId.value;
+  if (!rowsToInsert.length) {
+    hideAdminDupPrompt();
+    showToast("No new items added (duplicates ignored).");
+    return;
+  }
+  const pubBtn = document.getElementById("adminPublishBulkBtn");
+  if (pubBtn) pubBtn.disabled = true;
+  const { error } = await sb.from("items").insert(rowsToInsert);
+  if (pubBtn) pubBtn.disabled = false;
+  if (error) return showToast("Bulk publish failed: " + error.message);
+  hideAdminDupPrompt();
+  const ta = document.getElementById("adminBulkItemsTextarea");
+  const pc = document.getElementById("adminBulkParsedCount");
+  if (ta) ta.value = "";
+  if (pc) pc.textContent = "0 valid items ready";
+  await loadData();
+  if (shopId) renderAdminShopStockList(shopId);
+  showToast(`Published ${rowsToInsert.length} item${rowsToInsert.length === 1 ? "" : "s"}!`);
+}
+
+document.getElementById("adminDupAddAnywayBtn")?.addEventListener("click", async () => {
+  if (!adminPendingDupState) return;
+  if (adminPendingDupState.mode === "single") {
+    await commitAdminSinglePayload(adminPendingDupState.allRows[0], false, null);
+  } else {
+    await commitAdminBulkRows(adminPendingDupState.allRows);
+  }
+});
+document.getElementById("adminDupIgnoreBtn")?.addEventListener("click", async () => {
+  if (!adminPendingDupState) return;
+  if (adminPendingDupState.mode === "single") {
+    hideAdminDupPrompt();
+    showToast("Duplicate item ignored.");
+  } else {
+    await commitAdminBulkRows(adminPendingDupState.nonDuplicateRows);
+  }
+});
+document.getElementById("adminDupCancelBtn")?.addEventListener("click", hideAdminDupPrompt);
+
+if (adminItemFormEl) {
+  adminItemFormEl.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!currentUser || !isAdmin() || !sb) return;
+    const shopId = adminEditShopId.value;
+    if (!shopId) return;
+
+    const currency =
+      adminCurTypeEl?.value === "other"
+        ? (adminCurCustomEl?.value.trim() || "au")
+        : "au";
+
+    const payload = {
+      shop_id: shopId,
+      item_name: adminItemNameEl.value.trim(),
+      category: adminItemCatEl.value,
+      quantity: Math.max(1, parseInt(adminInputItemQtyEl.value, 10) || 1),
+      price: Number(adminInputItemPriceEl.value),
+      currency,
+      stock_status: document.getElementById("adminInputItemStock")?.value || "in_stock",
+      notes: (adminInputItemNotesEl?.value || "").trim(),
+      updated_at: new Date().toISOString()
+    };
+
+    const editingId = adminEditItemIdEl?.value || "";
+    if (!editingId && hasDuplicateItemInShop(shopId, payload.item_name)) {
+      showAdminDupPrompt({
+        mode: "single",
+        shopId,
+        allRows: [payload],
+        duplicateRows: [payload],
+        nonDuplicateRows: []
       });
       return;
     }
 
-    await commitBulkItemRows(rows, true);
+    await commitAdminSinglePayload(payload, Boolean(editingId), editingId || null);
+  });
+}
+
+const adminBulkTextareaEl = document.getElementById("adminBulkItemsTextarea");
+const adminBulkCountEl = document.getElementById("adminBulkParsedCount");
+if (adminBulkTextareaEl && adminBulkCountEl) {
+  adminBulkTextareaEl.addEventListener("input", () => {
+    const count = parseBulkLines(adminBulkTextareaEl.value).length;
+    adminBulkCountEl.textContent = `${count} valid item${count === 1 ? "" : "s"} ready`;
+  });
+}
+
+document.getElementById("adminBulkFillExampleBtn")?.addEventListener("click", () => {
+  if (!adminBulkTextareaEl) return;
+  adminBulkTextareaEl.value = [
+    "Mending Book",
+    "Unbreaking III Book",
+    "Efficiency V Book, 5",
+    "Shulker Box, 1, 2",
+    "Golden Carrots, 64, 1, Left chest"
+  ].join("\n");
+  adminBulkTextareaEl.dispatchEvent(new Event("input"));
+});
+
+if (adminBulkItemFormEl) {
+  adminBulkItemFormEl.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!currentUser || !isAdmin() || !sb) return;
+    const shopId = adminEditShopId.value;
+    if (!shopId) return;
+
+    const defQty = Math.max(1, parseInt(document.getElementById("adminBulkDefaultQty")?.value, 10) || 1);
+    const rawPrice = document.getElementById("adminBulkDefaultPrice")?.value;
+    const defPrice = rawPrice !== "" && rawPrice !== undefined ? Number(rawPrice) : 1;
+    const defCat = document.getElementById("adminBulkDefaultCategory")?.value || "Other";
+    const defCur = (document.getElementById("adminBulkDefaultCurrency")?.value || "au").trim() || "au";
+    const defStock = document.getElementById("adminBulkDefaultStock")?.value || "in_stock";
+
+    const lines = String(adminBulkTextareaEl?.value || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const parsed = [];
+    for (const line of lines) {
+      const sep = line.includes("|") ? "|" : line.includes(",") ? "," : null;
+      if (sep) {
+        const parts = line.split(sep).map((p) => p.trim());
+        const name = parts[0];
+        if (!name) continue;
+        let qty = defQty;
+        let price = Number.isFinite(defPrice) && defPrice >= 0 ? defPrice : 1;
+        let notes = "";
+        if (parts.length === 2) {
+          const p1 = Number(parts[1]);
+          if (Number.isFinite(p1) && p1 >= 0) price = p1;
+        } else if (parts.length >= 3) {
+          qty = Math.max(1, parseInt(parts[1], 10) || defQty);
+          const p2 = Number(parts[2]);
+          if (Number.isFinite(p2) && p2 >= 0) price = p2;
+          notes = parts.slice(3).join(sep === "," ? ", " : " | ").trim();
+        }
+        parsed.push({
+          shop_id: shopId,
+          item_name: name.slice(0, 80),
+          category: inferCategoryFromName(name) || defCat,
+          quantity: qty,
+          price,
+          currency: defCur,
+          stock_status: defStock,
+          notes: notes.slice(0, 120),
+          updated_at: new Date().toISOString()
+        });
+      } else {
+        parsed.push({
+          shop_id: shopId,
+          item_name: line.slice(0, 80),
+          category: inferCategoryFromName(line) || defCat,
+          quantity: defQty,
+          price: Number.isFinite(defPrice) && defPrice >= 0 ? defPrice : 1,
+          currency: defCur,
+          stock_status: defStock,
+          notes: "",
+          updated_at: new Date().toISOString()
+        });
+      }
+    }
+
+    if (!parsed.length) {
+      return showToast("No valid lines found. Use format: Item Name, Qty, Price");
+    }
+
+    const dupRows = parsed.filter((r) => hasDuplicateItemInShop(shopId, r.item_name));
+    const nonDupRows = parsed.filter((r) => !hasDuplicateItemInShop(shopId, r.item_name));
+    if (dupRows.length > 0) {
+      showAdminDupPrompt({
+        mode: "bulk",
+        shopId,
+        allRows: parsed,
+        duplicateRows: dupRows,
+        nonDuplicateRows: nonDupRows
+      });
+      return;
+    }
+
+    await commitAdminBulkRows(parsed);
+  });
+}
+
+document.getElementById("adminSelectAllItemsCheck")?.addEventListener("change", (e) => {
+  const listEl = document.getElementById("adminShopItemsList");
+  if (!listEl) return;
+  listEl.querySelectorAll(".admin-item-select-check").forEach((c) => {
+    c.checked = e.target.checked;
+  });
+  syncAdminBulkSelectionState();
+});
+
+document.getElementById("adminBulkDeleteItemsBtn")?.addEventListener("click", async () => {
+  if (!sb || !isAdmin()) return;
+  const ids = getAdminSelectedItemIds();
+  if (!ids.length) return;
+  if (!confirm(`Delete ${ids.length} selected item${ids.length === 1 ? "" : "s"}?`)) return;
+  const { error } = await sb.from("items").delete().in("id", ids);
+  if (error) return showToast("Bulk delete failed: " + error.message);
+  await loadData();
+  renderAdminShopStockList(adminEditShopId.value);
+  showToast(`Deleted ${ids.length} item${ids.length === 1 ? "" : "s"}.`);
+});
+
+if (adminShopItemsList) {
+  adminShopItemsList.addEventListener("change", (e) => {
+    if (e.target.matches(".admin-item-select-check")) {
+      syncAdminBulkSelectionState();
+    }
+  });
+
+  adminShopItemsList.addEventListener("click", async (e) => {
+    const deleteItemIdBtn = e.target.dataset.adminDeleteItem;
+    const copyId = e.target.dataset.adminCopyItem;
+    const cycleId = e.target.dataset.adminCycleStock;
+    const editId = e.target.dataset.adminEditItem;
+
+    if (copyId) {
+      const item = allItems.find((i) => i.id === copyId);
+      if (!item) return;
+      if (adminEditItemIdEl) adminEditItemIdEl.value = "";
+      if (adminItemNameEl) adminItemNameEl.value = item.item_name;
+      if (adminItemCatEl) adminItemCatEl.value = item.category;
+      if (adminInputItemQtyEl) adminInputItemQtyEl.value = item.quantity;
+      if (adminInputItemPriceEl) adminInputItemPriceEl.value = item.price;
+      if (adminCurTypeEl && adminCurCustomEl && adminCurRowEl) {
+        const cur = item.currency || "au";
+        if (!cur || cur.toLowerCase() === "au") {
+          adminCurTypeEl.value = "au";
+          adminCurCustomEl.value = "";
+          adminCurRowEl.classList.add("hidden");
+        } else {
+          adminCurTypeEl.value = "other";
+          adminCurCustomEl.value = cur;
+          adminCurRowEl.classList.remove("hidden");
+        }
+      }
+      const stockSel = document.getElementById("adminInputItemStock");
+      if (stockSel) stockSel.value = item.stock_status;
+      if (adminInputItemNotesEl) adminInputItemNotesEl.value = item.notes || "";
+      adminTabSingleBtn?.click();
+      const headingEl = document.getElementById("adminItemFormHeading");
+      const saveBtnEl = document.getElementById("adminSaveItemBtn");
+      const cancelBtnEl = document.getElementById("adminCancelEditItemBtn");
+      if (headingEl) headingEl.textContent = "Copy Item (Rename & Publish)";
+      if (saveBtnEl) saveBtnEl.textContent = "Publish Copy";
+      if (cancelBtnEl) cancelBtnEl.classList.remove("hidden");
+      adminItemFormEl?.scrollIntoView({ behavior: "smooth" });
+      adminItemNameEl?.focus();
+      adminItemNameEl?.select();
+      return;
+    }
+
+    if (cycleId) {
+      const item = allItems.find((i) => i.id === cycleId);
+      if (!item) return;
+      const order = ["in_stock", "low_stock", "out_of_stock"];
+      const nextStatus = order[(order.indexOf(item.stock_status) + 1) % order.length];
+      const { error } = await sb.from("items").update({ stock_status: nextStatus }).eq("id", cycleId);
+      if (error) return showToast("Error: " + error.message);
+      await loadData();
+      renderAdminShopStockList(adminEditShopId.value);
+      showToast(`Marked as ${stockLabel(nextStatus)}.`);
+      return;
+    }
+
+    if (editId) {
+      const item = allItems.find((i) => i.id === editId);
+      if (!item) return;
+      if (adminEditItemIdEl) adminEditItemIdEl.value = item.id;
+      if (adminItemNameEl) adminItemNameEl.value = item.item_name;
+      if (adminItemCatEl) adminItemCatEl.value = item.category;
+      if (adminInputItemQtyEl) adminInputItemQtyEl.value = item.quantity;
+      if (adminInputItemPriceEl) adminInputItemPriceEl.value = item.price;
+      if (adminCurTypeEl && adminCurCustomEl && adminCurRowEl) {
+        const cur = item.currency || "au";
+        if (!cur || cur.toLowerCase() === "au") {
+          adminCurTypeEl.value = "au";
+          adminCurCustomEl.value = "";
+          adminCurRowEl.classList.add("hidden");
+        } else {
+          adminCurTypeEl.value = "other";
+          adminCurCustomEl.value = cur;
+          adminCurRowEl.classList.remove("hidden");
+        }
+      }
+      const stockSel = document.getElementById("adminInputItemStock");
+      if (stockSel) stockSel.value = item.stock_status;
+      if (adminInputItemNotesEl) adminInputItemNotesEl.value = item.notes || "";
+      adminTabSingleBtn?.click();
+      const headingEl = document.getElementById("adminItemFormHeading");
+      const saveBtnEl = document.getElementById("adminSaveItemBtn");
+      const cancelBtnEl = document.getElementById("adminCancelEditItemBtn");
+      const keepLblEl = document.getElementById("adminKeepSettingsLabel");
+      if (headingEl) headingEl.textContent = "Edit Item";
+      if (saveBtnEl) saveBtnEl.textContent = "Update Item";
+      if (keepLblEl) keepLblEl.classList.add("hidden");
+      if (cancelBtnEl) cancelBtnEl.classList.remove("hidden");
+      adminItemFormEl?.scrollIntoView({ behavior: "smooth" });
+      return;
+    }
+
+    if (deleteItemIdBtn) {
+      if (!sb || !isAdmin()) return;
+      if (!confirm("Admin: Remove this item post?")) return;
+      const { error } = await sb.from("items").delete().eq("id", deleteItemIdBtn);
+      if (error) return showToast("Failed to remove post: " + error.message);
+      await loadData();
+      renderAdminShopStockList(adminEditShopId.value);
+      showToast("Item post removed.");
+    }
+  });
+
+  adminShopItemsList.addEventListener("keydown", async (e) => {
+    const t = e.target;
+    if (!t.matches("[data-admin-inline-qty-id], [data-admin-inline-price-id], [data-admin-inline-currency-id]")) return;
+    const itemId = t.dataset.adminInlineQtyId || t.dataset.adminInlinePriceId || t.dataset.adminInlineCurrencyId;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      const existing = allItems.find((i) => i.id === itemId);
+      if (!existing) return;
+      const rowEl = adminShopItemsList.querySelector(`[data-admin-item-row-id="${CSS.escape(itemId)}"]`);
+      const qEl = rowEl?.querySelector(`[data-admin-inline-qty-id="${CSS.escape(itemId)}"]`);
+      const pEl = rowEl?.querySelector(`[data-admin-inline-price-id="${CSS.escape(itemId)}"]`);
+      const cEl = rowEl?.querySelector(`[data-admin-inline-currency-id="${CSS.escape(itemId)}"]`);
+      const nextQty = Math.max(1, parseInt(qEl?.value, 10) || existing.quantity);
+      const nextPrice = Number.isFinite(Number(pEl?.value)) && Number(pEl?.value) >= 0 ? Number(pEl?.value) : existing.price;
+      const nextCur = (cEl?.value || existing.currency || "au").trim() || "au";
+      const { error } = await sb.from("items").update({ quantity: nextQty, price: nextPrice, currency: nextCur, updated_at: new Date().toISOString() }).eq("id", itemId);
+      if (error) return showToast("Failed to update item: " + error.message);
+      allItems = allItems.map((it) => (it.id === itemId ? { ...it, quantity: nextQty, price: nextPrice, currency: nextCur } : it));
+      const titleEl = rowEl?.querySelector(".manage-item-info strong");
+      if (titleEl) titleEl.textContent = `${existing.item_name} (x${nextQty}) — ${nextPrice} ${nextCur}`;
+      const badgeEl = rowEl?.querySelector(`[data-admin-inline-status-id="${CSS.escape(itemId)}"]`);
+      if (badgeEl) {
+        badgeEl.textContent = "✓";
+        badgeEl.classList.add("is-saved");
+        setTimeout(() => { badgeEl.textContent = ""; badgeEl.classList.remove("is-saved"); }, 1200);
+      }
+      renderHomePage();
+      renderBrowsePage();
+      t.blur();
+    } else if (e.key === "Escape") {
+      const existing = allItems.find((i) => i.id === itemId);
+      const rowEl = adminShopItemsList.querySelector(`[data-admin-item-row-id="${CSS.escape(itemId)}"]`);
+      if (rowEl && existing) {
+        const qEl = rowEl.querySelector(`[data-admin-inline-qty-id="${CSS.escape(itemId)}"]`);
+        const pEl = rowEl.querySelector(`[data-admin-inline-price-id="${CSS.escape(itemId)}"]`);
+        const cEl = rowEl.querySelector(`[data-admin-inline-currency-id="${CSS.escape(itemId)}"]`);
+        if (qEl) qEl.value = String(existing.quantity);
+        if (pEl) pEl.value = String(existing.price);
+        if (cEl) cEl.value = String(existing.currency || "au");
+      }
+      t.blur();
+    }
+  });
+
+  adminShopItemsList.addEventListener("focusout", async (e) => {
+    const t = e.target;
+    if (!t.matches("[data-admin-inline-qty-id], [data-admin-inline-price-id], [data-admin-inline-currency-id]")) return;
+    const itemId = t.dataset.adminInlineQtyId || t.dataset.adminInlinePriceId || t.dataset.adminInlineCurrencyId;
+    await new Promise((r) => setTimeout(r, 60));
+    const active = document.activeElement;
+    const rowEl = adminShopItemsList.querySelector(`[data-admin-item-row-id="${CSS.escape(itemId)}"]`);
+    if (rowEl && active && rowEl.contains(active) && active.matches("[data-admin-inline-qty-id], [data-admin-inline-price-id], [data-admin-inline-currency-id]")) {
+      return;
+    }
+    const existing = allItems.find((i) => i.id === itemId);
+    if (!existing) return;
+    const qEl = rowEl?.querySelector(`[data-admin-inline-qty-id="${CSS.escape(itemId)}"]`);
+    const pEl = rowEl?.querySelector(`[data-admin-inline-price-id="${CSS.escape(itemId)}"]`);
+    const cEl = rowEl?.querySelector(`[data-admin-inline-currency-id="${CSS.escape(itemId)}"]`);
+    const nextQty = Math.max(1, parseInt(qEl?.value, 10) || existing.quantity);
+    const nextPrice = Number.isFinite(Number(pEl?.value)) && Number(pEl?.value) >= 0 ? Number(pEl?.value) : existing.price;
+    const nextCur = (cEl?.value || existing.currency || "au").trim() || "au";
+    if (nextQty === existing.quantity && nextPrice === Number(existing.price) && nextCur === (existing.currency || "au")) return;
+    const { error } = await sb.from("items").update({ quantity: nextQty, price: nextPrice, currency: nextCur, updated_at: new Date().toISOString() }).eq("id", itemId);
+    if (error) return showToast("Failed to update item: " + error.message);
+    allItems = allItems.map((it) => (it.id === itemId ? { ...it, quantity: nextQty, price: nextPrice, currency: nextCur } : it));
+    const titleEl = rowEl?.querySelector(".manage-item-info strong");
+    if (titleEl) titleEl.textContent = `${existing.item_name} (x${nextQty}) — ${nextPrice} ${nextCur}`;
+    const badgeEl = rowEl?.querySelector(`[data-admin-inline-status-id="${CSS.escape(itemId)}"]`);
+    if (badgeEl) {
+      badgeEl.textContent = "✓";
+      badgeEl.classList.add("is-saved");
+      setTimeout(() => { badgeEl.textContent = ""; badgeEl.classList.remove("is-saved"); }, 1200);
+    }
+    renderHomePage();
+    renderBrowsePage();
   });
 }
 
