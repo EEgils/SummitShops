@@ -2722,6 +2722,10 @@ const ITEM_SLUG_ALIASES = {
   "quartz": "quartz",
   "ender chest": "ender_chest",
   "ender chests": "ender_chest",
+  "decorated pot": "decorated_pot",
+  "decorated pots": "decorated_pot",
+  "player head": "player_head",
+  "player heads": "player_head",
   "cinnabar": "redstone",
   "cinnabar block": "redstone_block",
   "sulfur": "glowstone_dust",
@@ -2785,7 +2789,6 @@ function normalizeItemTextureSlug(rawClean) {
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "");
 
-  // Convert "block_of_iron" / "blocks_of_emerald" -> "iron_block" / "emerald_block"
   const blockOfMatch = s.match(/^blocks?_of_(.+)$/);
   if (blockOfMatch) {
     let mat = blockOfMatch[1];
@@ -2801,23 +2804,42 @@ function getExternalItemIconUrls(itemName, category = "") {
   const clean = String(itemName || "").trim().toLowerCase().replace(/\s+/g, " ");
   if (!clean) return [];
   const catLower = String(category || "").trim().toLowerCase();
+  const renderApiBase = "https://api.minecraftitems.xyz/api/item";
   const mcIconsBase = "https://cdn.jsdelivr.net/gh/Krutoy242/mc-icons@master/i";
   const mcAssetsBase = "https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@1.21.5/assets/minecraft/textures";
 
   if (clean === "book" || clean === "books") {
-    return [`${mcIconsBase}/book.png`, `${mcAssetsBase}/item/book.png`];
+    return [`${renderApiBase}/book`, `${mcIconsBase}/book.png`, `${mcAssetsBase}/item/book.png`];
   }
 
   if (catLower === "enchanted books") {
-    return [`${mcIconsBase}/enchanted_book.png`, `${mcAssetsBase}/item/enchanted_book.png`];
+    return [`${renderApiBase}/enchanted_book`, `${mcIconsBase}/enchanted_book.png`, `${mcAssetsBase}/item/enchanted_book.png`];
+  }
+
+  if (clean === "player head" || clean === "player heads") {
+    return [
+      `${renderApiBase}/player_head`,
+      `${mcIconsBase}/player_head.png`,
+      `${mcIconsBase}/steve_head.png`,
+      `${mcAssetsBase}/entity/player/wide/steve.png`
+    ];
+  }
+
+  if (clean === "decorated pot" || clean === "decorated pots") {
+    return [
+      `${renderApiBase}/decorated_pot`,
+      `${mcIconsBase}/decorated_pot.png`,
+      `${mcAssetsBase}/entity/decorated_pot/decorated_pot_base.png`,
+      `${mcAssetsBase}/block/terracotta.png`
+    ];
   }
 
   if (clean.includes("banner pattern")) {
     return [
+      `${renderApiBase}/piglin_banner_pattern`,
       `${mcIconsBase}/piglin_banner_pattern.png`,
       `${mcIconsBase}/banner_pattern.png`,
-      `${mcAssetsBase}/item/banner_pattern.png`,
-      `${mcAssetsBase}/item/paper.png`
+      `${mcAssetsBase}/item/banner_pattern.png`
     ];
   }
 
@@ -2833,13 +2855,12 @@ function getExternalItemIconUrls(itemName, category = "") {
     "enchanted book"
   ];
   if (enchKeywords.some((kw) => clean.includes(kw))) {
-    return [`${mcIconsBase}/enchanted_book.png`, `${mcAssetsBase}/item/enchanted_book.png`];
+    return [`${renderApiBase}/enchanted_book`, `${mcIconsBase}/enchanted_book.png`, `${mcAssetsBase}/item/enchanted_book.png`];
   }
 
   const resolvedSlug = ITEM_SLUG_ALIASES[clean] || normalizeItemTextureSlug(clean);
   if (!resolvedSlug) return [];
 
-  // Handle custom/server blocks like "<color>_wool_slab" -> "<color>_wool" and "<color>_cushion" -> "<color>_carpet" / "<color>_wool"
   const extraSlugs = [];
   const woolSlabMatch = resolvedSlug.match(/^([a-z_]+_wool)_slabs?$/);
   if (woolSlabMatch) {
@@ -2856,6 +2877,9 @@ function getExternalItemIconUrls(itemName, category = "") {
   );
 
   const urls = [];
+  for (const s of candidates) {
+    urls.push(`${renderApiBase}/${s}`);
+  }
   for (const s of candidates) {
     urls.push(`${mcIconsBase}/${s}.png`);
   }
