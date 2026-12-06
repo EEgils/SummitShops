@@ -413,7 +413,9 @@
                   <button type="button" id="cancelEditItemBtn" class="btn btn-sm btn-ghost hidden">Cancel Edit</button>
                 </div>
 
-                <datalist id="mcItemSuggestions"></datalist>
+                <div class="item-suggest-wrap">
+                    <div id="itemSuggestDropdown" class="item-suggest-dropdown hidden" role="listbox"></div>
+                  </div>
 
                 <div class="form-grid-2">
                   <label>
@@ -421,7 +423,7 @@
                     <input
                       type="text"
                       id="inputItemName"
-                      list="mcItemSuggestions"
+                      
                       required
                       maxlength="80"
                       placeholder="Type or pick item (auto-fills category)..."
@@ -508,7 +510,7 @@
                 </div>
 
                 <p class="field-hint">
-                  You only need the <strong>Item Name</strong> per line (uses your defaults below), or optionally override with <code>Name | Price</code> or <code>Name | Qty | Price | Notes</code>.
+                  Paste one <strong>Item Name</strong> per line (uses defaults below), or separate with commas/pipes: <code>Name, Qty, Price, Notes</code> (or <code>Name, Price</code>).
                 </p>
 
                 <div class="form-grid-3">

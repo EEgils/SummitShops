@@ -1944,76 +1944,162 @@ if (imageLinkInfoBtn && imageLinkInfoBox) {
 // ============================================================
 const MC_ITEM_PRESETS = [
   { name: "Mending Book", category: "Enchanted Books" },
+  { name: "Unbreaking III Book", category: "Enchanted Books" },
+  { name: "Efficiency V Book", category: "Enchanted Books" },
+  { name: "Fortune III Book", category: "Enchanted Books" },
+  { name: "Silk Touch Book", category: "Enchanted Books" },
+  { name: "Protection IV Book", category: "Enchanted Books" },
+  { name: "Sharpness V Book", category: "Enchanted Books" },
+  { name: "Feather Falling IV Book", category: "Enchanted Books" },
   { name: "Shulker Box", category: "Blocks" },
+  { name: "Shulker Shell", category: "Mob Drops" },
   { name: "Elytra", category: "Tools & Armor" },
+  { name: "Heavy Core", category: "Collectibles & Rare" },
+  { name: "Netherite Ingot", category: "Tools & Armor" },
+  { name: "Beacon", category: "Collectibles & Rare" },
+  { name: "Totem of Undying", category: "Collectibles & Rare" },
   { name: "Golden Carrots", category: "Food & Potions" },
+  { name: "Golden Apple", category: "Food & Potions" },
+  { name: "Firework Rockets (Flight 1)", category: "Redstone" },
   { name: "Firework Rockets (Flight 3)", category: "Redstone" },
   { name: "Ender Pearls", category: "Mob Drops" },
-  { name: "Heavy Core", category: "Collectibles & Rare" },
-  { name: "Quartz Blocks", category: "Blocks" }];
+  { name: "Blaze Rods", category: "Mob Drops" },
+  { name: "Gunpowder", category: "Mob Drops" },
+  { name: "Quartz Blocks", category: "Blocks" },
+  { name: "Name Tag", category: "Collectibles & Rare" }];
 
 const tabSingleItemBtn = document.getElementById("tabSingleItemBtn");
 const tabBulkItemBtn = document.getElementById("tabBulkItemBtn");
 const bulkItemForm = document.getElementById("bulkItemForm");
 const quickQtyBar = document.getElementById("quickQtyBar");
-const mcItemSuggestions = document.getElementById("mcItemSuggestions");
-const keepItemSettingsCheck = document.getElementById("keepItemSettingsCheck");
-const keepSettingsLabel = document.getElementById("keepSettingsLabel");
+const itemSuggestDropdown = document.getElementById("itemSuggestDropdown");
+let suggestActiveIdx = -1;
 
-const bulkFillExampleBtn = document.getElementById("bulkFillExampleBtn");
-const bulkDefaultQty = document.getElementById("bulkDefaultQty");
-const bulkDefaultPrice = document.getElementById("bulkDefaultPrice");
-const bulkDefaultCategory = document.getElementById("bulkDefaultCategory");
-const bulkDefaultCurrency = document.getElementById("bulkDefaultCurrency");
-const bulkDefaultStock = document.getElementById("bulkDefaultStock");
-const bulkItemsTextarea = document.getElementById("bulkItemsTextarea");
-const bulkParsedCount = document.getElementById("bulkParsedCount");
-const publishBulkBtn = document.getElementById("publishBulkBtn");
-
-function initItemAutocomplete() {
-  if (!mcItemSuggestions) return;
-  mcItemSuggestions.innerHTML = MC_ITEM_PRESETS.map(
-    (p) => `<option value="${escapeHtml(p.name)}"></option>`
-  ).join("");
+function getCandidateItemNames() {
+  const map = new Map();
+  MC_ITEM_PRESETS.forEach((p) => {
+    map.set(p.name.toLowerCase(), { name: p.name, category: p.category, source: "preset" });
+  });
+  (allItems || []).forEach((item) => {
+    const raw = String(item?.item_name || "").trim();
+    if (!raw) return;
+    const key = raw.toLowerCase();
+    if (!map.has(key)) {
+      map.set(key, {
+        name: raw,
+        category: item.category || inferCategoryFromName(raw) || "Other",
+        source: "saved"
+      });
+    }
+  });
+  return Array.from(map.values());
 }
 
-function inferCategoryFromName(name) {
-  const lower = String(name || "").trim().toLowerCase();
-  if (!lower) return null;
-  const exact = MC_ITEM_PRESETS.find((p) => p.name.toLowerCase() === lower);
-  if (exact) return exact.category;
+function hideItemSuggestions() {
+  suggestActiveIdx = -1;
+  if (itemSuggestDropdown) {
+    itemSuggestDropdown.innerHTML = "";
+    itemSuggestDropdown.classList.add("hidden");
+  }
+}
 
-  if (lower.includes("book") || lower.includes("mending") || lower.includes("unbreaking") || lower.includes("efficiency") || lower.includes("fortune") || lower.includes("silk touch") || lower.includes("sharpness") || lower.includes("protection")) {
-    return "Enchanted Books";
+function renderItemSuggestions() {
+  if (!itemSuggestDropdown || !inputItemName) return;
+  if (editItemId.value) {
+    hideItemSuggestions();
+    return;
   }
-  if (lower.includes("sword") || lower.includes("pickaxe") || lower.includes("axe") || lower.includes("shovel") || lower.includes("helmet") || lower.includes("chestplate") || lower.includes("leggings") || lower.includes("boots") || lower.includes("elytra") || lower.includes("trident") || lower.includes("mace") || lower.includes("netherite")) {
-    return "Tools & Armor";
+
+  const query = inputItemName.value.trim().toLowerCase();
+  if (!query) {
+    // Do NOT show the whole list when empty/focused
+    hideItemSuggestions();
+    return;
   }
-  if (lower.includes("redstone") || lower.includes("piston") || lower.includes("observer") || lower.includes("repeater") || lower.includes("comparator") || lower.includes("hopper") || lower.includes("rocket")) {
-    return "Redstone";
+
+  const matches = getCandidateItemNames().filter((entry) =>
+    entry.name.toLowerCase().includes(query)
+  );
+
+  // Prefix matches first, then substring matches
+  matches.sort((a, b) => {
+    const aStarts = a.name.toLowerCase().startsWith(query) ? 0 : 1;
+    const bStarts = b.name.toLowerCase().startsWith(query) ? 0 : 1;
+    if (aStarts !== bStarts) return aStarts - bStarts;
+    return a.name.localeCompare(b.name);
+  });
+
+  if (!matches.length) {
+    hideItemSuggestions();
+    return;
   }
-  if (lower.includes("potion") || lower.includes("carrot") || lower.includes("steak") || lower.includes("apple") || lower.includes("bread") || lower.includes("chorus")) {
-    return "Food & Potions";
-  }
-  if (lower.includes("pearl") || lower.includes("blaze") || lower.includes("gunpowder") || lower.includes("bone") || lower.includes("membrane") || lower.includes("ghast") || lower.includes("wither")) {
-    return "Mob Drops";
-  }
-  if (lower.includes("shulker") || lower.includes("stone") || lower.includes("wood") || lower.includes("log") || lower.includes("plank") || lower.includes("glass") || lower.includes("concrete") || lower.includes("terracotta") || lower.includes("wool") || lower.includes("lantern") || lower.includes("quartz") || lower.includes("brick")) {
-    return "Blocks";
-  }
-  if (lower.includes("head") || lower.includes("disc") || lower.includes("trim") || lower.includes("beacon") || lower.includes("totem") || lower.includes("core") || lower.includes("key")) {
-    return "Collectibles & Rare";
-  }
-  return null;
+
+  suggestActiveIdx = -1;
+  itemSuggestDropdown.innerHTML = matches
+    .map((m, idx) => {
+      const tag = m.source === "saved" ? "Previous" : m.category;
+      return `<button type="button" class="item-suggest-option" data-suggest-idx="${idx}" data-suggest-name="${escapeHtml(m.name)}" data-suggest-cat="${escapeHtml(m.category)}">
+        <span>${escapeHtml(m.name)}</span>
+        <span class="item-suggest-meta">${escapeHtml(tag)}</span>
+      </button>`;
+    })
+    .join("");
+  itemSuggestDropdown.classList.remove("hidden");
+}
+
+function initItemAutocomplete() {
+  hideItemSuggestions();
+}
+
+if (itemSuggestDropdown) {
+  itemSuggestDropdown.addEventListener("mousedown", (e) => {
+    const opt = e.target.closest("[data-suggest-name]");
+    if (!opt) return;
+    e.preventDefault();
+    const chosenName = opt.dataset.suggestName;
+    const chosenCat = opt.dataset.suggestCat;
+    inputItemName.value = chosenName;
+    if (!editItemId.value) {
+      inputItemCategory.value = chosenCat || inferCategoryFromName(chosenName) || inputItemCategory.value;
+    }
+    hideItemSuggestions();
+    inputItemPrice.focus();
+  });
 }
 
 if (inputItemName) {
   inputItemName.addEventListener("input", () => {
-    if (editItemId.value) return;
-    const inferred = inferCategoryFromName(inputItemName.value);
-    if (inferred) {
-      inputItemCategory.value = inferred;
+    if (!editItemId.value) {
+      const inferred = inferCategoryFromName(inputItemName.value);
+      if (inferred) {
+        inputItemCategory.value = inferred;
+      }
     }
+    renderItemSuggestions();
+  });
+
+  inputItemName.addEventListener("keydown", (e) => {
+    if (!itemSuggestDropdown || itemSuggestDropdown.classList.contains("hidden")) return;
+    const opts = Array.from(itemSuggestDropdown.querySelectorAll("[data-suggest-name]"));
+    if (!opts.length) return;
+
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      suggestActiveIdx = (suggestActiveIdx + 1) % opts.length;
+      opts.forEach((o, i) => o.classList.toggle("active", i === suggestActiveIdx));
+      opts[suggestActiveIdx].scrollIntoView({ block: "nearest" });
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      suggestActiveIdx = (suggestActiveIdx - 1 + opts.length) % opts.length;
+      opts.forEach((o, i) => o.classList.toggle("active", i === suggestActiveIdx));
+      opts[suggestActiveIdx].scrollIntoView({ block: "nearest" });
+    } else if (e.key === "Escape") {
+      hideItemSuggestions();
+    }
+  });
+
+  inputItemName.addEventListener("blur", () => {
+    setTimeout(hideItemSuggestions, 120);
   });
 }
 
@@ -2059,8 +2145,9 @@ function parseBulkLines(rawText) {
 
   const parsed = [];
   for (const line of lines) {
-    if (line.includes("|")) {
-      const parts = line.split("|").map((p) => p.trim());
+    const sep = line.includes("|") ? "|" : line.includes(",") ? "," : null;
+    if (sep) {
+      const parts = line.split(sep).map((p) => p.trim());
       const name = parts[0];
       if (!name) continue;
       let qty = defaultQty;
@@ -2074,7 +2161,7 @@ function parseBulkLines(rawText) {
         qty = Math.max(1, parseInt(parts[1], 10) || defaultQty);
         const p2 = Number(parts[2]);
         if (Number.isFinite(p2) && p2 >= 0) price = p2;
-        notes = parts.slice(3).join(" | ").trim();
+        notes = parts.slice(3).join(sep === "," ? ", " : " | ").trim();
       }
 
       parsed.push({
@@ -2087,7 +2174,6 @@ function parseBulkLines(rawText) {
         notes: notes.slice(0, 120)
       });
     } else {
-      // Support "Item Name - Price", "Item Name: Price", or just "Item Name"
       const m = line.match(/^(.+?)(?:\s+-\s+|:\s+)(\d+(?:\.\d+)?)$/);
       if (m) {
         const name = m[1].trim();

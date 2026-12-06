@@ -40,6 +40,7 @@ let onCopyCoordsCallback = null;
 let beaconGroup = null;
 let draftBeacon = null;
 const pinDomMap = new Map();
+const customViewMap = new Map();
 const clusterDomPool = [];
 let draftPinEl = null;
 const CLUSTER_RADIUS_PX = 48;
@@ -627,20 +628,28 @@ function selectShop(shopId, focusCamera = false) {
 }
 
 function getShopCameraVectors(shop) {
-  const x = shop.map_x;
-  const y = shop.map_y;
-  const z = shop.map_z;
-  const hasCustom =
-    shop.pin_cam_dx !== null &&
-    shop.pin_cam_dx !== undefined &&
-    shop.pin_cam_dy !== null &&
-    shop.pin_cam_dy !== undefined &&
-    shop.pin_cam_dz !== null &&
-    shop.pin_cam_dz !== undefined;
+  const x = Number(shop.map_x);
+  const y = Number(shop.map_y);
+  const z = Number(shop.map_z);
 
+  const localSaved = customViewMap.get(shop.id);
+  const dx =
+    shop.pin_cam_dx !== null && shop.pin_cam_dx !== undefined && Number.isFinite(Number(shop.pin_cam_dx))
+      ? Number(shop.pin_cam_dx)
+      : localSaved?.dx;
+  const dy =
+    shop.pin_cam_dy !== null && shop.pin_cam_dy !== undefined && Number.isFinite(Number(shop.pin_cam_dy))
+      ? Number(shop.pin_cam_dy)
+      : localSaved?.dy;
+  const dz =
+    shop.pin_cam_dz !== null && shop.pin_cam_dz !== undefined && Number.isFinite(Number(shop.pin_cam_dz))
+      ? Number(shop.pin_cam_dz)
+      : localSaved?.dz;
+
+  const hasCustom = dx !== undefined && dy !== undefined && dz !== undefined;
   const look = new THREE.Vector3(x, y + 4, z);
   const pos = hasCustom
-    ? new THREE.Vector3(x + Number(shop.pin_cam_dx), y + Number(shop.pin_cam_dy), z + Number(shop.pin_cam_dz))
+    ? new THREE.Vector3(x + dx, y + dy, z + dz)
     : new THREE.Vector3(x + 42, y + 38, z + 42);
   return { look, pos };
 }
@@ -761,9 +770,17 @@ confirmPinBtn.addEventListener("click", async () => {
       dy: Number((camera.position.y - targetShop.map_y).toFixed(2)),
       dz: Number((camera.position.z - targetShop.map_z).toFixed(2))
     };
+    customViewMap.set(targetShop.id, offset);
+    const sObj = shopsData.find((x) => x.id === targetShop.id);
+    if (sObj) {
+      sObj.pin_cam_dx = offset.dx;
+      sObj.pin_cam_dy = offset.dy;
+      sObj.pin_cam_dz = offset.dz;
+    }
     const cb = onViewSaveCallback;
     exitPinPlacement();
     if (cb) await cb(targetShop.id, offset);
+    selectShop(targetShop.id, true);
     return;
   }
 
@@ -791,6 +808,19 @@ window.SummitMap = {
   setData({ shops, items, userId, isAdmin, onViewStock, onCopyCoords, onPinSave, onViewSave }) {
     shopsData = shops || [];
     itemsData = items || [];
+    shopsData.forEach((s) => {
+      if (
+        s.pin_cam_dx !== null && s.pin_cam_dx !== undefined &&
+        s.pin_cam_dy !== null && s.pin_cam_dy !== undefined &&
+        s.pin_cam_dz !== null && s.pin_cam_dz !== undefined
+      ) {
+        customViewMap.set(s.id, {
+          dx: Number(s.pin_cam_dx),
+          dy: Number(s.pin_cam_dy),
+          dz: Number(s.pin_cam_dz)
+        });
+      }
+    });
     currentUserId = userId || null;
     isAdminUser = Boolean(isAdmin);
     if (onViewStock) onViewStockCallback = onViewStock;
