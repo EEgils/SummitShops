@@ -2824,9 +2824,9 @@ if (bulkFillExampleBtn) {
     bulkItemsTextarea.value = [
       "Mending Book",
       "Unbreaking III Book",
-      "Efficiency V Book | 5",
-      "Shulker Box | 1 | 2",
-      "Golden Carrots | 64 | 1 | Left chest"
+      "Efficiency V Book, 5",
+      "Shulker Box, 1, 2",
+      "Golden Carrots, 64, 1, Left chest"
     ].join("\n");
     bulkItemsTextarea.dispatchEvent(new Event("input"));
   });
