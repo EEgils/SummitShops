@@ -2679,133 +2679,6 @@ function inferCategoryFromName(name) {
 }
 
 
-const ITEM_SLUG_ALIASES = {
-  "mending": "enchanted_book",
-  "mending book": "enchanted_book",
-  "aqua affinity": "enchanted_book",
-  "depth strider": "enchanted_book",
-  "depth strider iii": "enchanted_book",
-  "unbreaking": "enchanted_book",
-  "unbreaking iii": "enchanted_book",
-  "unbreaking iii book": "enchanted_book",
-  "efficiency": "enchanted_book",
-  "efficiency v": "enchanted_book",
-  "efficiency v book": "enchanted_book",
-  "fortune": "enchanted_book",
-  "fortune iii": "enchanted_book",
-  "fortune iii book": "enchanted_book",
-  "silk touch": "enchanted_book",
-  "silk touch book": "enchanted_book",
-  "protection": "enchanted_book",
-  "protection iv": "enchanted_book",
-  "protection iv book": "enchanted_book",
-  "sharpness": "enchanted_book",
-  "sharpness v": "enchanted_book",
-  "sharpness v book": "enchanted_book",
-  "feather falling": "enchanted_book",
-  "feather falling iv": "enchanted_book",
-  "feather falling iv book": "enchanted_book",
-  "swift sneak": "enchanted_book",
-  "swift sneak iii": "enchanted_book",
-  "swift sneek": "enchanted_book",
-  "swift sneek iii": "enchanted_book",
-  "smite": "enchanted_book",
-  "smite v": "enchanted_book",
-  "frost walker": "enchanted_book",
-  "frost walker ii": "enchanted_book",
-  "book": "book",
-  "books": "book",
-  "bottle o' enchanting": "experience_bottle",
-  "bottle o enchanting": "experience_bottle",
-  "bottles o' enchanting": "experience_bottle",
-  "nether quartz": "quartz",
-  "quartz": "quartz",
-  "ender chest": "ender_chest",
-  "ender chests": "ender_chest",
-  "decorated pot": "decorated_pot",
-  "decorated pots": "decorated_pot",
-  "player head": "player_head",
-  "player heads": "player_head",
-  "cinnabar": "redstone",
-  "cinnebar": "redstone",
-  "cinnabar block": "redstone_block",
-  "cinnebar block": "redstone_block",
-  "sulfur": "glowstone_dust",
-  "sulfur block": "yellow_concrete_powder",
-  "block of restone": "redstone_block",
-  "block of redstone": "redstone_block",
-  "admire": "goat_horn",
-  "sing": "goat_horn",
-  "dream": "goat_horn",
-  "seek": "goat_horn",
-  "yearn": "goat_horn",
-  "feel": "goat_horn",
-  "ponder": "goat_horn",
-  "call": "goat_horn",
-  "goat horn": "goat_horn",
-  "torch": "torch",
-  "torches": "torch",
-  "soul torch": "soul_torch",
-  "soul torches": "soul_torch",
-  "copper torch": "torch",
-  "copper torches": "torch",
-  "lantern": "lantern",
-  "lanterns": "lantern",
-  "soul lantern": "soul_lantern",
-  "soul lanterns": "soul_lantern",
-  "sea lantern": "sea_lantern",
-  "sea lanterns": "sea_lantern",
-  "end rod": "end_rod",
-  "end rods": "end_rod",
-  "jack o'lantern": "jack_o_lantern",
-  "jack o'lanterns": "jack_o_lantern",
-  "jack o lantern": "jack_o_lantern",
-  "jack o lanterns": "jack_o_lantern",
-  "verdant froglight": "verdant_froglight",
-  "verdant froglights": "verdant_froglight",
-  "pearlescent froglight": "pearlescent_froglight",
-  "pearlescent froglights": "pearlescent_froglight",
-  "ochre froglight": "ochre_froglight",
-  "ochre froglights": "ochre_froglight",
-  "snout banner pattern": "piglin_banner_pattern",
-  "piglin banner pattern": "piglin_banner_pattern",
-  "wither skeleton skull": "wither_skeleton_skull",
-  "skeleton skull": "skeleton_skull",
-  "firework rocket": "firework_rocket",
-  "firework rockets": "firework_rocket",
-  "firework rockets (flight 1)": "firework_rocket",
-  "firework rockets (flight 3)": "firework_rocket",
-  "golden carrot": "golden_carrot",
-  "golden carrots": "golden_carrot",
-  "ender pearl": "ender_pearl",
-  "ender pearls": "ender_pearl",
-  "blaze rod": "blaze_rod",
-  "blaze rods": "blaze_rod",
-  "quartz block": "quartz_block",
-  "quartz blocks": "quartz_block"
-};
-
-function normalizeItemTextureSlug(rawClean) {
-  let s = rawClean
-    .replace(/^minecraft:/, "")
-    .replace(/sappling/g, "sapling")
-    .replace(/cinnebar/g, "cinnabar")
-    .replace(/restone/g, "redstone")
-    .replace(/['’]/g, "")
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "");
-
-  const blockOfMatch = s.match(/^blocks?_of_(.+)$/);
-  if (blockOfMatch) {
-    let mat = blockOfMatch[1];
-    if (mat.endsWith("s") && mat.length > 3 && !mat.endsWith("glass") && !mat.endsWith("grass")) {
-      mat = mat.slice(0, -1);
-    }
-    s = `${mat}_block`;
-  }
-  return s;
-}
-
 function getExternalItemIconUrls(itemName, category = "") {
   const clean = String(itemName || "").trim().toLowerCase().replace(/\s+/g, " ");
   if (!clean) return [];
@@ -2814,90 +2687,28 @@ function getExternalItemIconUrls(itemName, category = "") {
   const mcIconsBase = "https://cdn.jsdelivr.net/gh/Krutoy242/mc-icons@master/i";
   const mcAssetsBase = "https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@1.21.5/assets/minecraft/textures";
 
-  if (clean === "book" || clean === "books") {
-    return [`${renderApiBase}/book`, `${mcIconsBase}/book.png`, `${mcAssetsBase}/item/book.png`];
-  }
+  const encodedItem = encodeURIComponent(clean);
+  const underscoreName = clean
+    .replace(/^minecraft:/, "")
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
 
-  if (catLower === "enchanted books") {
-    return [`${renderApiBase}/enchanted_book`, `${mcIconsBase}/enchanted_book.png`, `${mcAssetsBase}/item/enchanted_book.png`];
-  }
-
-  if (clean === "player head" || clean === "player heads") {
-    return [
-      `${renderApiBase}/player_head`,
-      `${mcIconsBase}/player_head.png`,
-      `${mcIconsBase}/steve_head.png`,
-      `${mcAssetsBase}/entity/player/wide/steve.png`
-    ];
-  }
-
-  if (clean === "decorated pot" || clean === "decorated pots") {
-    return [
-      `${renderApiBase}/decorated_pot`,
-      `${mcIconsBase}/decorated_pot.png`,
-      `${mcAssetsBase}/entity/decorated_pot/decorated_pot_base.png`,
-      `${mcAssetsBase}/block/terracotta.png`
-    ];
-  }
-
-  if (clean.includes("banner pattern")) {
-    return [
-      `${renderApiBase}/piglin_banner_pattern`,
-      `${mcIconsBase}/piglin_banner_pattern.png`,
-      `${mcIconsBase}/banner_pattern.png`,
-      `${mcAssetsBase}/item/banner_pattern.png`
-    ];
-  }
-
-  const enchKeywords = [
-    "mending", "aqua affinity", "depth strider", "swift sneak", "swift sneek",
-    "unbreaking", "efficiency", "fortune", "silk touch", "protection",
-    "blast protection", "fire protection", "projectile protection",
-    "sharpness", "smite", "bane of arthropods", "feather falling", "frost walker",
-    "respiration", "looting", "thorns", "soul speed", "sweeping", "sweeping edge",
-    "knockback", "fire aspect", "power", "punch", "flame", "infinity", "impaling",
-    "loyalty", "riptide", "channeling", "multishot", "quick charge", "piercing",
-    "wind burst", "density", "breach", "curse of binding", "curse of vanishing",
-    "enchanted book"
-  ];
-  if (enchKeywords.some((kw) => clean.includes(kw))) {
-    return [`${renderApiBase}/enchanted_book`, `${mcIconsBase}/enchanted_book.png`, `${mcAssetsBase}/item/enchanted_book.png`];
-  }
-
-  const resolvedSlug = ITEM_SLUG_ALIASES[clean] || normalizeItemTextureSlug(clean);
-  if (!resolvedSlug) return [];
-
-  const extraSlugs = [];
-  const woolSlabMatch = resolvedSlug.match(/^([a-z_]+_wool)_slabs?$/);
-  if (woolSlabMatch) {
-    extraSlugs.push(woolSlabMatch[1]);
-  }
-  const cushionMatch = resolvedSlug.match(/^([a-z_]+)_cushions?$/);
-  if (cushionMatch) {
-    extraSlugs.push(`${cushionMatch[1]}_carpet`, `${cushionMatch[1]}_wool`);
-  }
-
-  const singularSlug = resolvedSlug.endsWith("s") && resolvedSlug.length > 3 ? resolvedSlug.slice(0, -1) : null;
   const candidates = Array.from(
-    new Set([resolvedSlug, ...(singularSlug ? [singularSlug] : []), ...extraSlugs])
+    new Set([encodedItem, underscoreName].filter(Boolean))
   );
 
   const urls = [];
-  for (const s of candidates) {
-    urls.push(`${renderApiBase}/${s}`);
+  for (const c of candidates) {
+    urls.push(`${renderApiBase}/${c}`);
   }
-  for (const s of candidates) {
-    urls.push(`${mcIconsBase}/${s}.png`);
+  for (const c of candidates) {
+    urls.push(`${mcIconsBase}/${c}.png`);
   }
-  for (const s of candidates) {
-    if (s === "ender_chest") {
-      urls.push(`${mcAssetsBase}/block/obsidian.png`);
-    } else if (s.endsWith("_froglight")) {
-      urls.push(`${mcAssetsBase}/block/${s}_top.png`, `${mcAssetsBase}/block/${s}_side.png`);
-    } else if (catLower === "blocks") {
-      urls.push(`${mcAssetsBase}/block/${s}.png`, `${mcAssetsBase}/block/${s}_top.png`, `${mcAssetsBase}/item/${s}.png`);
+  for (const c of candidates) {
+    if (catLower === "blocks") {
+      urls.push(`${mcAssetsBase}/block/${c}.png`, `${mcAssetsBase}/item/${c}.png`);
     } else {
-      urls.push(`${mcAssetsBase}/item/${s}.png`, `${mcAssetsBase}/block/${s}.png`, `${mcAssetsBase}/block/${s}_top.png`);
+      urls.push(`${mcAssetsBase}/item/${c}.png`, `${mcAssetsBase}/block/${c}.png`);
     }
   }
   return urls;
