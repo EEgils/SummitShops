@@ -2698,6 +2698,22 @@ const ITEM_SLUG_ALIASES = {
   "smite v": "enchanted_book",
   "frost walker": "enchanted_book",
   "frost walker ii": "enchanted_book",
+  "book": "book",
+  "books": "book",
+  "bottle o' enchanting": "experience_bottle",
+  "bottle o enchanting": "experience_bottle",
+  "bottles o' enchanting": "experience_bottle",
+  "nether quartz": "quartz",
+  "quartz": "quartz",
+  "admire": "goat_horn",
+  "sing": "goat_horn",
+  "dream": "goat_horn",
+  "seek": "goat_horn",
+  "yearn": "goat_horn",
+  "feel": "goat_horn",
+  "ponder": "goat_horn",
+  "call": "goat_horn",
+  "goat horn": "goat_horn",
   "torch": "torch",
   "torches": "torch",
   "soul torch": "soul_torch",
@@ -2740,12 +2756,36 @@ const ITEM_SLUG_ALIASES = {
   "quartz blocks": "quartz_block"
 };
 
+function normalizeItemTextureSlug(rawClean) {
+  let s = rawClean
+    .replace(/^minecraft:/, "")
+    .replace(/sappling/g, "sapling")
+    .replace(/['’]/g, "")
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+
+  // Convert "block_of_iron" / "blocks_of_emerald" -> "iron_block" / "emerald_block"
+  const blockOfMatch = s.match(/^blocks?_of_(.+)$/);
+  if (blockOfMatch) {
+    let mat = blockOfMatch[1];
+    if (mat.endsWith("s") && mat.length > 3 && !mat.endsWith("glass") && !mat.endsWith("grass")) {
+      mat = mat.slice(0, -1);
+    }
+    s = `${mat}_block`;
+  }
+  return s;
+}
+
 function getExternalItemIconUrls(itemName, category = "") {
   const clean = String(itemName || "").trim().toLowerCase().replace(/\s+/g, " ");
   if (!clean) return [];
   const catLower = String(category || "").trim().toLowerCase();
   const mcIconsBase = "https://cdn.jsdelivr.net/gh/Krutoy242/mc-icons@master/i";
   const mcAssetsBase = "https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@1.21.5/assets/minecraft/textures";
+
+  if (clean === "book" || clean === "books") {
+    return [`${mcIconsBase}/book.png`, `${mcAssetsBase}/item/book.png`];
+  }
 
   if (catLower === "enchanted books") {
     return [`${mcIconsBase}/enchanted_book.png`, `${mcAssetsBase}/item/enchanted_book.png`];
@@ -2775,10 +2815,7 @@ function getExternalItemIconUrls(itemName, category = "") {
     return [`${mcIconsBase}/enchanted_book.png`, `${mcAssetsBase}/item/enchanted_book.png`];
   }
 
-  const resolvedSlug = ITEM_SLUG_ALIASES[clean] || clean
-    .replace(/^minecraft:/, "")
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "");
+  const resolvedSlug = ITEM_SLUG_ALIASES[clean] || normalizeItemTextureSlug(clean);
   if (!resolvedSlug) return [];
 
   const singularSlug = resolvedSlug.endsWith("s") && resolvedSlug.length > 3 ? resolvedSlug.slice(0, -1) : null;
