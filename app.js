@@ -2140,7 +2140,7 @@ function getItemSuggestionCandidates() {
   const candidates = [];
   const seenExact = new Set();
 
-  // Prioritize live items already listed by shops (preferring other shops/sellers first)
+  // Only show existing live items from shops (preferring other shops/sellers first)
   const myShopIds = new Set(getMyShops().map((s) => s.id));
   const sortedItems = [...(allItems || [])].sort((a, b) => {
     const aOther = myShopIds.has(a.shop_id) ? 1 : 0;
@@ -2177,24 +2177,6 @@ function getItemSuggestionCandidates() {
       notes: notesVal,
       sourceLabel: priceLabel ? `${sellerLabel} · ${priceLabel}` : `${sellerLabel} · ${catVal}`,
       isLiveListing: true
-    });
-  });
-
-  // Also include built-in presets that aren't already represented by a live listing
-  const liveNames = new Set(candidates.map((c) => c.name.toLowerCase()));
-  MC_ITEM_PRESETS.forEach((p) => {
-    const rawName = String(p?.name || "").trim();
-    if (!rawName || liveNames.has(rawName.toLowerCase())) return;
-    candidates.push({
-      name: rawName,
-      category: p.category || inferCategoryFromName(rawName) || "Other",
-      quantity: 1,
-      price: "",
-      currency: "au",
-      stock_status: "in_stock",
-      notes: "",
-      sourceLabel: `${p.category || inferCategoryFromName(rawName) || "Other"} · Preset`,
-      isLiveListing: false
     });
   });
 
@@ -2237,15 +2219,12 @@ function renderItemSuggestions() {
     const aStarts = a.name.toLowerCase().startsWith(query) ? 0 : 1;
     const bStarts = b.name.toLowerCase().startsWith(query) ? 0 : 1;
     if (aStarts !== bStarts) return aStarts - bStarts;
-    const aLive = a.isLiveListing ? 0 : 1;
-    const bLive = b.isLiveListing ? 0 : 1;
-    if (aLive !== bLive) return aLive - bLive;
     return a.name.localeCompare(b.name);
   });
 
   suggestActiveIdx = -1;
   itemSuggestDropdown.innerHTML = matches
-    .slice(0, 12)
+    .slice(0, 4)
     .map((m, idx) => {
       return `<button type="button" class="item-suggest-option" data-suggest-idx="${idx}" data-suggest-name="${escapeHtml(m.name)}" data-suggest-cat="${escapeHtml(m.category)}" data-suggest-qty="${escapeHtml(m.quantity)}" data-suggest-price="${escapeHtml(m.price)}" data-suggest-currency="${escapeHtml(m.currency)}" data-suggest-stock="${escapeHtml(m.stock_status)}" data-suggest-notes="${escapeHtml(m.notes)}">
         <span>${escapeHtml(m.name)}</span>
@@ -2254,6 +2233,7 @@ function renderItemSuggestions() {
     })
     .join("");
   itemSuggestDropdown.classList.remove("hidden");
+}
 }
 
 function getRecentPricesStorageKey() {
@@ -2341,30 +2321,9 @@ if (itemSuggestDropdown) {
     e.preventDefault();
     const chosenName = opt.dataset.suggestName;
     const chosenCat = opt.dataset.suggestCat;
-    const chosenQty = opt.dataset.suggestQty;
-    const chosenPrice = opt.dataset.suggestPrice;
-    const chosenCurrency = opt.dataset.suggestCurrency;
-    const chosenStock = opt.dataset.suggestStock;
-    const chosenNotes = opt.dataset.suggestNotes;
-
     inputItemName.value = chosenName;
     if (!editItemId.value) {
       inputItemCategory.value = chosenCat || inferCategoryFromName(chosenName) || inputItemCategory.value;
-      if (chosenQty !== undefined && chosenQty !== "") {
-        inputItemQty.value = chosenQty;
-      }
-      if (chosenPrice !== undefined && chosenPrice !== "") {
-        inputItemPrice.value = chosenPrice;
-      }
-      if (chosenCurrency) {
-        setCurrencyFormValue(chosenCurrency);
-      }
-      if (chosenStock && inputItemStock) {
-        inputItemStock.value = chosenStock;
-      }
-      if (chosenNotes !== undefined && inputItemNotes) {
-        inputItemNotes.value = chosenNotes;
-      }
     }
     hideItemSuggestions();
     inputItemPrice.focus();
