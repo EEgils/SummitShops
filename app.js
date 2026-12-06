@@ -1167,25 +1167,43 @@ function renderSelectedShopItems(shopId) {
           </div>
         </div>
         <div class="manage-item-actions">
-          <div class="inline-price-editor" title="Edit price or currency and press Enter or leave box to save">
-            <input
-              type="number"
-              class="inline-price-input"
-              data-inline-price-id="${escapeHtml(item.id)}"
-              value="${escapeHtml(item.price)}"
-              min="0"
-              step="any"
-              aria-label="Price for ${escapeHtml(item.item_name)}"
-            />
-            <input
-              type="text"
-              class="inline-currency-input"
-              data-inline-currency-id="${escapeHtml(item.id)}"
-              value="${escapeHtml(item.currency || "au")}"
-              maxlength="25"
-              aria-label="Currency for ${escapeHtml(item.item_name)}"
-            />
-            <span class="inline-price-badge" data-inline-status-id="${escapeHtml(item.id)}"></span>
+          <div class="inline-fields-editor" title="Edit quantity, price, or currency and press Enter or leave box to save">
+            <span class="inline-field-cell">
+              <span class="inline-field-caption">Qty</span>
+              <input
+                type="number"
+                class="inline-qty-input"
+                data-inline-qty-id="${escapeHtml(item.id)}"
+                value="${escapeHtml(item.quantity)}"
+                min="1"
+                max="9999"
+                aria-label="Quantity for ${escapeHtml(item.item_name)}"
+              />
+            </span>
+            <span class="inline-field-cell">
+              <span class="inline-field-caption">Price</span>
+              <input
+                type="number"
+                class="inline-price-input"
+                data-inline-price-id="${escapeHtml(item.id)}"
+                value="${escapeHtml(item.price)}"
+                min="0"
+                step="any"
+                aria-label="Price for ${escapeHtml(item.item_name)}"
+              />
+            </span>
+            <span class="inline-field-cell">
+              <span class="inline-field-caption">Currency</span>
+              <input
+                type="text"
+                class="inline-currency-input"
+                data-inline-currency-id="${escapeHtml(item.id)}"
+                value="${escapeHtml(item.currency || "au")}"
+                maxlength="25"
+                aria-label="Currency for ${escapeHtml(item.item_name)}"
+              />
+            </span>
+            <span class="inline-fields-badge" data-inline-status-id="${escapeHtml(item.id)}"></span>
           </div>
           <button type="button" class="btn btn-sm btn-ghost" data-copy-item="${escapeHtml(item.id)}" title="Duplicate item settings and rename">Copy</button>
           <button type="button" class="btn btn-sm btn-ghost" data-cycle-stock="${escapeHtml(item.id)}">Toggle Stock</button>
@@ -1994,7 +2012,7 @@ myItemsListEl.addEventListener("click", async (e) => {
 
 const inlineSavingIds = new Set();
 
-async function commitInlinePriceEdit(itemId, sourceInput = null) {
+async function commitInlineItemEdit(itemId, sourceInput = null) {
   if (!itemId || !sb || !currentUser) return;
   if (isCurrentUserBlocked()) {
     showToast("Your account is blocked from editing items.");
@@ -2006,21 +2024,28 @@ async function commitInlinePriceEdit(itemId, sourceInput = null) {
   if (!existingItem) return;
 
   const rowEl = myItemsListEl?.querySelector(`[data-item-row-id="${CSS.escape(itemId)}"]`);
+  const qtyInput = rowEl?.querySelector(`[data-inline-qty-id="${CSS.escape(itemId)}"]`);
   const priceInput = rowEl?.querySelector(`[data-inline-price-id="${CSS.escape(itemId)}"]`);
   const currencyInput = rowEl?.querySelector(`[data-inline-currency-id="${CSS.escape(itemId)}"]`);
-  const editorWrap = rowEl?.querySelector(".inline-price-editor");
+  const editorWrap = rowEl?.querySelector(".inline-fields-editor");
   const statusBadge = rowEl?.querySelector(`[data-inline-status-id="${CSS.escape(itemId)}"]`);
 
-  const rawPrice = priceInput ? Number(priceInput.value) : Number(existingItem.price);
-  const nextPrice = Number.isFinite(rawPrice) && rawPrice >= 0 ? rawPrice : Number(existingItem.price);
-  const nextCurrency = currencyInput
-    ? (currencyInput.value.trim() || "au")
-    : (existingItem.currency || "au");
-
+  const prevQty = Math.max(1, parseInt(existingItem.quantity, 10) || 1);
   const prevPrice = Number(existingItem.price);
   const prevCurrency = String(existingItem.currency || "au");
 
-  if (nextPrice === prevPrice && nextCurrency === prevCurrency) {
+  const rawQty = qtyInput ? parseInt(qtyInput.value, 10) : prevQty;
+  const nextQty = Number.isFinite(rawQty) && rawQty >= 1 ? Math.min(9999, rawQty) : prevQty;
+
+  const rawPrice = priceInput ? Number(priceInput.value) : prevPrice;
+  const nextPrice = Number.isFinite(rawPrice) && rawPrice >= 0 ? rawPrice : prevPrice;
+
+  const nextCurrency = currencyInput
+    ? (currencyInput.value.trim() || "au")
+    : prevCurrency;
+
+  if (nextQty === prevQty && nextPrice === prevPrice && nextCurrency === prevCurrency) {
+    if (qtyInput) qtyInput.value = String(prevQty);
     if (priceInput) priceInput.value = String(prevPrice);
     if (currencyInput) currencyInput.value = prevCurrency;
     return;
@@ -2039,6 +2064,7 @@ async function commitInlinePriceEdit(itemId, sourceInput = null) {
   const { error } = await sb
     .from("items")
     .update({
+      quantity: nextQty,
       price: nextPrice,
       currency: nextCurrency,
       updated_at: new Date().toISOString()
@@ -2049,22 +2075,26 @@ async function commitInlinePriceEdit(itemId, sourceInput = null) {
   if (editorWrap) editorWrap.classList.remove("saving");
 
   if (error) {
+    if (qtyInput) qtyInput.value = String(prevQty);
     if (priceInput) priceInput.value = String(prevPrice);
     if (currencyInput) currencyInput.value = prevCurrency;
     if (statusBadge) statusBadge.textContent = "!";
-    showToast("Failed to update price: " + error.message);
+    showToast("Failed to update item: " + error.message);
     return;
   }
 
-  recordUsedPrice(nextPrice);
+  if (nextPrice !== prevPrice) {
+    recordUsedPrice(nextPrice);
+  }
   allItems = allItems.map((it) =>
-    it.id === itemId ? { ...it, price: nextPrice, currency: nextCurrency } : it
+    it.id === itemId ? { ...it, quantity: nextQty, price: nextPrice, currency: nextCurrency } : it
   );
 
-  // Update row title text and badge smoothly without losing focus while typing
+  if (qtyInput) qtyInput.value = String(nextQty);
+
   const titleEl = rowEl?.querySelector(".manage-item-info strong");
   if (titleEl) {
-    titleEl.textContent = `${existingItem.item_name} (x${existingItem.quantity}) — ${nextPrice} ${nextCurrency}`;
+    titleEl.textContent = `${existingItem.item_name} (x${nextQty}) — ${nextPrice} ${nextCurrency}`;
   }
   if (editorWrap) {
     editorWrap.classList.add("saved");
@@ -2079,7 +2109,6 @@ async function commitInlinePriceEdit(itemId, sourceInput = null) {
     }, 1400);
   }
 
-  // Refresh other views/filters in background
   renderHomePage();
   renderBrowsePage();
   syncMapData();
@@ -2092,18 +2121,22 @@ async function commitInlinePriceEdit(itemId, sourceInput = null) {
 if (myItemsListEl) {
   myItemsListEl.addEventListener("keydown", async (e) => {
     const target = e.target;
-    if (!target.matches("[data-inline-price-id], [data-inline-currency-id]")) return;
+    if (!target.matches("[data-inline-qty-id], [data-inline-price-id], [data-inline-currency-id]")) return;
     if (e.key === "Enter") {
       e.preventDefault();
-      const itemId = target.dataset.inlinePriceId || target.dataset.inlineCurrencyId;
+      const itemId =
+        target.dataset.inlineQtyId || target.dataset.inlinePriceId || target.dataset.inlineCurrencyId;
       target.dataset.pressedEnter = "true";
-      await commitInlinePriceEdit(itemId, target);
+      await commitInlineItemEdit(itemId, target);
     } else if (e.key === "Escape") {
-      const itemId = target.dataset.inlinePriceId || target.dataset.inlineCurrencyId;
+      const itemId =
+        target.dataset.inlineQtyId || target.dataset.inlinePriceId || target.dataset.inlineCurrencyId;
       const existing = allItems.find((i) => i.id === itemId);
       const rowEl = myItemsListEl.querySelector(`[data-item-row-id="${CSS.escape(itemId)}"]`);
+      const qEl = rowEl?.querySelector(`[data-inline-qty-id="${CSS.escape(itemId)}"]`);
       const pEl = rowEl?.querySelector(`[data-inline-price-id="${CSS.escape(itemId)}"]`);
       const cEl = rowEl?.querySelector(`[data-inline-currency-id="${CSS.escape(itemId)}"]`);
+      if (qEl && existing) qEl.value = String(existing.quantity);
       if (pEl && existing) pEl.value = String(existing.price);
       if (cEl && existing) cEl.value = String(existing.currency || "au");
       target.blur();
@@ -2112,16 +2145,21 @@ if (myItemsListEl) {
 
   myItemsListEl.addEventListener("focusout", async (e) => {
     const target = e.target;
-    if (!target.matches("[data-inline-price-id], [data-inline-currency-id]")) return;
-    const itemId = target.dataset.inlinePriceId || target.dataset.inlineCurrencyId;
-    // Wait briefly so focus moving between price and currency inputs inside the same row settles
+    if (!target.matches("[data-inline-qty-id], [data-inline-price-id], [data-inline-currency-id]")) return;
+    const itemId =
+      target.dataset.inlineQtyId || target.dataset.inlinePriceId || target.dataset.inlineCurrencyId;
     await new Promise((r) => setTimeout(r, 60));
     const active = document.activeElement;
     const rowEl = myItemsListEl.querySelector(`[data-item-row-id="${CSS.escape(itemId)}"]`);
-    if (rowEl && active && rowEl.contains(active) && active.matches("[data-inline-price-id], [data-inline-currency-id]")) {
+    if (
+      rowEl &&
+      active &&
+      rowEl.contains(active) &&
+      active.matches("[data-inline-qty-id], [data-inline-price-id], [data-inline-currency-id]")
+    ) {
       return;
     }
-    await commitInlinePriceEdit(itemId, target);
+    await commitInlineItemEdit(itemId, target);
   });
 }
 
