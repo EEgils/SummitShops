@@ -458,7 +458,7 @@ async function saveShopCameraView(shopId, camOffset) {
     return;
   }
 
-  // Update in-memory shop immediately and sync with server state
+  // Update in-memory shop immediately so everyone on this session sees it right away
   allShops = allShops.map((s) =>
     s.id === shopId
       ? {
@@ -469,7 +469,7 @@ async function saveShopCameraView(shopId, camOffset) {
         }
       : s
   );
-  await loadData();
+  syncMapData();
   showToast("Camera angle saved for all visitors!");
 }
 
@@ -2135,28 +2135,70 @@ function inferCategoryFromName(name) {
   return null;
 }
 
-function getExistingItemNames() {
-  const map = new Map();
-  MC_ITEM_PRESETS.forEach((p) => {
-    const raw = String(p?.name || "").trim();
-    if (!raw) return;
-    map.set(raw.toLowerCase(), {
-      name: raw,
-      category: p.category || inferCategoryFromName(raw) || "Other"
+function getItemSuggestionCandidates() {
+  const shopById = new Map((allShops || []).map((s) => [s.id, s]));
+  const candidates = [];
+  const seenExact = new Set();
+
+  // Prioritize live items already listed by shops (preferring other shops/sellers first)
+  const myShopIds = new Set(getMyShops().map((s) => s.id));
+  const sortedItems = [...(allItems || [])].sort((a, b) => {
+    const aOther = myShopIds.has(a.shop_id) ? 1 : 0;
+    const bOther = myShopIds.has(b.shop_id) ? 1 : 0;
+    if (aOther !== bOther) return aOther - bOther;
+    return new Date(b.created_at || 0) - new Date(a.created_at || 0);
+  });
+
+  sortedItems.forEach((item) => {
+    const rawName = String(item?.item_name || "").trim();
+    if (!rawName) return;
+    const shop = shopById.get(item.shop_id) || {};
+    const sellerLabel = shop.shop_name || shop.mc_username || "Other Shop";
+    const priceLabel =
+      item.price !== undefined && item.price !== null && item.price !== ""
+        ? `${item.price} ${item.currency || "au"}`
+        : "";
+    const qtyVal = Math.max(1, parseInt(item.quantity, 10) || 1);
+    const catVal = item.category || inferCategoryFromName(rawName) || "Other";
+    const curVal = item.currency || "au";
+    const notesVal = item.notes || "";
+
+    const dedupeKey = `${rawName.toLowerCase()}::${catVal.toLowerCase()}::${priceLabel.toLowerCase()}::${notesVal.toLowerCase()}`;
+    if (seenExact.has(dedupeKey)) return;
+    seenExact.add(dedupeKey);
+
+    candidates.push({
+      name: rawName,
+      category: catVal,
+      quantity: qtyVal,
+      price: item.price ?? "",
+      currency: curVal,
+      stock_status: item.stock_status || "in_stock",
+      notes: notesVal,
+      sourceLabel: priceLabel ? `${sellerLabel} · ${priceLabel}` : `${sellerLabel} · ${catVal}`,
+      isLiveListing: true
     });
   });
-  (allItems || []).forEach((item) => {
-    const raw = String(item?.item_name || "").trim();
-    if (!raw) return;
-    const key = raw.toLowerCase();
-    if (!map.has(key)) {
-      map.set(key, {
-        name: raw,
-        category: item.category || inferCategoryFromName(raw) || "Other"
-      });
-    }
+
+  // Also include built-in presets that aren't already represented by a live listing
+  const liveNames = new Set(candidates.map((c) => c.name.toLowerCase()));
+  MC_ITEM_PRESETS.forEach((p) => {
+    const rawName = String(p?.name || "").trim();
+    if (!rawName || liveNames.has(rawName.toLowerCase())) return;
+    candidates.push({
+      name: rawName,
+      category: p.category || inferCategoryFromName(rawName) || "Other",
+      quantity: 1,
+      price: "",
+      currency: "au",
+      stock_status: "in_stock",
+      notes: "",
+      sourceLabel: `${p.category || inferCategoryFromName(rawName) || "Other"} · Preset`,
+      isLiveListing: false
+    });
   });
-  return Array.from(map.values());
+
+  return candidates;
 }
 
 function hideItemSuggestions() {
@@ -2180,8 +2222,10 @@ function renderItemSuggestions() {
     return;
   }
 
-  const matches = getExistingItemNames().filter((entry) =>
-    entry.name.toLowerCase().includes(query)
+  const matches = getItemSuggestionCandidates().filter((entry) =>
+    entry.name.toLowerCase().includes(query) ||
+    entry.category.toLowerCase().includes(query) ||
+    entry.sourceLabel.toLowerCase().includes(query)
   );
 
   if (!matches.length) {
@@ -2193,15 +2237,19 @@ function renderItemSuggestions() {
     const aStarts = a.name.toLowerCase().startsWith(query) ? 0 : 1;
     const bStarts = b.name.toLowerCase().startsWith(query) ? 0 : 1;
     if (aStarts !== bStarts) return aStarts - bStarts;
+    const aLive = a.isLiveListing ? 0 : 1;
+    const bLive = b.isLiveListing ? 0 : 1;
+    if (aLive !== bLive) return aLive - bLive;
     return a.name.localeCompare(b.name);
   });
 
   suggestActiveIdx = -1;
   itemSuggestDropdown.innerHTML = matches
+    .slice(0, 12)
     .map((m, idx) => {
-      return `<button type="button" class="item-suggest-option" data-suggest-idx="${idx}" data-suggest-name="${escapeHtml(m.name)}" data-suggest-cat="${escapeHtml(m.category)}">
+      return `<button type="button" class="item-suggest-option" data-suggest-idx="${idx}" data-suggest-name="${escapeHtml(m.name)}" data-suggest-cat="${escapeHtml(m.category)}" data-suggest-qty="${escapeHtml(m.quantity)}" data-suggest-price="${escapeHtml(m.price)}" data-suggest-currency="${escapeHtml(m.currency)}" data-suggest-stock="${escapeHtml(m.stock_status)}" data-suggest-notes="${escapeHtml(m.notes)}">
         <span>${escapeHtml(m.name)}</span>
-        <span class="item-suggest-meta">${escapeHtml(m.category)}</span>
+        <span class="item-suggest-meta">${escapeHtml(m.sourceLabel)}</span>
       </button>`;
     })
     .join("");
@@ -2293,9 +2341,30 @@ if (itemSuggestDropdown) {
     e.preventDefault();
     const chosenName = opt.dataset.suggestName;
     const chosenCat = opt.dataset.suggestCat;
+    const chosenQty = opt.dataset.suggestQty;
+    const chosenPrice = opt.dataset.suggestPrice;
+    const chosenCurrency = opt.dataset.suggestCurrency;
+    const chosenStock = opt.dataset.suggestStock;
+    const chosenNotes = opt.dataset.suggestNotes;
+
     inputItemName.value = chosenName;
     if (!editItemId.value) {
       inputItemCategory.value = chosenCat || inferCategoryFromName(chosenName) || inputItemCategory.value;
+      if (chosenQty !== undefined && chosenQty !== "") {
+        inputItemQty.value = chosenQty;
+      }
+      if (chosenPrice !== undefined && chosenPrice !== "") {
+        inputItemPrice.value = chosenPrice;
+      }
+      if (chosenCurrency) {
+        setCurrencyFormValue(chosenCurrency);
+      }
+      if (chosenStock && inputItemStock) {
+        inputItemStock.value = chosenStock;
+      }
+      if (chosenNotes !== undefined && inputItemNotes) {
+        inputItemNotes.value = chosenNotes;
+      }
     }
     hideItemSuggestions();
     inputItemPrice.focus();
