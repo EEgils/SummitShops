@@ -1153,7 +1153,7 @@ function renderSelectedShopItems(shopId) {
   myItemsListEl.innerHTML = items
     .map(
       (item) => `
-      <div class="manage-item-row">
+      <div class="manage-item-row" data-item-row-id="${escapeHtml(item.id)}">
         <div class="manage-item-left">
           <input
             type="checkbox"
@@ -1167,6 +1167,26 @@ function renderSelectedShopItems(shopId) {
           </div>
         </div>
         <div class="manage-item-actions">
+          <div class="inline-price-editor" title="Edit price or currency and press Enter or leave box to save">
+            <input
+              type="number"
+              class="inline-price-input"
+              data-inline-price-id="${escapeHtml(item.id)}"
+              value="${escapeHtml(item.price)}"
+              min="0"
+              step="any"
+              aria-label="Price for ${escapeHtml(item.item_name)}"
+            />
+            <input
+              type="text"
+              class="inline-currency-input"
+              data-inline-currency-id="${escapeHtml(item.id)}"
+              value="${escapeHtml(item.currency || "au")}"
+              maxlength="25"
+              aria-label="Currency for ${escapeHtml(item.item_name)}"
+            />
+            <span class="inline-price-badge" data-inline-status-id="${escapeHtml(item.id)}"></span>
+          </div>
           <button type="button" class="btn btn-sm btn-ghost" data-copy-item="${escapeHtml(item.id)}" title="Duplicate item settings and rename">Copy</button>
           <button type="button" class="btn btn-sm btn-ghost" data-cycle-stock="${escapeHtml(item.id)}">Toggle Stock</button>
           <button type="button" class="btn btn-sm btn-ghost" data-edit-item="${escapeHtml(item.id)}">Edit</button>
@@ -1970,6 +1990,140 @@ myItemsListEl.addEventListener("click", async (e) => {
     showToast("Item deleted.");
   }
 });
+
+
+const inlineSavingIds = new Set();
+
+async function commitInlinePriceEdit(itemId, sourceInput = null) {
+  if (!itemId || !sb || !currentUser) return;
+  if (isCurrentUserBlocked()) {
+    showToast("Your account is blocked from editing items.");
+    return;
+  }
+  if (inlineSavingIds.has(itemId)) return;
+
+  const existingItem = allItems.find((i) => i.id === itemId);
+  if (!existingItem) return;
+
+  const rowEl = myItemsListEl?.querySelector(`[data-item-row-id="${CSS.escape(itemId)}"]`);
+  const priceInput = rowEl?.querySelector(`[data-inline-price-id="${CSS.escape(itemId)}"]`);
+  const currencyInput = rowEl?.querySelector(`[data-inline-currency-id="${CSS.escape(itemId)}"]`);
+  const editorWrap = rowEl?.querySelector(".inline-price-editor");
+  const statusBadge = rowEl?.querySelector(`[data-inline-status-id="${CSS.escape(itemId)}"]`);
+
+  const rawPrice = priceInput ? Number(priceInput.value) : Number(existingItem.price);
+  const nextPrice = Number.isFinite(rawPrice) && rawPrice >= 0 ? rawPrice : Number(existingItem.price);
+  const nextCurrency = currencyInput
+    ? (currencyInput.value.trim() || "au")
+    : (existingItem.currency || "au");
+
+  const prevPrice = Number(existingItem.price);
+  const prevCurrency = String(existingItem.currency || "au");
+
+  if (nextPrice === prevPrice && nextCurrency === prevCurrency) {
+    if (priceInput) priceInput.value = String(prevPrice);
+    if (currencyInput) currencyInput.value = prevCurrency;
+    return;
+  }
+
+  inlineSavingIds.add(itemId);
+  if (editorWrap) {
+    editorWrap.classList.remove("saved");
+    editorWrap.classList.add("saving");
+  }
+  if (statusBadge) {
+    statusBadge.textContent = "…";
+    statusBadge.classList.remove("is-saved");
+  }
+
+  const { error } = await sb
+    .from("items")
+    .update({
+      price: nextPrice,
+      currency: nextCurrency,
+      updated_at: new Date().toISOString()
+    })
+    .eq("id", itemId);
+
+  inlineSavingIds.delete(itemId);
+  if (editorWrap) editorWrap.classList.remove("saving");
+
+  if (error) {
+    if (priceInput) priceInput.value = String(prevPrice);
+    if (currencyInput) currencyInput.value = prevCurrency;
+    if (statusBadge) statusBadge.textContent = "!";
+    showToast("Failed to update price: " + error.message);
+    return;
+  }
+
+  recordUsedPrice(nextPrice);
+  allItems = allItems.map((it) =>
+    it.id === itemId ? { ...it, price: nextPrice, currency: nextCurrency } : it
+  );
+
+  // Update row title text and badge smoothly without losing focus while typing
+  const titleEl = rowEl?.querySelector(".manage-item-info strong");
+  if (titleEl) {
+    titleEl.textContent = `${existingItem.item_name} (x${existingItem.quantity}) — ${nextPrice} ${nextCurrency}`;
+  }
+  if (editorWrap) {
+    editorWrap.classList.add("saved");
+    setTimeout(() => editorWrap.classList.remove("saved"), 1400);
+  }
+  if (statusBadge) {
+    statusBadge.textContent = "✓";
+    statusBadge.classList.add("is-saved");
+    setTimeout(() => {
+      statusBadge.textContent = "";
+      statusBadge.classList.remove("is-saved");
+    }, 1400);
+  }
+
+  // Refresh other views/filters in background
+  renderHomePage();
+  renderBrowsePage();
+  syncMapData();
+  if (sourceInput && sourceInput.dataset && sourceInput.dataset.pressedEnter === "true") {
+    sourceInput.dataset.pressedEnter = "";
+    sourceInput.blur();
+  }
+}
+
+if (myItemsListEl) {
+  myItemsListEl.addEventListener("keydown", async (e) => {
+    const target = e.target;
+    if (!target.matches("[data-inline-price-id], [data-inline-currency-id]")) return;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      const itemId = target.dataset.inlinePriceId || target.dataset.inlineCurrencyId;
+      target.dataset.pressedEnter = "true";
+      await commitInlinePriceEdit(itemId, target);
+    } else if (e.key === "Escape") {
+      const itemId = target.dataset.inlinePriceId || target.dataset.inlineCurrencyId;
+      const existing = allItems.find((i) => i.id === itemId);
+      const rowEl = myItemsListEl.querySelector(`[data-item-row-id="${CSS.escape(itemId)}"]`);
+      const pEl = rowEl?.querySelector(`[data-inline-price-id="${CSS.escape(itemId)}"]`);
+      const cEl = rowEl?.querySelector(`[data-inline-currency-id="${CSS.escape(itemId)}"]`);
+      if (pEl && existing) pEl.value = String(existing.price);
+      if (cEl && existing) cEl.value = String(existing.currency || "au");
+      target.blur();
+    }
+  });
+
+  myItemsListEl.addEventListener("focusout", async (e) => {
+    const target = e.target;
+    if (!target.matches("[data-inline-price-id], [data-inline-currency-id]")) return;
+    const itemId = target.dataset.inlinePriceId || target.dataset.inlineCurrencyId;
+    // Wait briefly so focus moving between price and currency inputs inside the same row settles
+    await new Promise((r) => setTimeout(r, 60));
+    const active = document.activeElement;
+    const rowEl = myItemsListEl.querySelector(`[data-item-row-id="${CSS.escape(itemId)}"]`);
+    if (rowEl && active && rowEl.contains(active) && active.matches("[data-inline-price-id], [data-inline-currency-id]")) {
+      return;
+    }
+    await commitInlinePriceEdit(itemId, target);
+  });
+}
 
 homeSearchForm.addEventListener("submit", (e) => {
   e.preventDefault();
