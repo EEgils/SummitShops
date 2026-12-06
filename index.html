@@ -403,6 +403,15 @@
                   <h2 id="selectedShopItemsTitle">Shop Stock</h2>
                   <p class="muted" id="selectedShopItemsSub">Add or update items for this shop</p>
                 </div>
+                <div id="bulkManageBar" class="bulk-inline-controls hidden">
+                  <label class="bulk-select-all-pill">
+                    <input type="checkbox" id="selectAllItemsCheck" />
+                    <span>All</span>
+                  </label>
+                  <button type="button" class="btn btn-sm btn-danger" id="bulkDeleteItemsBtn" disabled>
+                    Delete (<span id="selectedItemsCount">0</span>)
+                  </button>
+                </div>
               </div>
 
               <div class="item-mode-tabs">
@@ -578,17 +587,7 @@
                 </div>
               </form>
 
-              <div id="bulkManageBar" class="bulk-manage-bar hidden">
-                <label class="checkbox-row" style="font-size:0.8rem;">
-                  <input type="checkbox" id="selectAllItemsCheck" />
-                  <span>Select all</span>
-                </label>
-                <div class="bulk-manage-actions">
-                  <span class="muted" id="selectedItemsCount" style="font-size:0.8rem;">0 selected</span>
-                  <button type="button" class="btn btn-sm btn-danger" id="bulkDeleteItemsBtn" disabled>Delete Selected</button>
-                </div>
-              </div>
-              <div id="myItemsList" class="manage-items-list"></div>
+<div id="myItemsList" class="manage-items-list"></div>
             </div>
           </div>
         </div>

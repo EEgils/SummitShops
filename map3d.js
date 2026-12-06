@@ -640,24 +640,18 @@ function getShopCameraVectors(shop) {
   const y = Number(shop.map_y);
   const z = Number(shop.map_z);
 
-  const localSaved = customViewMap.get(shop.id);
-  const dxRaw =
-    shop.pin_cam_dx !== null && shop.pin_cam_dx !== undefined && Number.isFinite(Number(shop.pin_cam_dx))
-      ? Number(shop.pin_cam_dx)
-      : localSaved?.dx;
-  const dyRaw =
-    shop.pin_cam_dy !== null && shop.pin_cam_dy !== undefined && Number.isFinite(Number(shop.pin_cam_dy))
-      ? Number(shop.pin_cam_dy)
-      : localSaved?.dy;
-  const dzRaw =
-    shop.pin_cam_dz !== null && shop.pin_cam_dz !== undefined && Number.isFinite(Number(shop.pin_cam_dz))
-      ? Number(shop.pin_cam_dz)
-      : localSaved?.dz;
+  const hasDbOffset =
+    shop.pin_cam_dx !== null && shop.pin_cam_dx !== undefined && Number.isFinite(Number(shop.pin_cam_dx)) &&
+    shop.pin_cam_dy !== null && shop.pin_cam_dy !== undefined && Number.isFinite(Number(shop.pin_cam_dy)) &&
+    shop.pin_cam_dz !== null && shop.pin_cam_dz !== undefined && Number.isFinite(Number(shop.pin_cam_dz));
 
-  const hasCustom = dxRaw !== undefined && dyRaw !== undefined && dzRaw !== undefined;
   const look = new THREE.Vector3(x, y + 4, z);
-  const pos = hasCustom
-    ? new THREE.Vector3(x + dxRaw, y + dyRaw, z + dzRaw)
+  const pos = hasDbOffset
+    ? new THREE.Vector3(
+        x + Number(shop.pin_cam_dx),
+        y + Number(shop.pin_cam_dy),
+        z + Number(shop.pin_cam_dz)
+      )
     : new THREE.Vector3(x + 42, y + 38, z + 42);
   return { look, pos };
 }

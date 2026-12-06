@@ -430,63 +430,47 @@ async function saveShopPin(shopId, coords, camOffset = null) {
   }
 }
 
-const SHOP_CAM_VIEWS_KEY = "summitshops_shop_cam_views_v4";
-
-function getLocalCamViews() {
-  try {
-    return JSON.parse(localStorage.getItem(SHOP_CAM_VIEWS_KEY) || "{}");
-  } catch {
-    return {};
-  }
-}
-
-function setLocalCamView(shopId, camOffset) {
-  try {
-    const mapObj = getLocalCamViews();
-    mapObj[shopId] = camOffset;
-    localStorage.setItem(SHOP_CAM_VIEWS_KEY, JSON.stringify(mapObj));
-  } catch {
-    // Ignore storage errors
-  }
-}
-
 async function saveShopCameraView(shopId, camOffset) {
   if (!camOffset) return;
-  setLocalCamView(shopId, camOffset);
 
-  if (sb && currentUser) {
-    const { error } = await sb
-      .from("shops")
-      .update({
-        pin_cam_dx: Number(camOffset.dx),
-        pin_cam_dy: Number(camOffset.dy),
-        pin_cam_dz: Number(camOffset.dz),
-        updated_at: new Date().toISOString()
-      })
-      .eq("id", shopId);
-
-    if (error) {
-      showToast("Saved locally (run migration-v4.sql to sync to DB): " + error.message);
-    } else {
-      showToast("Click camera view saved!");
-    }
-  } else {
-    showToast("Click camera view saved!");
+  if (!sb || !currentUser) {
+    return showToast("Sign in to save camera views to the server.");
   }
 
-  // Merge into in-memory allShops immediately so syncMapData keeps it
-  const localViews = getLocalCamViews();
-  allShops = allShops.map((s) => {
-    const lv = localViews[s.id];
-    if (!lv) return s;
-    return {
-      ...s,
-      pin_cam_dx: s.pin_cam_dx ?? lv.dx,
-      pin_cam_dy: s.pin_cam_dy ?? lv.dy,
-      pin_cam_dz: s.pin_cam_dz ?? lv.dz
-    };
-  });
+  const dx = Number(camOffset.dx);
+  const dy = Number(camOffset.dy);
+  const dz = Number(camOffset.dz);
+
+  const { data, error } = await sb
+    .from("shops")
+    .update({
+      pin_cam_dx: dx,
+      pin_cam_dy: dy,
+      pin_cam_dz: dz,
+      updated_at: new Date().toISOString()
+    })
+    .eq("id", shopId)
+    .select("id, pin_cam_dx, pin_cam_dy, pin_cam_dz")
+    .single();
+
+  if (error) {
+    showToast("Run migration-v4.sql in Supabase first: " + error.message);
+    return;
+  }
+
+  // Update in-memory shop immediately so everyone on this session sees it right away
+  allShops = allShops.map((s) =>
+    s.id === shopId
+      ? {
+          ...s,
+          pin_cam_dx: data?.pin_cam_dx ?? dx,
+          pin_cam_dy: data?.pin_cam_dy ?? dy,
+          pin_cam_dz: data?.pin_cam_dz ?? dz
+        }
+      : s
+  );
   syncMapData();
+  showToast("Camera angle saved for all visitors!");
 }
 
 async function clearShopPin(shopId) {
@@ -701,19 +685,7 @@ async function loadData() {
   const [shopsRes, itemsRes, blockedRes, adminsRes, profilesRes] = await Promise.all(queries);
 
   if (shopsRes.error) showToast("Error loading shops: " + shopsRes.error.message);
-  else {
-    const localViews = getLocalCamViews();
-    allShops = (shopsRes.data || []).map((s) => {
-      const lv = localViews[s.id];
-      if (!lv) return s;
-      return {
-        ...s,
-        pin_cam_dx: s.pin_cam_dx ?? lv.dx,
-        pin_cam_dy: s.pin_cam_dy ?? lv.dy,
-        pin_cam_dz: s.pin_cam_dz ?? lv.dz
-      };
-    });
-  }
+  else allShops = shopsRes.data || [];
 
   if (itemsRes.error) showToast("Error loading items: " + itemsRes.error.message);
   else allItems = itemsRes.data || [];
@@ -1123,7 +1095,7 @@ function syncBulkSelectionState() {
   const allChecks = Array.from(myItemsListEl.querySelectorAll(".item-select-check"));
   const checkedCount = allChecks.filter((c) => c.checked).length;
   if (selectedItemsCount) {
-    selectedItemsCount.textContent = `${checkedCount} selected`;
+    selectedItemsCount.textContent = `${checkedCount}`;
   }
   if (bulkDeleteItemsBtn) {
     bulkDeleteItemsBtn.disabled = checkedCount === 0;
@@ -1175,7 +1147,7 @@ function renderSelectedShopItems(shopId) {
     selectAllItemsCheck.checked = false;
     selectAllItemsCheck.indeterminate = false;
   }
-  if (selectedItemsCount) selectedItemsCount.textContent = "0 selected";
+  if (selectedItemsCount) selectedItemsCount.textContent = "0";
   if (bulkDeleteItemsBtn) bulkDeleteItemsBtn.disabled = true;
 
   myItemsListEl.innerHTML = items
@@ -2134,6 +2106,136 @@ function getExistingItemNames() {
 function hideItemSuggestions() {
   suggestActiveIdx = -1;
   if (itemSuggestDropdown) {
+    itemSuggestDropdown.innerHTML = "";
+    itemSuggestDropdown.classList.add("hidden");
+  }
+}
+
+function renderItemSuggestions() {
+  if (!itemSuggestDropdown || !inputItemName) return;
+  if (editItemId.value) {
+    hideItemSuggestions();
+    return;
+  }
+
+  const query = inputItemName.value.trim().toLowerCase();
+  if (!query) {
+    hideItemSuggestions();
+    return;
+  }
+
+  // Only suggest if it already exists in presets or previously listed items
+  const matches = getExistingItemNames().filter((entry) =>
+    entry.name.toLowerCase().includes(query)
+  );
+
+  if (!matches.length) {
+    hideItemSuggestions();
+    return;
+  }
+
+  matches.sort((a, b) => {
+    const aStarts = a.name.toLowerCase().startsWith(query) ? 0 : 1;
+    const bStarts = b.name.toLowerCase().startsWith(query) ? 0 : 1;
+    if (aStarts !== bStarts) return aStarts - bStarts;
+    return a.name.localeCompare(b.name);
+  });
+
+  suggestActiveIdx = -1;
+  itemSuggestDropdown.innerHTML = matches
+    .map((m, idx) => {
+      return `<button type="button" class="item-suggest-option" data-suggest-idx="${idx}" data-suggest-name="${escapeHtml(m.name)}" data-suggest-cat="${escapeHtml(m.category)}">
+        <span>${escapeHtml(m.name)}</span>
+        <span class="item-suggest-meta">${escapeHtml(m.category)}</span>
+      </button>`;
+    })
+    .join("");
+  itemSuggestDropdown.classList.remove("hidden");
+}
+
+function initItemAutocomplete() {
+  hideItemSuggestions();
+  renderRecentPriceChips();
+}
+
+const RECENT_PRICES_PREFIX = "summitshops_recent_prices_v4_";
+const recentPriceBar = document.getElementById("recentPriceBar");
+
+function getRecentPricesStorageKey() {
+  const uid = currentUser?.id || "guest";
+  return `${RECENT_PRICES_PREFIX}${uid}`;
+}
+
+function getRecentPrices(limit = 4) {
+  const ordered = [];
+  const seen = new Set();
+
+  try {
+    const stored = JSON.parse(localStorage.getItem(getRecentPricesStorageKey()) || "[]");
+    if (Array.isArray(stored)) {
+      for (const val of stored) {
+        const num = Number(val);
+        if (Number.isFinite(num) && num >= 0 && !seen.has(num)) {
+          seen.add(num);
+          ordered.push(num);
+          if (ordered.length >= limit) return ordered;
+        }
+      }
+    }
+  } catch {
+    // Ignore storage errors
+  }
+
+  // Only look at items belonging to THIS player's own shops, never other players' shops
+  const myShopIds = new Set(getMyShops().map((s) => s.id));
+  const myOwnItems = allItems.filter((i) => myShopIds.has(i.shop_id));
+  for (const item of myOwnItems) {
+    const num = Number(item?.price);
+    if (Number.isFinite(num) && num >= 0 && !seen.has(num)) {
+      seen.add(num);
+      ordered.push(num);
+      if (ordered.length >= limit) break;
+    }
+  }
+  return ordered;
+}
+
+function recordUsedPrice(priceVal) {
+  const num = Number(priceVal);
+  if (!Number.isFinite(num) || num < 0) return;
+  try {
+    const key = getRecentPricesStorageKey();
+    const stored = JSON.parse(localStorage.getItem(key) || "[]");
+    const next = [num, ...(Array.isArray(stored) ? stored.map(Number).filter((n) => Number.isFinite(n) && n >= 0 && n !== num) : [])].slice(0, 8);
+    localStorage.setItem(key, JSON.stringify(next));
+  } catch {
+    // Ignore storage errors
+  }
+  renderRecentPriceChips();
+}
+
+function renderRecentPriceChips() {
+  if (!recentPriceBar) return;
+  const prices = getRecentPrices(4);
+  if (!prices.length) {
+    recentPriceBar.innerHTML = "";
+    return;
+  }
+  recentPriceBar.innerHTML = prices
+    .map((p) => `<button type="button" class="qty-chip" data-set-price="${escapeHtml(p)}" title="Your recent price: ${escapeHtml(p)}">${escapeHtml(p)}</button>`)
+    .join("");
+}
+
+if (recentPriceBar) {
+  recentPriceBar.addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-set-price]");
+    if (!chip || !inputItemPrice) return;
+    inputItemPrice.value = chip.dataset.setPrice;
+    inputItemNotes.focus();
+  });
+}
+
+if (itemSuggestDropdown) {
     itemSuggestDropdown.innerHTML = "";
     itemSuggestDropdown.classList.add("hidden");
   }
