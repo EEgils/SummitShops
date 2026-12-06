@@ -1156,7 +1156,7 @@ function renderSelectedShopItems(shopId) {
   myItemsListEl.innerHTML = items
     .map(
       (item) => `
-      <div class="manage-item-row">
+      <div class="manage-item-row" data-item-row-id="${escapeHtml(item.id)}">
         <div class="manage-item-left">
           <input
             type="checkbox"
@@ -1166,11 +1166,49 @@ function renderSelectedShopItems(shopId) {
           />
           ${externalItemIconHtml(item.item_name, "item-row-icon", item.category)}
           <div class="manage-item-info">
-            <strong>${escapeHtml(item.item_name)} (x${escapeHtml(item.quantity)}) — ${escapeHtml(item.price)} ${escapeHtml(item.currency)}</strong>
+            <strong title="${escapeHtml(item.item_name)}">${escapeHtml(item.item_name)} (x${escapeHtml(item.quantity)}) — ${escapeHtml(item.price)} ${escapeHtml(item.currency)}</strong>
             <span>${escapeHtml(item.category)} &middot; <span class="status-tag status-${escapeHtml(item.stock_status)}">${stockLabel(item.stock_status)}</span></span>
           </div>
         </div>
         <div class="manage-item-actions">
+          <div class="inline-fields-editor" title="Edit quantity, price, or currency and press Enter or leave box to save">
+            <span class="inline-field-cell">
+              <span class="inline-field-caption">Qty</span>
+              <input
+                type="number"
+                class="inline-qty-input"
+                data-inline-qty-id="${escapeHtml(item.id)}"
+                value="${escapeHtml(item.quantity)}"
+                min="1"
+                max="9999"
+                aria-label="Quantity for ${escapeHtml(item.item_name)}"
+              />
+            </span>
+            <span class="inline-field-cell">
+              <span class="inline-field-caption">Price</span>
+              <input
+                type="number"
+                class="inline-price-input"
+                data-inline-price-id="${escapeHtml(item.id)}"
+                value="${escapeHtml(item.price)}"
+                min="0"
+                step="any"
+                aria-label="Price for ${escapeHtml(item.item_name)}"
+              />
+            </span>
+            <span class="inline-field-cell">
+              <span class="inline-field-caption">Currency</span>
+              <input
+                type="text"
+                class="inline-currency-input"
+                data-inline-currency-id="${escapeHtml(item.id)}"
+                value="${escapeHtml(item.currency || "au")}"
+                maxlength="25"
+                aria-label="Currency for ${escapeHtml(item.item_name)}"
+              />
+            </span>
+            <span class="inline-fields-badge" data-inline-status-id="${escapeHtml(item.id)}"></span>
+          </div>
           <button type="button" class="btn btn-sm btn-ghost" data-copy-item="${escapeHtml(item.id)}" title="Duplicate item settings and rename">Copy</button>
           <button type="button" class="btn btn-sm btn-ghost" data-cycle-stock="${escapeHtml(item.id)}">Toggle Stock</button>
           <button type="button" class="btn btn-sm btn-ghost" data-edit-item="${escapeHtml(item.id)}">Edit</button>
@@ -2415,12 +2453,18 @@ const ITEM_SLUG_ALIASES = {
   "smite v": "enchanted_book",
   "frost walker": "enchanted_book",
   "frost walker ii": "enchanted_book",
+  "torch": "torch",
+  "torches": "torch",
   "soul torch": "soul_torch",
   "soul torches": "soul_torch",
-  "soul lantern": "soul_lantern",
-  "soul lanterns": "soul_lantern",
   "copper torch": "torch",
   "copper torches": "torch",
+  "lantern": "lantern",
+  "lanterns": "lantern",
+  "soul lantern": "soul_lantern",
+  "soul lanterns": "soul_lantern",
+  "sea lantern": "sea_lantern",
+  "sea lanterns": "sea_lantern",
   "end rod": "end_rod",
   "end rods": "end_rod",
   "jack o'lantern": "jack_o_lantern",
@@ -2428,8 +2472,11 @@ const ITEM_SLUG_ALIASES = {
   "jack o lantern": "jack_o_lantern",
   "jack o lanterns": "jack_o_lantern",
   "verdant froglight": "verdant_froglight",
+  "verdant froglights": "verdant_froglight",
   "pearlescent froglight": "pearlescent_froglight",
+  "pearlescent froglights": "pearlescent_froglight",
   "ochre froglight": "ochre_froglight",
+  "ochre froglights": "ochre_froglight",
   "firework rocket": "firework_rocket",
   "firework rockets": "firework_rocket",
   "firework rockets (flight 1)": "firework_rocket",
@@ -2448,20 +2495,18 @@ function getExternalItemIconUrls(itemName, category = "") {
   const clean = String(itemName || "").trim().toLowerCase().replace(/\s+/g, " ");
   if (!clean) return [];
   const catLower = String(category || "").trim().toLowerCase();
-  const mcIconsBase = "https://cdn.jsdelivr.net/gh/Krutoy242/mc-icons@master/i";
-  const mcAssetsBase = "https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@1.21.5/assets/minecraft/textures";
+  const base = "https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@1.21.5/assets/minecraft/textures";
 
   if (catLower === "enchanted books") {
-    return [`${mcIconsBase}/enchanted_book.png`, `${mcAssetsBase}/item/enchanted_book.png`];
+    return [`${base}/item/enchanted_book.png`];
   }
 
   if (ITEM_SLUG_ALIASES[clean]) {
-    const aliasSlug = ITEM_SLUG_ALIASES[clean];
-    return [
-      `${mcIconsBase}/${aliasSlug}.png`,
-      `${mcAssetsBase}/item/${aliasSlug}.png`,
-      `${mcAssetsBase}/block/${aliasSlug}.png`
-    ];
+    const s = ITEM_SLUG_ALIASES[clean];
+    if (s.endsWith("_froglight")) {
+      return [`${base}/block/${s}_top.png`, `${base}/block/${s}_side.png`, `${base}/item/${s}.png`];
+    }
+    return [`${base}/item/${s}.png`, `${base}/block/${s}.png`];
   }
 
   const enchKeywords = [
@@ -2476,7 +2521,7 @@ function getExternalItemIconUrls(itemName, category = "") {
     "enchanted book"
   ];
   if (enchKeywords.some((kw) => clean.includes(kw))) {
-    return [`${mcIconsBase}/enchanted_book.png`, `${mcAssetsBase}/item/enchanted_book.png`];
+    return [`${base}/item/enchanted_book.png`];
   }
 
   const slug = clean
@@ -2490,13 +2535,10 @@ function getExternalItemIconUrls(itemName, category = "") {
 
   const urls = [];
   for (const s of candidates) {
-    urls.push(`${mcIconsBase}/${s}.png`);
-  }
-  for (const s of candidates) {
     if (catLower === "blocks") {
-      urls.push(`${mcAssetsBase}/block/${s}.png`, `${mcAssetsBase}/item/${s}.png`);
+      urls.push(`${base}/block/${s}.png`, `${base}/block/${s}_top.png`, `${base}/item/${s}.png`);
     } else {
-      urls.push(`${mcAssetsBase}/item/${s}.png`, `${mcAssetsBase}/block/${s}.png`);
+      urls.push(`${base}/item/${s}.png`, `${base}/block/${s}.png`, `${base}/block/${s}_top.png`);
     }
   }
   return urls;
