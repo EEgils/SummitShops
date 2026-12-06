@@ -2411,6 +2411,25 @@ const ITEM_SLUG_ALIASES = {
   "swift sneak iii": "enchanted_book",
   "swift sneek": "enchanted_book",
   "swift sneek iii": "enchanted_book",
+  "smite": "enchanted_book",
+  "smite v": "enchanted_book",
+  "frost walker": "enchanted_book",
+  "frost walker ii": "enchanted_book",
+  "soul torch": "soul_torch",
+  "soul torches": "soul_torch",
+  "soul lantern": "soul_lantern",
+  "soul lanterns": "soul_lantern",
+  "copper torch": "torch",
+  "copper torches": "torch",
+  "end rod": "end_rod",
+  "end rods": "end_rod",
+  "jack o'lantern": "jack_o_lantern",
+  "jack o'lanterns": "jack_o_lantern",
+  "jack o lantern": "jack_o_lantern",
+  "jack o lanterns": "jack_o_lantern",
+  "verdant froglight": "verdant_froglight",
+  "pearlescent froglight": "pearlescent_froglight",
+  "ochre froglight": "ochre_froglight",
   "firework rocket": "firework_rocket",
   "firework rockets": "firework_rocket",
   "firework rockets (flight 1)": "firework_rocket",
@@ -2429,14 +2448,20 @@ function getExternalItemIconUrls(itemName, category = "") {
   const clean = String(itemName || "").trim().toLowerCase().replace(/\s+/g, " ");
   if (!clean) return [];
   const catLower = String(category || "").trim().toLowerCase();
-  const base = "https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@1.21.5/assets/minecraft/textures";
+  const mcIconsBase = "https://cdn.jsdelivr.net/gh/Krutoy242/mc-icons@master/i";
+  const mcAssetsBase = "https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@1.21.5/assets/minecraft/textures";
 
   if (catLower === "enchanted books") {
-    return [`${base}/item/enchanted_book.png`];
+    return [`${mcIconsBase}/enchanted_book.png`, `${mcAssetsBase}/item/enchanted_book.png`];
   }
 
   if (ITEM_SLUG_ALIASES[clean]) {
-    return [`${base}/item/${ITEM_SLUG_ALIASES[clean]}.png`];
+    const aliasSlug = ITEM_SLUG_ALIASES[clean];
+    return [
+      `${mcIconsBase}/${aliasSlug}.png`,
+      `${mcAssetsBase}/item/${aliasSlug}.png`,
+      `${mcAssetsBase}/block/${aliasSlug}.png`
+    ];
   }
 
   const enchKeywords = [
@@ -2451,7 +2476,7 @@ function getExternalItemIconUrls(itemName, category = "") {
     "enchanted book"
   ];
   if (enchKeywords.some((kw) => clean.includes(kw))) {
-    return [`${base}/item/enchanted_book.png`];
+    return [`${mcIconsBase}/enchanted_book.png`, `${mcAssetsBase}/item/enchanted_book.png`];
   }
 
   const slug = clean
@@ -2465,10 +2490,13 @@ function getExternalItemIconUrls(itemName, category = "") {
 
   const urls = [];
   for (const s of candidates) {
+    urls.push(`${mcIconsBase}/${s}.png`);
+  }
+  for (const s of candidates) {
     if (catLower === "blocks") {
-      urls.push(`${base}/block/${s}.png`, `${base}/item/${s}.png`);
+      urls.push(`${mcAssetsBase}/block/${s}.png`, `${mcAssetsBase}/item/${s}.png`);
     } else {
-      urls.push(`${base}/item/${s}.png`, `${base}/block/${s}.png`);
+      urls.push(`${mcAssetsBase}/item/${s}.png`, `${mcAssetsBase}/block/${s}.png`);
     }
   }
   return urls;

@@ -1144,8 +1144,10 @@ textarea:focus {
 }
 
 .item-card-icon {
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
+  max-width: 34px;
+  max-height: 34px;
   object-fit: contain;
   flex-shrink: 0;
   image-rendering: pixelated;
@@ -1156,8 +1158,10 @@ textarea:focus {
 }
 
 .item-row-icon {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
+  max-width: 30px;
+  max-height: 30px;
   object-fit: contain;
   flex-shrink: 0;
   image-rendering: pixelated;
