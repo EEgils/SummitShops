@@ -2466,27 +2466,63 @@ function inferCategoryFromName(name) {
 
 
 const ITEM_SLUG_ALIASES = {
+  "mending": "enchanted_book",
   "mending book": "enchanted_book",
+  "aqua affinity": "enchanted_book",
+  "depth strider": "enchanted_book",
+  "depth strider iii": "enchanted_book",
+  "unbreaking": "enchanted_book",
+  "unbreaking iii": "enchanted_book",
   "unbreaking iii book": "enchanted_book",
+  "efficiency": "enchanted_book",
+  "efficiency v": "enchanted_book",
   "efficiency v book": "enchanted_book",
+  "fortune": "enchanted_book",
+  "fortune iii": "enchanted_book",
   "fortune iii book": "enchanted_book",
+  "silk touch": "enchanted_book",
   "silk touch book": "enchanted_book",
+  "protection": "enchanted_book",
+  "protection iv": "enchanted_book",
   "protection iv book": "enchanted_book",
+  "sharpness": "enchanted_book",
+  "sharpness v": "enchanted_book",
   "sharpness v book": "enchanted_book",
+  "feather falling": "enchanted_book",
+  "feather falling iv": "enchanted_book",
   "feather falling iv book": "enchanted_book",
+  "firework rocket": "firework_rocket",
+  "firework rockets": "firework_rocket",
   "firework rockets (flight 1)": "firework_rocket",
   "firework rockets (flight 3)": "firework_rocket",
+  "golden carrot": "golden_carrot",
   "golden carrots": "golden_carrot",
+  "ender pearl": "ender_pearl",
   "ender pearls": "ender_pearl",
+  "blaze rod": "blaze_rod",
   "blaze rods": "blaze_rod",
+  "quartz block": "quartz_block",
   "quartz blocks": "quartz_block"
 };
 
 function getExternalItemIconUrl(itemName) {
   const clean = String(itemName || "").trim().toLowerCase().replace(/\s+/g, " ");
   if (!clean) return "";
-  const aliased = ITEM_SLUG_ALIASES[clean];
-  const slug = (aliased || clean)
+  if (ITEM_SLUG_ALIASES[clean]) {
+    return `https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@1.21.5/assets/minecraft/textures/item/${ITEM_SLUG_ALIASES[clean]}.png`;
+  }
+  const enchKeywords = [
+    "mending", "aqua affinity", "depth strider", "unbreaking", "efficiency",
+    "fortune", "silk touch", "protection", "sharpness", "feather falling",
+    "looting", "thorns", "respiration", "swift sneak", "soul speed", "sweeping",
+    "knockback", "fire aspect", "power", "punch", "flame", "infinity", "impaling",
+    "loyalty", "riptide", "channeling", "multishot", "quick charge", "piercing",
+    "wind burst", "density", "breach"
+  ];
+  if (enchKeywords.some((kw) => clean.includes(kw))) {
+    return "https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@1.21.5/assets/minecraft/textures/item/enchanted_book.png";
+  }
+  const slug = clean
     .replace(/^minecraft:/, "")
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "");
@@ -2497,7 +2533,7 @@ function getExternalItemIconUrl(itemName) {
 function externalItemIconHtml(itemName, className = "item-row-icon") {
   const url = getExternalItemIconUrl(itemName);
   if (!url) return "";
-  return `<img class="${className}" src="${escapeHtml(url)}" alt="" loading="lazy" onerror="this.remove()" />`;
+  return `<img class="${className}" src="${escapeHtml(url)}" alt="" loading="lazy" onerror="this.style.display='none'" />`;
 }
 function getItemSuggestionCandidates() {
   const shopById = new Map((allShops || []).map((s) => [s.id, s]));
