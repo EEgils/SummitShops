@@ -2040,6 +2040,7 @@ if (imageLinkInfoBtn && imageLinkInfoBox) {
 
 
 // ============================================================
+// ============================================================
 // FAST ITEM ENTRY: PRESETS, AUTO-CATEGORY, KEEP-SETTINGS & BULK
 // ============================================================
 const MC_ITEM_PRESETS = [
@@ -2070,35 +2071,90 @@ const MC_ITEM_PRESETS = [
   { name: "Quartz Blocks", category: "Blocks" },
   { name: "Name Tag", category: "Pet items" },
   { name: "Saddle", category: "Pet items" },
-  { name: "Wolf Armor", category: "Pet items" }];
+  { name: "Wolf Armor", category: "Pet items" }
+];
 
 const tabSingleItemBtn = document.getElementById("tabSingleItemBtn");
 const tabBulkItemBtn = document.getElementById("tabBulkItemBtn");
 const bulkItemForm = document.getElementById("bulkItemForm");
 const quickQtyBar = document.getElementById("quickQtyBar");
 const itemSuggestDropdown = document.getElementById("itemSuggestDropdown");
+const keepItemSettingsCheck = document.getElementById("keepItemSettingsCheck");
+const keepSettingsLabel = document.getElementById("keepSettingsLabel");
+
+const bulkFillExampleBtn = document.getElementById("bulkFillExampleBtn");
+const bulkDefaultQty = document.getElementById("bulkDefaultQty");
+const bulkDefaultPrice = document.getElementById("bulkDefaultPrice");
+const bulkDefaultCategory = document.getElementById("bulkDefaultCategory");
+const bulkDefaultCurrency = document.getElementById("bulkDefaultCurrency");
+const bulkDefaultStock = document.getElementById("bulkDefaultStock");
+const bulkItemsTextarea = document.getElementById("bulkItemsTextarea");
+const bulkParsedCount = document.getElementById("bulkParsedCount");
+const publishBulkBtn = document.getElementById("publishBulkBtn");
+
+const RECENT_PRICES_PREFIX = "summitshops_recent_prices_v4_";
+const recentPriceBar = document.getElementById("recentPriceBar");
+
 let suggestActiveIdx = -1;
+
+function inferCategoryFromName(name) {
+  const lower = String(name || "").trim().toLowerCase();
+  if (!lower) return null;
+
+  if (lower.includes("ingot") || lower.includes("raw iron") || lower.includes("raw gold") || lower.includes("raw copper")) {
+    return "Ingots";
+  }
+  if (lower.includes("name tag") || lower.includes("saddle") || lower.includes("horse armor") || lower.includes("wolf armor") || lower.includes("lead")) {
+    return "Pet items";
+  }
+
+  const exact = MC_ITEM_PRESETS.find((p) => p.name.toLowerCase() === lower);
+  if (exact) return exact.category;
+
+  if (lower.includes("book") || lower.includes("mending") || lower.includes("unbreaking") || lower.includes("efficiency") || lower.includes("fortune") || lower.includes("silk touch") || lower.includes("sharpness") || lower.includes("protection")) {
+    return "Enchanted Books";
+  }
+  if (lower.includes("sword") || lower.includes("pickaxe") || lower.includes("axe") || lower.includes("shovel") || lower.includes("helmet") || lower.includes("chestplate") || lower.includes("leggings") || lower.includes("boots") || lower.includes("elytra") || lower.includes("trident") || lower.includes("mace") || lower.includes("netherite")) {
+    return "Tools & Armor";
+  }
+  if (lower.includes("redstone") || lower.includes("piston") || lower.includes("observer") || lower.includes("repeater") || lower.includes("comparator") || lower.includes("hopper") || lower.includes("rocket")) {
+    return "Redstone";
+  }
+  if (lower.includes("potion") || lower.includes("carrot") || lower.includes("steak") || lower.includes("apple") || lower.includes("bread") || lower.includes("chorus")) {
+    return "Food & Potions";
+  }
+  if (lower.includes("pearl") || lower.includes("blaze") || lower.includes("gunpowder") || lower.includes("bone") || lower.includes("membrane") || lower.includes("ghast") || lower.includes("wither")) {
+    return "Mob Drops";
+  }
+  if (lower.includes("shulker") || lower.includes("stone") || lower.includes("wood") || lower.includes("log") || lower.includes("plank") || lower.includes("glass") || lower.includes("concrete") || lower.includes("terracotta") || lower.includes("wool") || lower.includes("lantern") || lower.includes("quartz") || lower.includes("brick")) {
+    return "Blocks";
+  }
+  if (lower.includes("head") || lower.includes("disc") || lower.includes("trim") || lower.includes("beacon") || lower.includes("totem") || lower.includes("core") || lower.includes("key")) {
+    return "Collectibles & Rare";
+  }
+  return null;
+}
 
 function getExistingItemNames() {
   const map = new Map();
-  (MC_ITEM_PRESETS || []).forEach((p) => {
+  MC_ITEM_PRESETS.forEach((p) => {
     const raw = String(p?.name || "").trim();
     if (!raw) return;
     map.set(raw.toLowerCase(), {
       name: raw,
-      category: p.category || inferCategoryFromName(raw) || "Other",
-      source: "Catalog"
+      category: p.category || inferCategoryFromName(raw) || "Other"
     });
   });
   (allItems || []).forEach((item) => {
     const raw = String(item?.item_name || "").trim();
     if (!raw) return;
     const key = raw.toLowerCase();
-    map.set(key, {
-      name: raw,
-      category: item.category || inferCategoryFromName(raw) || "Other",
-      source: "Existing"
-    });
+    if (!map.has(key)) {
+      map.set(key, {
+        name: raw,
+        category: item.category || inferCategoryFromName(raw) || "Other"
+      });
+    }
   });
   return Array.from(map.values());
 }
@@ -2124,7 +2180,6 @@ function renderItemSuggestions() {
     return;
   }
 
-  // Only suggest if it already exists in presets or previously listed items
   const matches = getExistingItemNames().filter((entry) =>
     entry.name.toLowerCase().includes(query)
   );
@@ -2153,14 +2208,6 @@ function renderItemSuggestions() {
   itemSuggestDropdown.classList.remove("hidden");
 }
 
-function initItemAutocomplete() {
-  hideItemSuggestions();
-  renderRecentPriceChips();
-}
-
-const RECENT_PRICES_PREFIX = "summitshops_recent_prices_v4_";
-const recentPriceBar = document.getElementById("recentPriceBar");
-
 function getRecentPricesStorageKey() {
   const uid = currentUser?.id || "guest";
   return `${RECENT_PRICES_PREFIX}${uid}`;
@@ -2186,7 +2233,6 @@ function getRecentPrices(limit = 4) {
     // Ignore storage errors
   }
 
-  // Only look at items belonging to THIS player's own shops, never other players' shops
   const myShopIds = new Set(getMyShops().map((s) => s.id));
   const myOwnItems = allItems.filter((i) => myShopIds.has(i.shop_id));
   for (const item of myOwnItems) {
@@ -2226,129 +2272,9 @@ function renderRecentPriceChips() {
     .join("");
 }
 
-if (recentPriceBar) {
-  recentPriceBar.addEventListener("click", (e) => {
-    const chip = e.target.closest("[data-set-price]");
-    if (!chip || !inputItemPrice) return;
-    inputItemPrice.value = chip.dataset.setPrice;
-    inputItemNotes.focus();
-  });
-}
-
-if (itemSuggestDropdown) {
-    itemSuggestDropdown.innerHTML = "";
-    itemSuggestDropdown.classList.add("hidden");
-  }
-}
-
-function renderItemSuggestions() {
-  if (!itemSuggestDropdown || !inputItemName) return;
-  if (editItemId.value) {
-    hideItemSuggestions();
-    return;
-  }
-
-  const query = inputItemName.value.trim().toLowerCase();
-  if (!query) {
-    hideItemSuggestions();
-    return;
-  }
-
-  // Only suggest if it already exists in presets or previously listed items
-  const matches = getExistingItemNames().filter((entry) =>
-    entry.name.toLowerCase().includes(query)
-  );
-
-  if (!matches.length) {
-    hideItemSuggestions();
-    return;
-  }
-
-  matches.sort((a, b) => {
-    const aStarts = a.name.toLowerCase().startsWith(query) ? 0 : 1;
-    const bStarts = b.name.toLowerCase().startsWith(query) ? 0 : 1;
-    if (aStarts !== bStarts) return aStarts - bStarts;
-    return a.name.localeCompare(b.name);
-  });
-
-  suggestActiveIdx = -1;
-  itemSuggestDropdown.innerHTML = matches
-    .map((m, idx) => {
-      return `<button type="button" class="item-suggest-option" data-suggest-idx="${idx}" data-suggest-name="${escapeHtml(m.name)}" data-suggest-cat="${escapeHtml(m.category)}">
-        <span>${escapeHtml(m.name)}</span>
-        <span class="item-suggest-meta">${escapeHtml(m.category)}</span>
-      </button>`;
-    })
-    .join("");
-  itemSuggestDropdown.classList.remove("hidden");
-}
-
 function initItemAutocomplete() {
   hideItemSuggestions();
   renderRecentPriceChips();
-}
-
-const RECENT_PRICES_KEY = "summitshops_recent_prices_v4";
-const recentPriceBar = document.getElementById("recentPriceBar");
-
-function getRecentPrices(limit = 4) {
-  const ordered = [];
-  const seen = new Set();
-
-  try {
-    const stored = JSON.parse(localStorage.getItem(RECENT_PRICES_KEY) || "[]");
-    if (Array.isArray(stored)) {
-      for (const val of stored) {
-        const num = Number(val);
-        if (Number.isFinite(num) && num >= 0 && !seen.has(num)) {
-          seen.add(num);
-          ordered.push(num);
-          if (ordered.length >= limit) return ordered;
-        }
-      }
-    }
-  } catch {
-    // Ignore storage errors
-  }
-
-  // Fallback/supplement with prices from current shop or all items
-  const shopScoped = selectedProfileShopId
-    ? allItems.filter((i) => i.shop_id === selectedProfileShopId)
-    : allItems;
-  for (const item of [...shopScoped, ...allItems]) {
-    const num = Number(item?.price);
-    if (Number.isFinite(num) && num >= 0 && !seen.has(num)) {
-      seen.add(num);
-      ordered.push(num);
-      if (ordered.length >= limit) break;
-    }
-  }
-  return ordered;
-}
-
-function recordUsedPrice(priceVal) {
-  const num = Number(priceVal);
-  if (!Number.isFinite(num) || num < 0) return;
-  try {
-    const stored = JSON.parse(localStorage.getItem(RECENT_PRICES_KEY) || "[]");
-    const next = [num, ...(Array.isArray(stored) ? stored.map(Number).filter((n) => Number.isFinite(n) && n >= 0 && n !== num) : [])].slice(0, 8);
-    localStorage.setItem(RECENT_PRICES_KEY, JSON.stringify(next));
-  } catch {
-    // Ignore storage errors
-  }
-  renderRecentPriceChips();
-}
-
-function renderRecentPriceChips() {
-  if (!recentPriceBar) return;
-  const prices = getRecentPrices(4);
-  if (!prices.length) {
-    recentPriceBar.innerHTML = "";
-    return;
-  }
-  recentPriceBar.innerHTML = prices
-    .map((p) => `<button type="button" class="qty-chip" data-set-price="${escapeHtml(p)}" title="Use recent price ${escapeHtml(p)}">${escapeHtml(p)}</button>`)
-    .join("");
 }
 
 if (recentPriceBar) {
@@ -2561,23 +2487,6 @@ if (bulkItemForm) {
     await loadData();
     showToast(`Published ${rows.length} item${rows.length === 1 ? "" : "s"}!`);
   });
-}
-
-
-const _origInferCategoryFromName = typeof inferCategoryFromName === "function" ? inferCategoryFromName : null;
-function inferCategoryFromName(name) {
-  const lower = String(name || "").trim().toLowerCase();
-  if (!lower) return null;
-  if (lower.includes("ingot") || lower.includes("raw iron") || lower.includes("raw gold") || lower.includes("raw copper")) {
-    return "Ingots";
-  }
-  if (lower.includes("name tag") || lower.includes("saddle") || lower.includes("horse armor") || lower.includes("wolf armor") || lower.includes("lead")) {
-    return "Pet items";
-  }
-  if (_origInferCategoryFromName) {
-    return _origInferCategoryFromName(name);
-  }
-  return null;
 }
 
 initItemAutocomplete();
