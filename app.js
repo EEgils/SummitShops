@@ -458,7 +458,7 @@ async function saveShopCameraView(shopId, camOffset) {
     return;
   }
 
-  // Update in-memory shop immediately so everyone on this session sees it right away
+  // Update in-memory shop immediately and sync with server state
   allShops = allShops.map((s) =>
     s.id === shopId
       ? {
@@ -469,7 +469,7 @@ async function saveShopCameraView(shopId, camOffset) {
         }
       : s
   );
-  syncMapData();
+  await loadData();
   showToast("Camera angle saved for all visitors!");
 }
 
