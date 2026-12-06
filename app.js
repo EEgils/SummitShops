@@ -108,6 +108,9 @@ const profileSignOutBtn = document.getElementById("profileSignOutBtn");
 const profileAvatar = document.getElementById("profileAvatar");
 const profileName = document.getElementById("profileName");
 const profileStats = document.getElementById("profileStats");
+const profileIgnForm = document.getElementById("profileIgnForm");
+const profileMcIgnInput = document.getElementById("profileMcIgnInput");
+const saveProfileIgnBtn = document.getElementById("saveProfileIgnBtn");
 const newShopBtn = document.getElementById("newShopBtn");
 const myShopsListEl = document.getElementById("myShopsList");
 
@@ -390,13 +393,27 @@ function canManageItem(item, shop = null) {
   return false;
 }
 
+function getSavedProfileIgn() {
+  if (!currentUser) return "";
+  const prof = allProfiles.find((p) => p.id === currentUser.id);
+  const dbIgn = String(prof?.mc_username || "").trim();
+  if (dbIgn) return dbIgn;
+  try {
+    const localIgn = String(localStorage.getItem(`summitshops_mc_ign_${currentUser.id}`) || "").trim();
+    if (localIgn) return localIgn;
+  } catch {
+    // Ignore storage errors
+  }
+  const ownedShop = getMyShops()[0];
+  return String(ownedShop?.mc_username || "").trim();
+}
+
 function getCurrentSellerPayload() {
   if (!currentUser) return {};
   const { name } = getDiscordInfo();
-  const activeOwnedShop = getMyShops()[0];
   const ign =
+    getSavedProfileIgn() ||
     (inputMcUsername?.value || "").trim() ||
-    activeOwnedShop?.mc_username ||
     name;
   return {
     seller_id: currentUser.id,
@@ -995,6 +1012,9 @@ function renderProfilePage() {
   profileAvatar.src = avatar;
   profileName.textContent = name;
   profileStats.textContent = `${myShops.length} shop${myShops.length === 1 ? "" : "s"} · ${myTotalItems} item${myTotalItems === 1 ? "" : "s"} listed`;
+  if (profileMcIgnInput && document.activeElement !== profileMcIgnInput) {
+    profileMcIgnInput.value = getSavedProfileIgn();
+  }
 
   if (selectedProfileShopId && !accessibleIds.has(selectedProfileShopId)) {
     selectedProfileShopId = myShops[0]?.id || publicHalls[0]?.id || null;
@@ -1079,7 +1099,7 @@ function restoreNewShopDraft(defaultIgn = "") {
     }
     const draft = JSON.parse(raw);
     inputShopName.value = draft.shop_name || "";
-    inputMcUsername.value = draft.mc_username || defaultIgn || "";
+    inputMcUsername.value = defaultIgn || draft.mc_username || "";
     inputCoordX.value = draft.coord_x ?? "";
     inputCoordY.value = draft.coord_y ?? "";
     inputCoordZ.value = draft.coord_z ?? "";
@@ -1134,7 +1154,7 @@ function populateShopWorkspace(myShops, publicHalls = []) {
     editShopId.value = "";
     shopProfileForm.reset();
     if (inputIsPublicHall) inputIsPublicHall.checked = false;
-    restoreNewShopDraft(myShops[0]?.mc_username || "");
+    restoreNewShopDraft(getSavedProfileIgn() || myShops[0]?.mc_username || "");
     shopItemsPanel.classList.add("hidden");
     renderShopPreview();
     return;
@@ -2274,6 +2294,12 @@ shopProfileForm.addEventListener("submit", async (e) => {
   if (!editShopId.value) {
     clearNewShopDraft();
   }
+  if (!getSavedProfileIgn() && payload.mc_username) {
+    try {
+      localStorage.setItem(`summitshops_mc_ign_${currentUser.id}`, payload.mc_username);
+    } catch {}
+    await sb.from("profiles").update({ mc_username: payload.mc_username }).eq("id", currentUser.id);
+  }
   selectedProfileShopId = res.data.id;
   await loadData();
   showToast(editShopId.value ? "Shop updated." : "Shop created!");
@@ -2488,6 +2514,46 @@ document.addEventListener("click", (e) => {
 
 profileLoginBtn.addEventListener("click", signInWithDiscord);
 profileSignOutBtn.addEventListener("click", signOut);
+
+if (profileIgnForm) {
+  profileIgnForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!currentUser || !sb) return;
+    const ign = (profileMcIgnInput?.value || "").trim();
+    if (!ign) {
+      return showToast("Enter your Minecraft username first.");
+    }
+
+    if (saveProfileIgnBtn) saveProfileIgnBtn.disabled = true;
+    try {
+      localStorage.setItem(`summitshops_mc_ign_${currentUser.id}`, ign);
+    } catch {}
+
+    const { error } = await sb
+      .from("profiles")
+      .update({ mc_username: ign })
+      .eq("id", currentUser.id);
+
+    if (saveProfileIgnBtn) saveProfileIgnBtn.disabled = false;
+
+    if (error) {
+      // Still keep localStorage fallback if column hasn't been migrated yet, and inform user
+      showToast("Saved locally — run migration-public-halls.sql to sync IGN to database.");
+    } else {
+      // Update seller_name on this player's existing items so trading halls show their updated IGN
+      await sb.from("items").update({ seller_name: ign }).eq("seller_id", currentUser.id);
+      await loadData();
+      showToast(`Minecraft IGN saved as ${ign}!`);
+    }
+
+    // If the create-shop form is currently open and empty, fill IGN immediately
+    if (!editShopId.value && inputMcUsername) {
+      inputMcUsername.value = ign;
+      renderShopPreview();
+    }
+  });
+}
+
 cancelEditItemBtn.addEventListener("click", resetItemForm);
 
 const imageLinkInfoBtn = document.getElementById("imageLinkInfoBtn");

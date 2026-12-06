@@ -286,6 +286,19 @@
               <p class="muted" id="profileStats">0 shops &middot; 0 items listed</p>
             </div>
           </div>
+          <form id="profileIgnForm" class="profile-ign-bar" title="Your Minecraft username used automatically when creating shops and listing items in Public Trading Halls">
+            <label class="profile-ign-field">
+              <span>Minecraft IGN</span>
+              <input
+                type="text"
+                id="profileMcIgnInput"
+                maxlength="32"
+                placeholder="e.g., qAcidic"
+                autocomplete="off"
+              />
+            </label>
+            <button type="submit" class="btn btn-sm btn-ghost" id="saveProfileIgnBtn">Save IGN</button>
+          </form>
           <div class="profile-actions">
             <button class="btn btn-primary" id="newShopBtn">+ New Shop</button>
             <button class="btn btn-ghost" id="profileSignOutBtn">Sign Out</button>

@@ -1835,3 +1835,33 @@ textarea:focus {
   color: #fde047;
   border-color: rgba(234, 179, 8, 0.4);
 }
+
+
+.profile-ign-bar {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.profile-ign-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--dim);
+}
+
+.profile-ign-field input {
+  width: 170px;
+  padding: 6px 10px;
+  font-size: 0.86rem;
+  font-family: var(--sans);
+  background: var(--bg);
+}
