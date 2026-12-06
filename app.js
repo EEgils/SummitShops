@@ -1100,25 +1100,99 @@ function populateShopWorkspace(myShops) {
   }
 
   shopItemsPanel.classList.remove("hidden");
+  renderRecentPriceChips();
   selectedShopItemsTitle.textContent = `Stock — ${shop.shop_name}`;
   renderShopPreview();
   renderSelectedShopItems(shop.id);
 }
 
+const bulkManageBar = document.getElementById("bulkManageBar");
+const selectAllItemsCheck = document.getElementById("selectAllItemsCheck");
+const selectedItemsCount = document.getElementById("selectedItemsCount");
+const bulkDeleteItemsBtn = document.getElementById("bulkDeleteItemsBtn");
+
+function getSelectedItemIds() {
+  if (!myItemsListEl) return [];
+  return Array.from(myItemsListEl.querySelectorAll(".item-select-check:checked"))
+    .map((cb) => cb.dataset.itemSelectId)
+    .filter(Boolean);
+}
+
+function syncBulkSelectionState() {
+  if (!myItemsListEl || !bulkManageBar) return;
+  const allChecks = Array.from(myItemsListEl.querySelectorAll(".item-select-check"));
+  const checkedCount = allChecks.filter((c) => c.checked).length;
+  if (selectedItemsCount) {
+    selectedItemsCount.textContent = `${checkedCount} selected`;
+  }
+  if (bulkDeleteItemsBtn) {
+    bulkDeleteItemsBtn.disabled = checkedCount === 0;
+  }
+  if (selectAllItemsCheck) {
+    selectAllItemsCheck.checked = allChecks.length > 0 && checkedCount === allChecks.length;
+    selectAllItemsCheck.indeterminate = checkedCount > 0 && checkedCount < allChecks.length;
+  }
+}
+
+if (selectAllItemsCheck) {
+  selectAllItemsCheck.addEventListener("change", () => {
+    const checks = Array.from(myItemsListEl.querySelectorAll(".item-select-check"));
+    checks.forEach((c) => {
+      c.checked = selectAllItemsCheck.checked;
+    });
+    syncBulkSelectionState();
+  });
+}
+
+if (bulkDeleteItemsBtn) {
+  bulkDeleteItemsBtn.addEventListener("click", async () => {
+    if (!sb) return;
+    if (isCurrentUserBlocked()) return showToast("Your account is blocked from editing items.");
+    const ids = getSelectedItemIds();
+    if (!ids.length) return;
+    if (!confirm(`Delete ${ids.length} selected item${ids.length === 1 ? "" : "s"}?`)) return;
+
+    bulkDeleteItemsBtn.disabled = true;
+    const { error } = await sb.from("items").delete().in("id", ids);
+    bulkDeleteItemsBtn.disabled = false;
+
+    if (error) return showToast("Bulk delete failed: " + error.message);
+    await loadData();
+    showToast(`Deleted ${ids.length} item${ids.length === 1 ? "" : "s"}.`);
+  });
+}
+
 function renderSelectedShopItems(shopId) {
   const items = allItems.filter((i) => i.shop_id === shopId);
   if (!items.length) {
+    if (bulkManageBar) bulkManageBar.classList.add("hidden");
     myItemsListEl.innerHTML = `<p class="muted" style="font-size:0.85rem;">No items in this shop yet.</p>`;
     return;
   }
+
+  if (bulkManageBar) bulkManageBar.classList.remove("hidden");
+  if (selectAllItemsCheck) {
+    selectAllItemsCheck.checked = false;
+    selectAllItemsCheck.indeterminate = false;
+  }
+  if (selectedItemsCount) selectedItemsCount.textContent = "0 selected";
+  if (bulkDeleteItemsBtn) bulkDeleteItemsBtn.disabled = true;
 
   myItemsListEl.innerHTML = items
     .map(
       (item) => `
       <div class="manage-item-row">
-        <div class="manage-item-info">
-          <strong>${escapeHtml(item.item_name)} (x${escapeHtml(item.quantity)}) — ${escapeHtml(item.price)} ${escapeHtml(item.currency)}</strong>
-          <span>${escapeHtml(item.category)} &middot; <span class="status-tag status-${escapeHtml(item.stock_status)}">${stockLabel(item.stock_status)}</span></span>
+        <div class="manage-item-left">
+          <input
+            type="checkbox"
+            class="item-select-check"
+            data-item-select-id="${escapeHtml(item.id)}"
+            aria-label="Select ${escapeHtml(item.item_name)}"
+          />
+          <div class="manage-item-info">
+            <strong>${escapeHtml(item.item_name)} (x${escapeHtml(item.quantity)}) — ${escapeHtml(item.price)} ${escapeHtml(item.currency)}</strong>
+            <span>${escapeHtml(item.category)} &middot; <span class="status-tag status-${escapeHtml(item.stock_status)}">${stockLabel(item.stock_status)}</span></span>
+          </div>
         </div>
         <div class="manage-item-actions">
           <button type="button" class="btn btn-sm btn-ghost" data-copy-item="${escapeHtml(item.id)}" title="Duplicate item settings and rename">Copy</button>
@@ -1827,6 +1901,7 @@ itemForm.addEventListener("submit", async (e) => {
   }
 
   if (error) return showToast("Failed to save item: " + error.message);
+  recordUsedPrice(payload.price);
 
   const wasEditing = Boolean(editItemId.value);
   const keepSettings = !wasEditing && Boolean(keepItemSettingsCheck?.checked);
@@ -1835,6 +1910,12 @@ itemForm.addEventListener("submit", async (e) => {
   showToast(wasEditing ? "Item updated." : "Item published!");
   if (!wasEditing && inputItemName) {
     inputItemName.focus();
+  }
+});
+
+myItemsListEl.addEventListener("change", (e) => {
+  if (e.target.matches(".item-select-check")) {
+    syncBulkSelectionState();
   }
 });
 
@@ -2026,22 +2107,26 @@ const quickQtyBar = document.getElementById("quickQtyBar");
 const itemSuggestDropdown = document.getElementById("itemSuggestDropdown");
 let suggestActiveIdx = -1;
 
-function getCandidateItemNames() {
+function getExistingItemNames() {
   const map = new Map();
-  MC_ITEM_PRESETS.forEach((p) => {
-    map.set(p.name.toLowerCase(), { name: p.name, category: p.category, source: "preset" });
+  (MC_ITEM_PRESETS || []).forEach((p) => {
+    const raw = String(p?.name || "").trim();
+    if (!raw) return;
+    map.set(raw.toLowerCase(), {
+      name: raw,
+      category: p.category || inferCategoryFromName(raw) || "Other",
+      source: "Catalog"
+    });
   });
   (allItems || []).forEach((item) => {
     const raw = String(item?.item_name || "").trim();
     if (!raw) return;
     const key = raw.toLowerCase();
-    if (!map.has(key)) {
-      map.set(key, {
-        name: raw,
-        category: item.category || inferCategoryFromName(raw) || "Other",
-        source: "saved"
-      });
-    }
+    map.set(key, {
+      name: raw,
+      category: item.category || inferCategoryFromName(raw) || "Other",
+      source: "Existing"
+    });
   });
   return Array.from(map.values());
 }
@@ -2063,16 +2148,20 @@ function renderItemSuggestions() {
 
   const query = inputItemName.value.trim().toLowerCase();
   if (!query) {
-    // Do NOT show the whole list when empty/focused
     hideItemSuggestions();
     return;
   }
 
-  const matches = getCandidateItemNames().filter((entry) =>
+  // Only suggest if it already exists in presets or previously listed items
+  const matches = getExistingItemNames().filter((entry) =>
     entry.name.toLowerCase().includes(query)
   );
 
-  // Prefix matches first, then substring matches
+  if (!matches.length) {
+    hideItemSuggestions();
+    return;
+  }
+
   matches.sort((a, b) => {
     const aStarts = a.name.toLowerCase().startsWith(query) ? 0 : 1;
     const bStarts = b.name.toLowerCase().startsWith(query) ? 0 : 1;
@@ -2080,18 +2169,12 @@ function renderItemSuggestions() {
     return a.name.localeCompare(b.name);
   });
 
-  if (!matches.length) {
-    hideItemSuggestions();
-    return;
-  }
-
   suggestActiveIdx = -1;
   itemSuggestDropdown.innerHTML = matches
     .map((m, idx) => {
-      const tag = m.source === "saved" ? "Previous" : m.category;
       return `<button type="button" class="item-suggest-option" data-suggest-idx="${idx}" data-suggest-name="${escapeHtml(m.name)}" data-suggest-cat="${escapeHtml(m.category)}">
         <span>${escapeHtml(m.name)}</span>
-        <span class="item-suggest-meta">${escapeHtml(tag)}</span>
+        <span class="item-suggest-meta">${escapeHtml(m.category)}</span>
       </button>`;
     })
     .join("");
@@ -2100,6 +2183,79 @@ function renderItemSuggestions() {
 
 function initItemAutocomplete() {
   hideItemSuggestions();
+  renderRecentPriceChips();
+}
+
+const RECENT_PRICES_KEY = "summitshops_recent_prices_v4";
+const recentPriceBar = document.getElementById("recentPriceBar");
+
+function getRecentPrices(limit = 4) {
+  const ordered = [];
+  const seen = new Set();
+
+  try {
+    const stored = JSON.parse(localStorage.getItem(RECENT_PRICES_KEY) || "[]");
+    if (Array.isArray(stored)) {
+      for (const val of stored) {
+        const num = Number(val);
+        if (Number.isFinite(num) && num >= 0 && !seen.has(num)) {
+          seen.add(num);
+          ordered.push(num);
+          if (ordered.length >= limit) return ordered;
+        }
+      }
+    }
+  } catch {
+    // Ignore storage errors
+  }
+
+  // Fallback/supplement with prices from current shop or all items
+  const shopScoped = selectedProfileShopId
+    ? allItems.filter((i) => i.shop_id === selectedProfileShopId)
+    : allItems;
+  for (const item of [...shopScoped, ...allItems]) {
+    const num = Number(item?.price);
+    if (Number.isFinite(num) && num >= 0 && !seen.has(num)) {
+      seen.add(num);
+      ordered.push(num);
+      if (ordered.length >= limit) break;
+    }
+  }
+  return ordered;
+}
+
+function recordUsedPrice(priceVal) {
+  const num = Number(priceVal);
+  if (!Number.isFinite(num) || num < 0) return;
+  try {
+    const stored = JSON.parse(localStorage.getItem(RECENT_PRICES_KEY) || "[]");
+    const next = [num, ...(Array.isArray(stored) ? stored.map(Number).filter((n) => Number.isFinite(n) && n >= 0 && n !== num) : [])].slice(0, 8);
+    localStorage.setItem(RECENT_PRICES_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage errors
+  }
+  renderRecentPriceChips();
+}
+
+function renderRecentPriceChips() {
+  if (!recentPriceBar) return;
+  const prices = getRecentPrices(4);
+  if (!prices.length) {
+    recentPriceBar.innerHTML = "";
+    return;
+  }
+  recentPriceBar.innerHTML = prices
+    .map((p) => `<button type="button" class="qty-chip" data-set-price="${escapeHtml(p)}" title="Use recent price ${escapeHtml(p)}">${escapeHtml(p)}</button>`)
+    .join("");
+}
+
+if (recentPriceBar) {
+  recentPriceBar.addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-set-price]");
+    if (!chip || !inputItemPrice) return;
+    inputItemPrice.value = chip.dataset.setPrice;
+    inputItemNotes.focus();
+  });
 }
 
 if (itemSuggestDropdown) {

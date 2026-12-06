@@ -1507,3 +1507,35 @@ textarea:focus {
   color: var(--dim);
   white-space: nowrap;
 }
+
+.bulk-manage-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.bulk-manage-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.item-select-check {
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.manage-item-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}

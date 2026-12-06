@@ -464,10 +464,13 @@
                       <button type="button" class="qty-chip" data-set-qty="1728">1728</button>
                     </div>
                   </div>
-                  <label>
-                    Price
-                    <input type="number" id="inputItemPrice" required min="0" step="any" placeholder="4" />
-                  </label>
+                  <div class="qty-field-wrap">
+                    <label>
+                      Price
+                      <input type="number" id="inputItemPrice" required min="0" step="any" placeholder="4" />
+                    </label>
+                    <div class="quick-qty-bar" id="recentPriceBar"></div>
+                  </div>
                   <label>
                     Currency
                     <select id="inputItemCurrencyType">
@@ -575,6 +578,16 @@
                 </div>
               </form>
 
+              <div id="bulkManageBar" class="bulk-manage-bar hidden">
+                <label class="checkbox-row" style="font-size:0.8rem;">
+                  <input type="checkbox" id="selectAllItemsCheck" />
+                  <span>Select all</span>
+                </label>
+                <div class="bulk-manage-actions">
+                  <span class="muted" id="selectedItemsCount" style="font-size:0.8rem;">0 selected</span>
+                  <button type="button" class="btn btn-sm btn-danger" id="bulkDeleteItemsBtn" disabled>Delete Selected</button>
+                </div>
+              </div>
               <div id="myItemsList" class="manage-items-list"></div>
             </div>
           </div>
