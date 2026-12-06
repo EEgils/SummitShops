@@ -1462,8 +1462,8 @@ textarea:focus {
   position: absolute;
   left: 0;
   right: 0;
-  top: 2px;
-  max-height: 112px;
+  top: calc(100% + 4px);
+  max-height: 120px;
   overflow-y: auto;
   background: var(--surface-2);
   border: 1px solid var(--border-strong);

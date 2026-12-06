@@ -426,23 +426,22 @@
                   <button type="button" id="cancelEditItemBtn" class="btn btn-sm btn-ghost hidden">Cancel Edit</button>
                 </div>
 
-                <div class="item-suggest-wrap">
+                <div class="form-grid-2">
+                  <div class="item-suggest-wrap">
+                    <label>
+                      Item Name
+                      <input
+                        type="text"
+                        id="inputItemName"
+                        
+                        required
+                        maxlength="80"
+                        placeholder="Type or pick item (auto-fills category)..."
+                        autocomplete="off"
+                      />
+                    </label>
                     <div id="itemSuggestDropdown" class="item-suggest-dropdown hidden" role="listbox"></div>
                   </div>
-
-                <div class="form-grid-2">
-                  <label>
-                    Item Name
-                    <input
-                      type="text"
-                      id="inputItemName"
-                      
-                      required
-                      maxlength="80"
-                      placeholder="Type or pick item (auto-fills category)..."
-                      autocomplete="off"
-                    />
-                  </label>
                   <label>
                     Category
                     <select id="inputItemCategory">
