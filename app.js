@@ -154,6 +154,8 @@ const customCurrencyRow = document.getElementById("customCurrencyRow");
 const inputItemCurrencyCustom = document.getElementById("inputItemCurrencyCustom");
 const inputItemStock = document.getElementById("inputItemStock");
 const inputItemNotes = document.getElementById("inputItemNotes");
+const inputItemCustomIcon = document.getElementById("inputItemCustomIcon");
+const inputItemIconPreview = document.getElementById("inputItemIconPreview");
 const myItemsListEl = document.getElementById("myItemsList");
 
 const adminDeniedBox = document.getElementById("adminDeniedBox");
@@ -799,7 +801,7 @@ function itemCardHtml(item, shopMap) {
     <article class="card">
       <div class="card-head">
         <div class="card-title-group">
-          ${externalItemIconHtml(item.item_name, "item-card-icon", item.category)}
+          ${externalItemIconHtml(item.item_name, "item-card-icon", item.category, getItemCustomIcon(item))}
           <div>
             <div class="card-title">
               ${escapeHtml(item.item_name)}<span class="qty-tag">x${escapeHtml(item.quantity)}</span>
@@ -1353,6 +1355,7 @@ function renderSelectedShopItems(shopId) {
             </span>
             <span class="inline-fields-badge" data-inline-status-id="${escapeHtml(item.id)}"></span>
           </div>
+          <button type="button" class="btn btn-sm btn-ghost set-icon-badge-btn hidden" data-set-icon-item="${escapeHtml(item.id)}" title="This item defaulted to a letter badge — pick a vanilla icon for it">Set Icon</button>
           <button type="button" class="btn btn-sm btn-ghost" data-copy-item="${escapeHtml(item.id)}" title="Duplicate item settings and rename">Copy</button>
           <button type="button" class="btn btn-sm btn-ghost" data-cycle-stock="${escapeHtml(item.id)}">Toggle Stock</button>
           <button type="button" class="btn btn-sm btn-ghost" data-edit-item="${escapeHtml(item.id)}">Edit</button>
@@ -1366,7 +1369,7 @@ function renderSelectedShopItems(shopId) {
       <div class="manage-item-row" data-item-row-id="${escapeHtml(item.id)}">
         <div class="manage-item-left">
           ${checkboxHtml}
-          ${externalItemIconHtml(item.item_name, "item-row-icon", item.category)}
+          ${externalItemIconHtml(item.item_name, "item-row-icon", item.category, getItemCustomIcon(item), editable)}
           <div class="manage-item-info">
             <strong title="${escapeHtml(item.item_name)}">${escapeHtml(item.item_name)} (x${escapeHtml(item.quantity)}) — ${escapeHtml(item.price)} ${escapeHtml(item.currency)}</strong>
             <span>${sellerPillHtml} ${escapeHtml(item.category)} &middot; <span class="status-tag status-${escapeHtml(item.stock_status)}">${stockLabel(item.stock_status)}</span></span>
@@ -1379,6 +1382,19 @@ function renderSelectedShopItems(shopId) {
     `;
     })
     .join("");
+}
+
+
+function updateItemIconPreview(nameInput, customIconInput, previewBox, catSelect) {
+  if (!previewBox) return;
+  const itemName = (nameInput?.value || "").trim();
+  const customIcon = (customIconInput?.value || "").trim();
+  const cat = catSelect?.value || "";
+  if (!itemName && !customIcon) {
+    previewBox.innerHTML = `<span class="muted" style="font-size:0.72rem;">?</span>`;
+    return;
+  }
+  previewBox.innerHTML = externalItemIconHtml(itemName || customIcon, "item-row-icon", cat, customIcon, false);
 }
 
 function resetItemForm(keepSettings = false) {
@@ -1402,6 +1418,9 @@ function resetItemForm(keepSettings = false) {
     inputItemQty.value = 1;
     setCurrencyFormValue("au");
   }
+
+  if (inputItemCustomIcon) inputItemCustomIcon.value = "";
+  updateItemIconPreview(inputItemName, inputItemCustomIcon, inputItemIconPreview, inputItemCategory);
 
   itemFormHeading.textContent = "Add Item";
   saveItemBtn.textContent = "Publish & Next";
@@ -1794,6 +1813,11 @@ function resetAdminItemForm(keepSettings = false) {
     if (customRowEl) customRowEl.classList.add("hidden");
   }
 
+  const adminCustomIconEl = document.getElementById("adminInputItemCustomIcon");
+  const adminIconPrevEl = document.getElementById("adminInputItemIconPreview");
+  if (adminCustomIconEl) adminCustomIconEl.value = "";
+  updateItemIconPreview(document.getElementById("adminInputItemName"), adminCustomIconEl, adminIconPrevEl, catEl);
+
   if (headingEl) headingEl.textContent = "Add Item";
   if (saveBtnEl) saveBtnEl.textContent = "Publish & Next";
   if (keepLblEl) keepLblEl.classList.remove("hidden");
@@ -1836,7 +1860,7 @@ function renderAdminShopStockList(shopId) {
             data-admin-item-select-id="${escapeHtml(item.id)}"
             aria-label="Select ${escapeHtml(item.item_name)}"
           />
-          ${externalItemIconHtml(item.item_name, "item-row-icon", item.category)}
+          ${externalItemIconHtml(item.item_name, "item-row-icon", item.category, getItemCustomIcon(item), true)}
           <div class="manage-item-info">
             <strong title="${escapeHtml(item.item_name)}">${escapeHtml(item.item_name)} (x${escapeHtml(item.quantity)}) — ${escapeHtml(item.price)} ${escapeHtml(item.currency)}</strong>
             <span>${escapeHtml(item.category)} &middot; <span class="status-tag status-${escapeHtml(item.stock_status)}">${stockLabel(item.stock_status)}</span></span>
@@ -1881,6 +1905,7 @@ function renderAdminShopStockList(shopId) {
             </span>
             <span class="inline-fields-badge" data-admin-inline-status-id="${escapeHtml(item.id)}"></span>
           </div>
+          <button type="button" class="btn btn-sm btn-ghost set-icon-badge-btn hidden" data-admin-set-icon-item="${escapeHtml(item.id)}" title="This item defaulted to a letter badge — pick a vanilla icon for it">Set Icon</button>
           <button type="button" class="btn btn-sm btn-ghost" data-admin-copy-item="${escapeHtml(item.id)}" title="Duplicate item settings and rename">Copy</button>
           <button type="button" class="btn btn-sm btn-ghost" data-admin-cycle-stock="${escapeHtml(item.id)}">Toggle Stock</button>
           <button type="button" class="btn btn-sm btn-ghost" data-admin-edit-item="${escapeHtml(item.id)}">Edit</button>
@@ -2333,6 +2358,7 @@ itemForm.addEventListener("submit", async (e) => {
   }
 
   const sellerInfo = getCurrentSellerPayload();
+  const customIconVal = (inputItemCustomIcon?.value || "").trim() || null;
   const payload = {
     shop_id: selectedProfileShopId,
     item_name: inputItemName.value.trim(),
@@ -2342,18 +2368,40 @@ itemForm.addEventListener("submit", async (e) => {
     currency: getSelectedCurrency(),
     stock_status: inputItemStock.value,
     notes: inputItemNotes.value.trim(),
+    custom_icon: customIconVal,
     updated_at: new Date().toISOString()
   };
 
   let error;
+  let savedRow = null;
   if (editItemId.value) {
     const existingItem = allItems.find((i) => i.id === editItemId.value);
     if (!canManageItem(existingItem, targetShop)) {
       return showToast("You can only edit your own items.");
     }
-    ({ error } = await sb.from("items").update(payload).eq("id", editItemId.value));
+    const updRes = await sb.from("items").update(payload).eq("id", editItemId.value).select().single();
+    error = updRes.error;
+    savedRow = updRes.data;
+    if (error && String(error.message || "").includes("custom_icon")) {
+      const { custom_icon, ...fallbackPayload } = payload;
+      const retry = await sb.from("items").update(fallbackPayload).eq("id", editItemId.value).select().single();
+      error = retry.error;
+      savedRow = retry.data;
+    }
+    setLocalItemCustomIcon(editItemId.value, customIconVal || "");
   } else {
-    ({ error } = await sb.from("items").insert({ ...payload, ...sellerInfo }));
+    const insRes = await sb.from("items").insert({ ...payload, ...sellerInfo }).select().single();
+    error = insRes.error;
+    savedRow = insRes.data;
+    if (error && String(error.message || "").includes("custom_icon")) {
+      const { custom_icon, ...fallbackPayload } = payload;
+      const retry = await sb.from("items").insert({ ...fallbackPayload, ...sellerInfo }).select().single();
+      error = retry.error;
+      savedRow = retry.data;
+    }
+    if (savedRow?.id) {
+      setLocalItemCustomIcon(savedRow.id, customIconVal || "");
+    }
   }
 
   if (error) return showToast("Failed to save item: " + error.message);
@@ -2378,7 +2426,8 @@ myItemsListEl.addEventListener("change", (e) => {
 myItemsListEl.addEventListener("click", async (e) => {
   const copyId = e.target.dataset.copyItem;
   const cycleId = e.target.dataset.cycleStock;
-  const editId = e.target.dataset.editItem;
+  const setIconId = e.target.dataset.setIconItem;
+  const editId = setIconId || e.target.dataset.editItem;
   const deleteId = e.target.dataset.deleteItem;
 
   if (copyId) {
@@ -2393,6 +2442,8 @@ myItemsListEl.addEventListener("click", async (e) => {
     setCurrencyFormValue(item.currency);
     inputItemStock.value = item.stock_status;
     inputItemNotes.value = item.notes || "";
+    if (inputItemCustomIcon) inputItemCustomIcon.value = getItemCustomIcon(item);
+    updateItemIconPreview(inputItemName, inputItemCustomIcon, inputItemIconPreview, inputItemCategory);
     if (tabSingleItemBtn && tabBulkItemBtn) {
       tabSingleItemBtn.classList.add("active");
       tabBulkItemBtn.classList.remove("active");
@@ -2435,6 +2486,8 @@ myItemsListEl.addEventListener("click", async (e) => {
     setCurrencyFormValue(item.currency);
     inputItemStock.value = item.stock_status;
     inputItemNotes.value = item.notes || "";
+    if (inputItemCustomIcon) inputItemCustomIcon.value = getItemCustomIcon(item);
+    updateItemIconPreview(inputItemName, inputItemCustomIcon, inputItemIconPreview, inputItemCategory);
     if (tabSingleItemBtn && tabBulkItemBtn) {
       tabSingleItemBtn.classList.add("active");
       tabBulkItemBtn.classList.remove("active");
@@ -2446,6 +2499,12 @@ myItemsListEl.addEventListener("click", async (e) => {
     saveItemBtn.textContent = "Update Item";
     cancelEditItemBtn.classList.remove("hidden");
     itemForm.scrollIntoView({ behavior: "smooth" });
+    if (setIconId && inputItemCustomIcon) {
+      setTimeout(() => {
+        inputItemCustomIcon.focus();
+        inputItemCustomIcon.select();
+      }, 150);
+    }
   }
 
   if (deleteId) {
@@ -2679,6 +2738,38 @@ function inferCategoryFromName(name) {
 }
 
 
+
+const CUSTOM_ICON_LOCAL_KEY = "summitshops_item_custom_icons_v1";
+
+function getLocalCustomIconMap() {
+  try {
+    return JSON.parse(localStorage.getItem(CUSTOM_ICON_LOCAL_KEY) || "{}") || {};
+  } catch {
+    return {};
+  }
+}
+
+function getItemCustomIcon(item) {
+  if (!item) return "";
+  const dbIcon = String(item.custom_icon || "").trim();
+  if (dbIcon) return dbIcon;
+  const map = getLocalCustomIconMap();
+  return String(map[item.id] || "").trim();
+}
+
+function setLocalItemCustomIcon(itemId, iconName) {
+  if (!itemId) return;
+  try {
+    const map = getLocalCustomIconMap();
+    const clean = String(iconName || "").trim();
+    if (clean) map[itemId] = clean;
+    else delete map[itemId];
+    localStorage.setItem(CUSTOM_ICON_LOCAL_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 function getExternalItemIconUrls(itemName, category = "") {
   const clean = String(itemName || "").trim().toLowerCase().replace(/\s+/g, " ");
   if (!clean) return [];
@@ -2771,14 +2862,20 @@ function handleItemIconLoad(img) {
   }
 }
 
-function externalItemIconHtml(itemName, className = "item-row-icon", category = "") {
-  const urls = getExternalItemIconUrls(itemName, category);
-  if (!urls.length) return "";
-  const fallbackList = JSON.stringify(urls.slice(1)).replace(/"/g, "&quot;");
+function externalItemIconHtml(itemName, className = "item-row-icon", category = "", customIcon = "", showSetIconBtn = false) {
+  const effectiveName = String(customIcon || "").trim() || String(itemName || "").trim();
+  const urls = getExternalItemIconUrls(effectiveName, customIcon ? "" : category);
   const badgeChar = escapeHtml((String(itemName || "?").trim()[0] || "?").toUpperCase());
   const isCard = className.includes("item-card-icon");
   const badgeClass = isCard ? "item-icon-fallback is-card" : "item-icon-fallback";
-  return `<img class="${className}" src="${escapeHtml(urls[0])}" data-fallbacks="${fallbackList}" alt="" loading="lazy" onload="handleItemIconLoad(this)" onerror="const fb=JSON.parse(this.dataset.fallbacks||'[]');if(fb.length){this.src=fb.shift();this.dataset.fallbacks=JSON.stringify(fb);}else{this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline-flex';}" /><span class="${badgeClass}" style="display:none;" aria-hidden="true">${badgeChar}</span>`;
+  if (!urls.length) {
+    return `<span class="${badgeClass}" style="display:inline-flex;" aria-hidden="true">${badgeChar}</span>`;
+  }
+  const fallbackList = JSON.stringify(urls.slice(1)).replace(/"/g, "&quot;");
+  const revealSetBtnJs = showSetIconBtn
+    ? "const r=this.closest('.manage-item-row');const b=r&&r.querySelector('.set-icon-badge-btn');if(b)b.classList.remove('hidden');"
+    : "";
+  return `<img class="${className}" src="${escapeHtml(urls[0])}" data-fallbacks="${fallbackList}" alt="" loading="lazy" onload="handleItemIconLoad(this)" onerror="const fb=JSON.parse(this.dataset.fallbacks||'[]');if(fb.length){this.src=fb.shift();this.dataset.fallbacks=JSON.stringify(fb);}else{this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline-flex';${revealSetBtnJs}}" /><span class="${badgeClass}" style="display:none;" aria-hidden="true">${badgeChar}</span>`;
 }
 function getItemSuggestionCandidates() {
   const shopById = new Map((allShops || []).map((s) => [s.id, s]));
@@ -2991,6 +3088,23 @@ if (itemSuggestDropdown) {
     }
     hideItemSuggestions();
     inputItemPrice.focus();
+  });
+}
+
+
+if (inputItemCustomIcon) {
+  inputItemCustomIcon.addEventListener("input", () => {
+    updateItemIconPreview(inputItemName, inputItemCustomIcon, inputItemIconPreview, inputItemCategory);
+  });
+}
+if (inputItemName) {
+  inputItemName.addEventListener("input", () => {
+    updateItemIconPreview(inputItemName, inputItemCustomIcon, inputItemIconPreview, inputItemCategory);
+  });
+}
+if (inputItemCategory) {
+  inputItemCategory.addEventListener("change", () => {
+    updateItemIconPreview(inputItemName, inputItemCustomIcon, inputItemIconPreview, inputItemCategory);
   });
 }
 
@@ -3295,6 +3409,25 @@ const adminItemNameEl = document.getElementById("adminInputItemName");
 const adminItemCatEl = document.getElementById("adminInputItemCategory");
 const adminItemSuggestEl = document.getElementById("adminItemSuggestDropdown");
 const adminEditItemIdEl = document.getElementById("adminEditItemId");
+
+const adminCustomIconInputEl = document.getElementById("adminInputItemCustomIcon");
+const adminIconPreviewBoxEl = document.getElementById("adminInputItemIconPreview");
+if (adminCustomIconInputEl) {
+  adminCustomIconInputEl.addEventListener("input", () => {
+    updateItemIconPreview(adminItemNameEl, adminCustomIconInputEl, adminIconPreviewBoxEl, adminItemCatEl);
+  });
+}
+if (adminItemNameEl) {
+  adminItemNameEl.addEventListener("input", () => {
+    updateItemIconPreview(adminItemNameEl, adminCustomIconInputEl, adminIconPreviewBoxEl, adminItemCatEl);
+  });
+}
+if (adminItemCatEl) {
+  adminItemCatEl.addEventListener("change", () => {
+    updateItemIconPreview(adminItemNameEl, adminCustomIconInputEl, adminIconPreviewBoxEl, adminItemCatEl);
+  });
+}
+
 if (adminItemNameEl && adminItemCatEl && adminItemSuggestEl) {
   adminItemNameEl.addEventListener("input", () => {
     if (!adminEditItemIdEl?.value) {
@@ -3401,10 +3534,29 @@ function showAdminDupPrompt(state) {
 
 async function commitAdminSinglePayload(payload, wasEditing, existingId) {
   let error;
+  let savedRow = null;
   if (wasEditing && existingId) {
-    ({ error } = await sb.from("items").update(payload).eq("id", existingId));
+    const upd = await sb.from("items").update(payload).eq("id", existingId).select().single();
+    error = upd.error;
+    savedRow = upd.data;
+    if (error && String(error.message || "").includes("custom_icon")) {
+      const { custom_icon, ...fbPayload } = payload;
+      const retry = await sb.from("items").update(fbPayload).eq("id", existingId).select().single();
+      error = retry.error;
+      savedRow = retry.data;
+    }
+    setLocalItemCustomIcon(existingId, payload.custom_icon || "");
   } else {
-    ({ error } = await sb.from("items").insert(payload));
+    const ins = await sb.from("items").insert(payload).select().single();
+    error = ins.error;
+    savedRow = ins.data;
+    if (error && String(error.message || "").includes("custom_icon")) {
+      const { custom_icon, ...fbPayload } = payload;
+      const retry = await sb.from("items").insert(fbPayload).select().single();
+      error = retry.error;
+      savedRow = retry.data;
+    }
+    if (savedRow?.id) setLocalItemCustomIcon(savedRow.id, payload.custom_icon || "");
   }
   if (error) return showToast("Failed to save item: " + error.message);
   recordUsedPrice(payload.price);
@@ -3470,6 +3622,7 @@ if (adminItemFormEl) {
         ? (adminCurCustomEl?.value.trim() || "au")
         : "au";
 
+    const adminCustomIconVal = (document.getElementById("adminInputItemCustomIcon")?.value || "").trim() || null;
     const payload = {
       shop_id: shopId,
       item_name: adminItemNameEl.value.trim(),
@@ -3479,6 +3632,7 @@ if (adminItemFormEl) {
       currency,
       stock_status: document.getElementById("adminInputItemStock")?.value || "in_stock",
       notes: (adminInputItemNotesEl?.value || "").trim(),
+      custom_icon: adminCustomIconVal,
       updated_at: new Date().toISOString()
     };
 
@@ -3632,7 +3786,8 @@ if (adminShopItemsList) {
     const deleteItemIdBtn = e.target.dataset.adminDeleteItem;
     const copyId = e.target.dataset.adminCopyItem;
     const cycleId = e.target.dataset.adminCycleStock;
-    const editId = e.target.dataset.adminEditItem;
+    const adminSetIconId = e.target.dataset.adminSetIconItem;
+    const editId = adminSetIconId || e.target.dataset.adminEditItem;
 
     if (copyId) {
       const item = allItems.find((i) => i.id === copyId);
@@ -3657,6 +3812,10 @@ if (adminShopItemsList) {
       const stockSel = document.getElementById("adminInputItemStock");
       if (stockSel) stockSel.value = item.stock_status;
       if (adminInputItemNotesEl) adminInputItemNotesEl.value = item.notes || "";
+      const adminCustomIconEl = document.getElementById("adminInputItemCustomIcon");
+      const adminIconPrevEl = document.getElementById("adminInputItemIconPreview");
+      if (adminCustomIconEl) adminCustomIconEl.value = getItemCustomIcon(item);
+      updateItemIconPreview(adminItemNameEl, adminCustomIconEl, adminIconPrevEl, adminItemCatEl);
       adminTabSingleBtn?.click();
       const headingEl = document.getElementById("adminItemFormHeading");
       const saveBtnEl = document.getElementById("adminSaveItemBtn");
@@ -3716,6 +3875,13 @@ if (adminShopItemsList) {
       if (keepLblEl) keepLblEl.classList.add("hidden");
       if (cancelBtnEl) cancelBtnEl.classList.remove("hidden");
       adminItemFormEl?.scrollIntoView({ behavior: "smooth" });
+      if (adminSetIconId) {
+        const adminCustomIconEl = document.getElementById("adminInputItemCustomIcon");
+        setTimeout(() => {
+          adminCustomIconEl?.focus();
+          adminCustomIconEl?.select();
+        }, 150);
+      }
       return;
     }
 

@@ -526,7 +526,7 @@
                   </label>
                 </div>
 
-                <div class="form-grid-2">
+                <div class="form-grid-3">
                   <label>
                     Stock Status
                     <select id="inputItemStock">
@@ -539,6 +539,22 @@
                     Notes / Enchantments
                     <input type="text" id="inputItemNotes" maxlength="120" placeholder="Optional details..." />
                   </label>
+                  <div class="custom-icon-field-wrap">
+                    <label>
+                      Custom Icon <span class="muted" style="font-weight:400;">(optional)</span>
+                      <div class="custom-icon-input-row">
+                        <span id="inputItemIconPreview" class="custom-icon-preview-box" title="Live icon preview"></span>
+                        <input
+                          type="text"
+                          id="inputItemCustomIcon"
+                          list="vanillaIconPresetsList"
+                          maxlength="60"
+                          placeholder="Auto (e.g., shulker_box)"
+                          autocomplete="off"
+                        />
+                      </div>
+                    </label>
+                  </div>
                 </div>
 
                 <div class="form-footer">
@@ -952,7 +968,7 @@
                 </label>
               </div>
 
-              <div class="form-grid-2">
+              <div class="form-grid-3">
                 <label>
                   Stock Status
                   <select id="adminInputItemStock">
@@ -965,6 +981,22 @@
                   Notes / Enchantments
                   <input type="text" id="adminInputItemNotes" maxlength="120" placeholder="Optional details..." />
                 </label>
+                <div class="custom-icon-field-wrap">
+                  <label>
+                    Custom Icon <span class="muted" style="font-weight:400;">(optional)</span>
+                    <div class="custom-icon-input-row">
+                      <span id="adminInputItemIconPreview" class="custom-icon-preview-box" title="Live icon preview"></span>
+                      <input
+                        type="text"
+                        id="adminInputItemCustomIcon"
+                        list="vanillaIconPresetsList"
+                        maxlength="60"
+                        placeholder="Auto (e.g., shulker_box)"
+                        autocomplete="off"
+                      />
+                    </div>
+                  </label>
+                </div>
               </div>
 
               <div class="form-footer">
@@ -1063,6 +1095,41 @@
     </section>
 
   </main>
+
+  <datalist id="vanillaIconPresetsList">
+    <option value="shulker_box">Shulker Box</option>
+    <option value="red_shulker_box">Red Shulker Box</option>
+    <option value="blue_shulker_box">Blue Shulker Box</option>
+    <option value="yellow_shulker_box">Yellow Shulker Box</option>
+    <option value="lime_shulker_box">Lime Shulker Box</option>
+    <option value="purple_shulker_box">Purple Shulker Box</option>
+    <option value="black_shulker_box">Black Shulker Box</option>
+    <option value="white_shulker_box">White Shulker Box</option>
+    <option value="chest">Chest</option>
+    <option value="ender_chest">Ender Chest</option>
+    <option value="barrel">Barrel</option>
+    <option value="bundle">Bundle</option>
+    <option value="enchanted_book">Enchanted Book</option>
+    <option value="netherite_sword">Netherite Sword</option>
+    <option value="netherite_pickaxe">Netherite Pickaxe</option>
+    <option value="netherite_chestplate">Netherite Chestplate</option>
+    <option value="elytra">Elytra</option>
+    <option value="totem_of_undying">Totem of Undying</option>
+    <option value="beacon">Beacon</option>
+    <option value="heavy_core">Heavy Core</option>
+    <option value="mace">Mace</option>
+    <option value="trident">Trident</option>
+    <option value="golden_apple">Golden Apple</option>
+    <option value="enchanted_golden_apple">Enchanted Golden Apple</option>
+    <option value="firework_rocket">Firework Rocket</option>
+    <option value="experience_bottle">Bottle o' Enchanting</option>
+    <option value="potion">Potion</option>
+    <option value="splash_potion">Splash Potion</option>
+    <option value="player_head">Player Head</option>
+    <option value="music_disc_cat">Music Disc</option>
+    <option value="name_tag">Name Tag</option>
+    <option value="saddle">Saddle</option>
+  </datalist>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 

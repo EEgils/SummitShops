@@ -1865,3 +1865,39 @@ textarea:focus {
   font-family: var(--sans);
   background: var(--bg);
 }
+
+
+/* Custom Vanilla Icon Override for Kits & Custom Items */
+.custom-icon-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.custom-icon-preview-box {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.custom-icon-preview-box img {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.set-icon-badge-btn {
+  border-color: rgba(234, 179, 8, 0.45) !important;
+  color: #fde047 !important;
+}
+
+.set-icon-badge-btn:hover {
+  background: rgba(234, 179, 8, 0.14) !important;
+}
