@@ -2687,17 +2687,42 @@ function getExternalItemIconUrls(itemName, category = "") {
   const mcIconsBase = "https://cdn.jsdelivr.net/gh/Krutoy242/mc-icons@master/i";
   const mcAssetsBase = "https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@1.21.5/assets/minecraft/textures";
 
+  const normalizeGrammar = (raw) => {
+    let s = raw
+      .replace(/^minecraft:/, "")
+      .replace(/sappling/g, "sapling")
+      .replace(/restone/g, "redstone")
+      .replace(/cinnebar/g, "cinnabar")
+      .replace(/['’]/g, "")
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "");
+
+    // "block_of_gold" / "blocks_of_iron" / "block_of_resin" -> "gold_block" / "iron_block" / "resin_block"
+    const blockOfMatch = s.match(/^blocks?_of_(.+)$/);
+    if (blockOfMatch) {
+      let mat = blockOfMatch[1];
+      if (mat.endsWith("s") && mat.length > 3 && !mat.endsWith("glass") && !mat.endsWith("grass")) {
+        mat = mat.slice(0, -1);
+      }
+      s = `${mat}_block`;
+    }
+
+    // "potion_of_fire_resistance" / "splash_potion_of_..." / "lingering_potion_of_..." -> "potion" / "splash_potion" / "lingering_potion"
+    const potionMatch = s.match(/^(splash_potion|lingering_potion|potion)_of_.+$/);
+    if (potionMatch) {
+      s = potionMatch[1];
+    }
+
+    return s;
+  };
+
   const baseSlug = clean
     .replace(/^minecraft:/, "")
     .replace(/['’]/g, "_")
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "");
 
-  const noAposSlug = clean
-    .replace(/^minecraft:/, "")
-    .replace(/['’]/g, "")
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "");
+  const grammarSlug = normalizeGrammar(clean);
 
   const singularVariants = (s) => {
     const out = [s];
@@ -2710,10 +2735,15 @@ function getExternalItemIconUrls(itemName, category = "") {
     return out;
   };
 
+  // Generic goat horn call names fallback (Admire, Call, Seek, Sing, Ponder, Dream, Yearn, Feel)
+  const hornCalls = new Set(["admire", "call", "seek", "sing", "ponder", "dream", "yearn", "feel"]);
+  const extraFallbacks = hornCalls.has(clean) ? ["goat_horn"] : [];
+
   const candidates = Array.from(
     new Set([
+      ...singularVariants(grammarSlug),
       ...singularVariants(baseSlug),
-      ...singularVariants(noAposSlug),
+      ...extraFallbacks,
       encodeURIComponent(clean)
     ].filter(Boolean))
   );
