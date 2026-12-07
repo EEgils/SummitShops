@@ -1954,3 +1954,114 @@ textarea:focus {
   image-rendering: pixelated;
   flex-shrink: 0;
 }
+
+
+/* Admin Player-First Accordion & Compact Top Grid */
+.admin-top-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 860px) {
+  .admin-top-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.admin-compact-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-player-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+  transition: border-color 0.15s;
+}
+
+.admin-player-card.is-expanded {
+  border-color: var(--accent);
+}
+
+.admin-player-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 11px 14px;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.15s;
+}
+
+.admin-player-header:hover {
+  background: var(--surface-2);
+}
+
+.admin-player-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.admin-player-chevron {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  color: var(--dim);
+  width: 14px;
+  text-align: center;
+  flex-shrink: 0;
+  transition: transform 0.15s, color 0.15s;
+}
+
+.admin-player-card.is-expanded .admin-player-chevron {
+  transform: rotate(90deg);
+  color: var(--accent);
+}
+
+.admin-player-shops-drawer {
+  border-top: 1px solid var(--border);
+  background: rgba(24, 24, 27, 0.65);
+  padding: 10px 14px 12px 34px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-nested-shop-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.admin-nested-shop-row:hover {
+  border-color: var(--border-strong);
+}
+
+.admin-nested-shop-row.is-editing {
+  border-color: var(--accent);
+}
+
+.admin-nested-shop-meta strong {
+  display: block;
+  font-size: 0.88rem;
+}
+
+.admin-nested-shop-meta span {
+  font-size: 0.78rem;
+  color: var(--muted);
+  font-family: var(--mono);
+}

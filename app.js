@@ -1428,6 +1428,18 @@ function resetItemForm(keepSettings = false) {
   cancelEditItemBtn.classList.add("hidden");
 }
 
+let expandedAdminPlayerIds = new Set();
+
+function resolvePlayerMcName(userId, profile = null) {
+  const profMc = String(profile?.mc_username || "").trim();
+  if (profMc) return profMc;
+  const ownedShop = allShops.find((s) => s.owner_id === userId && String(s.mc_username || "").trim());
+  if (ownedShop) return String(ownedShop.mc_username).trim();
+  const postedItem = allItems.find((i) => i.seller_id === userId && String(i.seller_name || "").trim());
+  if (postedItem) return String(postedItem.seller_name).trim();
+  return "";
+}
+
 function renderAdminPage() {
   if (!currentUser || !isAdmin()) {
     adminDeniedBox.classList.remove("hidden");
@@ -1443,13 +1455,16 @@ function renderAdminPage() {
   allProfiles.forEach((p) => {
     if (!p.id) return;
     const handle = p.discord_username || "";
-    const display = p.display_name || handle || p.id;
-    const shopCount = allShops.filter((s) => s.owner_id === p.id).length;
+    const mcName = resolvePlayerMcName(p.id, p);
+    const display = mcName || p.display_name || handle || p.id;
+    const playerShops = allShops.filter((s) => s.owner_id === p.id);
     userDirectory.set(p.id, {
       id: p.id,
+      mcName,
       handle,
       display,
-      shopCount,
+      shops: playerShops,
+      shopCount: playerShops.length,
       isPrimaryAdmin: handle.toLowerCase() === ADMIN_DISCORD_USERNAME
     });
   });
@@ -1458,12 +1473,15 @@ function renderAdminPage() {
     const uid = s.owner_id;
     if (!uid) return;
     if (!userDirectory.has(uid)) {
-      const shopCount = allShops.filter((x) => x.owner_id === uid).length;
+      const playerShops = allShops.filter((x) => x.owner_id === uid);
+      const mcName = resolvePlayerMcName(uid, null);
       userDirectory.set(uid, {
         id: uid,
+        mcName,
         handle: s.owner_discord || "",
-        display: s.mc_username || s.owner_discord || uid,
-        shopCount,
+        display: mcName || s.owner_discord || uid,
+        shops: playerShops,
+        shopCount: playerShops.length,
         isPrimaryAdmin: String(s.owner_discord || "").toLowerCase() === ADMIN_DISCORD_USERNAME
       });
     }
@@ -1471,10 +1489,13 @@ function renderAdminPage() {
 
   grantedAdmins.forEach((a) => {
     if (a.user_id && !userDirectory.has(a.user_id)) {
+      const mcName = resolvePlayerMcName(a.user_id, null);
       userDirectory.set(a.user_id, {
         id: a.user_id,
+        mcName,
         handle: a.discord_username || "",
-        display: a.discord_username || a.user_id,
+        display: mcName || a.discord_username || a.user_id,
+        shops: [],
         shopCount: 0,
         isPrimaryAdmin: false
       });
@@ -1483,24 +1504,33 @@ function renderAdminPage() {
 
   blockedUsers.forEach((b) => {
     if (b.user_id && !userDirectory.has(b.user_id)) {
+      const mcName = resolvePlayerMcName(b.user_id, null);
       userDirectory.set(b.user_id, {
         id: b.user_id,
+        mcName,
         handle: b.discord_username || "",
-        display: b.discord_username || b.user_id,
+        display: mcName || b.discord_username || b.user_id,
+        shops: [],
         shopCount: 0,
         isPrimaryAdmin: false
       });
     }
   });
 
-  const selectableUsers = Array.from(userDirectory.values()).filter((u) => u.id !== currentUser.id);
+  // Sort players so those with shops appear first, alphabetically by MC name
+  const allUsersSorted = Array.from(userDirectory.values()).sort((a, b) => {
+    if ((b.shopCount > 0) !== (a.shopCount > 0)) return b.shopCount > 0 ? 1 : -1;
+    return a.display.localeCompare(b.display);
+  });
+
+  const selectableUsers = allUsersSorted.filter((u) => u.id !== currentUser.id);
   const dropdownOptionsHtml =
-    `<option value="">Select registered user...</option>` +
+    `<option value="">Select MC player...</option>` +
     selectableUsers
       .map((u) => {
-        const handlePart = u.handle && u.handle !== u.display ? ` (@${u.handle})` : "";
+        const discordSub = u.handle && u.handle.toLowerCase() !== u.display.toLowerCase() ? ` (Discord: @${u.handle})` : "";
         const shopsPart = u.shopCount === 0 ? " — no shops" : ` — ${u.shopCount} shop${u.shopCount === 1 ? "" : "s"}`;
-        return `<option value="${escapeHtml(u.id)}">${escapeHtml(u.display)}${escapeHtml(handlePart)}${escapeHtml(shopsPart)}</option>`;
+        return `<option value="${escapeHtml(u.id)}">${escapeHtml(u.display)}${escapeHtml(discordSub)}${escapeHtml(shopsPart)}</option>`;
       })
       .join("");
 
@@ -1516,32 +1546,50 @@ function renderAdminPage() {
     adminGrantUserSelect.value = currentGrantSelectVal;
   }
 
-  // Render full Registered Users Directory
-  const userSearchQ = (adminUserSearch?.value || "").trim().toLowerCase();
-  const filteredUsers = Array.from(userDirectory.values()).filter((u) => {
-    if (!userSearchQ) return true;
-    return [u.display, u.handle, u.id]
+  // Filter players by MC name, Discord handle, UUID, or any of their shop names / plots / coords
+  const searchQ = (adminUserSearch?.value || "").trim().toLowerCase();
+  const filteredUsers = allUsersSorted.filter((u) => {
+    if (!searchQ) return true;
+    const shopText = u.shops
+      .map((s) => [s.shop_name, s.mc_username, s.plot_number, s.coordinates].filter(Boolean).join(" "))
+      .join(" ");
+    return [u.display, u.mcName, u.handle, u.id, shopText]
       .filter(Boolean)
       .join(" ")
       .toLowerCase()
-      .includes(userSearchQ);
+      .includes(searchQ);
   });
 
   if (adminProfilesCount) {
     adminProfilesCount.textContent = `${filteredUsers.length}`;
   }
+  if (adminShopsCount) {
+    adminShopsCount.textContent = `${allShops.length}`;
+  }
 
   if (adminAllUsersList) {
     if (!filteredUsers.length) {
-      adminAllUsersList.innerHTML = `<p class="muted" style="font-size:0.85rem;">No registered users found.</p>`;
+      adminAllUsersList.innerHTML = `<p class="muted" style="font-size:0.85rem;">No players or shops match your search.</p>`;
     } else {
       adminAllUsersList.innerHTML = filteredUsers
         .map((u) => {
           const isSelf = u.id === currentUser.id;
           const granted = isUserGrantedAdminById(u.id);
           const blocked = isUserBlockedById(u.id);
-          const handleLabel = u.handle ? `@${u.handle}` : "No handle";
-          const shopsLabel = `${u.shopCount} shop${u.shopCount === 1 ? "" : "s"}`;
+
+          // Auto-expand if searching specifically matched one of their shops
+          const matchedShopDirectly =
+            searchQ &&
+            u.shops.some((s) =>
+              [s.shop_name, s.plot_number, s.coordinates].filter(Boolean).join(" ").toLowerCase().includes(searchQ)
+            );
+          const isExpanded = expandedAdminPlayerIds.has(u.id) || Boolean(matchedShopDirectly);
+
+          const subParts = [];
+          if (!u.mcName) subParts.push("No MC IGN set");
+          if (u.handle) subParts.push(`Discord: @${u.handle}`);
+          subParts.push(`${u.shopCount} shop${u.shopCount === 1 ? "" : "s"}`);
+
           const badges = [
             u.isPrimaryAdmin ? `<span class="status-tag status-open">Primary Admin</span>` : "",
             !u.isPrimaryAdmin && granted ? `<span class="status-tag status-open">Admin</span>` : "",
@@ -1553,23 +1601,63 @@ function renderAdminPage() {
           const actionsHtml = isSelf
             ? `<span class="muted" style="font-size:0.8rem;">You</span>`
             : `
-              <button type="button" class="btn btn-sm ${granted ? "btn-primary" : "btn-ghost"}" data-dir-toggle-grant="${escapeHtml(u.id)}" data-dir-user-name="${escapeHtml(u.handle || u.display)}">
+              <button type="button" class="btn btn-sm ${granted ? "btn-primary" : "btn-ghost"}" data-dir-toggle-grant="${escapeHtml(u.id)}" data-dir-user-name="${escapeHtml(u.display)}">
                 ${granted ? "Revoke Admin" : "Make Admin"}
               </button>
-              <button type="button" class="btn btn-sm ${blocked ? "btn-primary" : "btn-ghost"}" data-dir-toggle-block="${escapeHtml(u.id)}" data-dir-user-name="${escapeHtml(u.handle || u.display)}">
+              <button type="button" class="btn btn-sm ${blocked ? "btn-primary" : "btn-ghost"}" data-dir-toggle-block="${escapeHtml(u.id)}" data-dir-user-name="${escapeHtml(u.display)}">
                 ${blocked ? "Unblock" : "Block"}
               </button>
             `;
 
+          let drawerHtml = "";
+          if (isExpanded) {
+            if (!u.shops.length) {
+              drawerHtml = `
+                <div class="admin-player-shops-drawer">
+                  <span class="muted" style="font-size:0.82rem;">This player has not created any shops yet.</span>
+                </div>
+              `;
+            } else {
+              const shopsRowsHtml = u.shops
+                .map((s) => {
+                  const plotPart = s.plot_number ? ` · ${s.plot_number}` : "";
+                  const itemCount = allItems.filter((i) => i.shop_id === s.id).length;
+                  const editingClass = selectedAdminShopId === s.id ? "is-editing" : "";
+                  const hallTag = isPublicHall(s) ? ` <span class="status-tag status-hall">Public Hall</span>` : "";
+                  return `
+                    <div class="admin-nested-shop-row ${editingClass}">
+                      <div class="admin-nested-shop-meta">
+                        <strong>${escapeHtml(s.shop_name)} <span class="qty-tag">${itemCount} item${itemCount === 1 ? "" : "s"}</span>${hallTag}</strong>
+                        <span>IGN: ${escapeHtml(s.mc_username)}${escapeHtml(plotPart)} · Loc: ${escapeHtml(s.coordinates)}</span>
+                      </div>
+                      <div class="admin-row-actions">
+                        <button type="button" class="btn btn-sm btn-ghost" data-admin-edit-shop="${escapeHtml(s.id)}">Edit / Items</button>
+                        <button type="button" class="btn btn-sm btn-ghost" data-admin-pin-shop="${escapeHtml(s.id)}">Move Pin</button>
+                        <button type="button" class="btn btn-sm btn-danger" data-admin-delete-shop="${escapeHtml(s.id)}">Remove Shop</button>
+                      </div>
+                    </div>
+                  `;
+                })
+                .join("");
+              drawerHtml = `<div class="admin-player-shops-drawer">${shopsRowsHtml}</div>`;
+            }
+          }
+
           return `
-            <div class="admin-row">
-              <div class="admin-row-meta">
-                <strong>${escapeHtml(u.display)} ${badges}</strong>
-                <span>${escapeHtml(handleLabel)} · ${escapeHtml(shopsLabel)} · ID: ${escapeHtml(u.id)}</span>
+            <div class="admin-player-card ${isExpanded ? "is-expanded" : ""}">
+              <div class="admin-player-header" data-toggle-admin-player="${escapeHtml(u.id)}" title="Click to view ${escapeHtml(u.display)}'s shops">
+                <div class="admin-player-left">
+                  <span class="admin-player-chevron">&#9654;</span>
+                  <div class="admin-row-meta">
+                    <strong>${escapeHtml(u.display)} ${badges}</strong>
+                    <span>${escapeHtml(subParts.join(" · "))}</span>
+                  </div>
+                </div>
+                <div class="admin-row-actions">
+                  ${actionsHtml}
+                </div>
               </div>
-              <div class="admin-row-actions">
-                ${actionsHtml}
-              </div>
+              ${drawerHtml}
             </div>
           `;
         })
@@ -1578,18 +1666,20 @@ function renderAdminPage() {
   }
 
   if (!grantedAdmins.length) {
-    adminUsersList.innerHTML = `<p class="muted" style="font-size:0.84rem;">Primary admin: <code>the.acidic</code>. No extra granted admins yet.</p>`;
+    adminUsersList.innerHTML = `<p class="muted" style="font-size:0.82rem;">Primary admin: <code>the.acidic</code>. No extra granted admins.</p>`;
   } else {
     adminUsersList.innerHTML = grantedAdmins
       .map((a) => {
+        const entry = userDirectory.get(a.user_id);
+        const label = entry?.display || a.discord_username || a.user_id;
         return `
           <div class="admin-row">
             <div class="admin-row-meta">
-              <strong>${escapeHtml(a.discord_username || a.user_id)} <span class="status-tag status-open">Admin</span></strong>
-              <span>ID: ${escapeHtml(a.user_id)}${a.granted_by ? ` · Granted by ${escapeHtml(a.granted_by)}` : ""}</span>
+              <strong>${escapeHtml(label)} <span class="status-tag status-open">Admin</span></strong>
+              <span>ID: ${escapeHtml(a.user_id)}</span>
             </div>
             <div class="admin-row-actions">
-              <button type="button" class="btn btn-sm btn-danger" data-revoke-admin="${escapeHtml(a.user_id)}">Revoke Admin</button>
+              <button type="button" class="btn btn-sm btn-danger" data-revoke-admin="${escapeHtml(a.user_id)}">Revoke</button>
             </div>
           </div>
         `;
@@ -1598,63 +1688,21 @@ function renderAdminPage() {
   }
 
   if (!blockedUsers.length) {
-    adminBlockedList.innerHTML = `<p class="muted" style="font-size:0.84rem;">No users are currently blocked from adding shops.</p>`;
+    adminBlockedList.innerHTML = `<p class="muted" style="font-size:0.82rem;">No blocked players.</p>`;
   } else {
     adminBlockedList.innerHTML = blockedUsers
       .map((b) => {
+        const entry = userDirectory.get(b.user_id);
+        const label = entry?.display || b.discord_username || b.user_id;
         const reasonText = b.reason ? ` · ${b.reason}` : "";
         return `
           <div class="admin-row">
             <div class="admin-row-meta">
-              <strong>${escapeHtml(b.discord_username || b.user_id)}</strong>
+              <strong>${escapeHtml(label)}</strong>
               <span>ID: ${escapeHtml(b.user_id)}${escapeHtml(reasonText)}</span>
             </div>
             <div class="admin-row-actions">
               <button type="button" class="btn btn-sm btn-ghost" data-unblock-user="${escapeHtml(b.user_id)}">Unblock</button>
-            </div>
-          </div>
-        `;
-      })
-      .join("");
-  }
-
-  const q = adminShopSearch.value.trim().toLowerCase();
-  const filteredShops = allShops.filter((s) => {
-    if (!q) return true;
-    return [s.shop_name, s.mc_username, s.owner_discord, s.coordinates, s.plot_number, s.owner_id]
-      .filter(Boolean)
-      .join(" ")
-      .toLowerCase()
-      .includes(q);
-  });
-
-  adminShopsCount.textContent = `${filteredShops.length}`;
-
-  if (!filteredShops.length) {
-    adminShopsList.innerHTML = `<p class="muted" style="font-size:0.85rem;">No shops match your search.</p>`;
-  } else {
-    adminShopsList.innerHTML = filteredShops
-      .map((s) => {
-        const ownerId = s.owner_id || s.id;
-        const userBlocked = isUserBlockedById(ownerId);
-        const plotPart = s.plot_number ? ` · ${s.plot_number}` : "";
-        const itemCount = allItems.filter((i) => i.shop_id === s.id).length;
-        return `
-          <div class="admin-row">
-            <div class="admin-row-meta">
-              <strong>${escapeHtml(s.shop_name)} <span class="qty-tag">${itemCount} items</span></strong>
-              <span>Owner: ${escapeHtml(s.mc_username)}${escapeHtml(plotPart)} · Loc: ${escapeHtml(s.coordinates)}</span>
-            </div>
-            <div class="admin-row-actions">
-              <button type="button" class="btn btn-sm btn-ghost" data-admin-edit-shop="${escapeHtml(s.id)}">Edit / Items</button>
-              <button type="button" class="btn btn-sm btn-ghost" data-admin-pin-shop="${escapeHtml(s.id)}">Move Pin</button>
-              <button type="button" class="btn btn-sm ${isUserGrantedAdminById(ownerId) ? "btn-primary" : "btn-ghost"}" data-admin-toggle-grant="${escapeHtml(ownerId)}" data-admin-grant-name="${escapeHtml(s.mc_username || s.owner_discord || ownerId)}">
-                ${isUserGrantedAdminById(ownerId) ? "Revoke Admin" : "Make Admin"}
-              </button>
-              <button type="button" class="btn btn-sm ${userBlocked ? "btn-primary" : "btn-ghost"}" data-admin-toggle-block="${escapeHtml(ownerId)}" data-admin-block-name="${escapeHtml(s.mc_username || s.owner_discord || ownerId)}">
-                ${userBlocked ? "Unblock User" : "Block User"}
-              </button>
-              <button type="button" class="btn btn-sm btn-danger" data-admin-delete-shop="${escapeHtml(s.id)}">Remove Shop</button>
             </div>
           </div>
         `;
@@ -2094,19 +2142,82 @@ if (adminUserSearch) {
 }
 if (adminAllUsersList) {
   adminAllUsersList.addEventListener("click", async (e) => {
-    const grantUid = e.target.dataset.dirToggleGrant;
-    const blockUid = e.target.dataset.dirToggleBlock;
-    const userName = e.target.dataset.dirUserName || "";
-
-    if (grantUid) {
+    const grantBtn = e.target.closest("[data-dir-toggle-grant]");
+    if (grantBtn) {
+      e.stopPropagation();
+      const grantUid = grantBtn.dataset.dirToggleGrant;
+      const userName = grantBtn.dataset.dirUserName || "";
       const currentlyGranted = isUserGrantedAdminById(grantUid);
       await setUserAdmin(grantUid, !currentlyGranted, userName);
       return;
     }
 
-    if (blockUid) {
+    const blockBtn = e.target.closest("[data-dir-toggle-block]");
+    if (blockBtn) {
+      e.stopPropagation();
+      const blockUid = blockBtn.dataset.dirToggleBlock;
+      const userName = blockBtn.dataset.dirUserName || "";
       const currentlyBlocked = isUserBlockedById(blockUid);
       await setUserBlocked(blockUid, !currentlyBlocked, userName);
+      return;
+    }
+
+    const editShopBtn = e.target.closest("[data-admin-edit-shop]");
+    if (editShopBtn) {
+      e.stopPropagation();
+      openAdminShopEditor(editShopBtn.dataset.adminEditShop, true);
+      renderAdminPage();
+      return;
+    }
+
+    const pinShopBtn = e.target.closest("[data-admin-pin-shop]");
+    if (pinShopBtn) {
+      e.stopPropagation();
+      const shop = allShops.find((s) => s.id === pinShopBtn.dataset.adminPinShop);
+      if (!shop) return;
+      navigate("map");
+      if (window.SummitMap) {
+        syncMapData();
+        window.SummitMap.startPinPlacement(
+          shop,
+          async (shopId, coords) => {
+            await saveShopPin(shopId, coords);
+            navigate("admin");
+          },
+          () => {
+            navigate("admin");
+          }
+        );
+      }
+      return;
+    }
+
+    const delShopBtn = e.target.closest("[data-admin-delete-shop]");
+    if (delShopBtn) {
+      e.stopPropagation();
+      const deleteShopIdBtn = delShopBtn.dataset.adminDeleteShop;
+      if (!confirm("Admin: Remove this shop and all of its listed items?")) return;
+      const { error } = await sb.from("shops").delete().eq("id", deleteShopIdBtn);
+      if (error) return showToast("Failed to remove shop: " + error.message);
+      if (selectedAdminShopId === deleteShopIdBtn) {
+        selectedAdminShopId = null;
+        adminShopEditorBox.classList.add("hidden");
+      }
+      await loadData();
+      showToast("Shop removed.");
+      return;
+    }
+
+    const playerHeader = e.target.closest("[data-toggle-admin-player]");
+    if (playerHeader) {
+      const uid = playerHeader.dataset.toggleAdminPlayer;
+      if (!uid) return;
+      if (expandedAdminPlayerIds.has(uid)) {
+        expandedAdminPlayerIds.delete(uid);
+      } else {
+        expandedAdminPlayerIds.add(uid);
+      }
+      renderAdminPage();
     }
   });
 }

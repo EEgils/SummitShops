@@ -666,107 +666,107 @@
         <div class="page-header">
           <div>
             <h1>Admin Control</h1>
-            <p class="muted">Manage all shops, listings, locations, and shop creation blocks.</p>
+            <p class="muted">Click any player to inspect and manage their shops, or search across all players and shops.</p>
           </div>
         </div>
 
-        <!-- Grant / Revoke Admin Access -->
-        <div class="panel admin-block-card">
-          <div class="panel-header">
-            <div>
-              <h2>Grant Admin Access</h2>
-              <p class="muted">Select any signed-in user (even with no shops) or paste their User UUID to grant or revoke admin powers.</p>
+        <!-- Compact 2-Column Permissions & Bans Row -->
+        <div class="admin-top-grid">
+          <!-- Grant / Revoke Admin Access -->
+          <div class="panel admin-block-card">
+            <div class="panel-header">
+              <div>
+                <h2>Admin Access</h2>
+                <p class="muted">Grant or revoke admin powers by MC player or UUID.</p>
+              </div>
             </div>
+
+            <form id="adminGrantForm" class="admin-compact-form">
+              <select id="adminGrantUserSelect" aria-label="Select Player to Grant Admin">
+                <option value="">Select player...</option>
+              </select>
+              <div class="form-grid-2">
+                <input
+                  type="text"
+                  id="adminGrantUserIdInput"
+                  placeholder="Or User UUID..."
+                  autocomplete="off"
+                />
+                <input
+                  type="text"
+                  id="adminGrantLabelInput"
+                  maxlength="60"
+                  placeholder="MC / label (optional)..."
+                  autocomplete="off"
+                />
+              </div>
+              <button type="submit" class="btn btn-sm btn-primary">Make Admin</button>
+            </form>
+
+            <div id="adminUsersList" class="admin-list" style="margin-top: 12px;"></div>
           </div>
 
-          <form id="adminGrantForm" class="admin-block-form">
-            <select id="adminGrantUserSelect" aria-label="Select User to Grant Admin">
-              <option value="">Select registered user...</option>
-            </select>
-            <input
-              type="text"
-              id="adminGrantUserIdInput"
-              placeholder="Or paste User UUID..."
-              autocomplete="off"
-            />
-            <input
-              type="text"
-              id="adminGrantLabelInput"
-              maxlength="60"
-              placeholder="Discord username / label (optional)..."
-              autocomplete="off"
-            />
-            <button type="submit" class="btn btn-primary">Make Admin</button>
-          </form>
-
-          <div id="adminUsersList" class="admin-list" style="margin-top: 14px;"></div>
-        </div>
-
-        <!-- Block User From Adding Shops -->
-        <div class="panel admin-block-card">
-          <div class="panel-header">
-            <div>
-              <h2>Block User From Adding Shops</h2>
-              <p class="muted">Select a player's shop or enter their Owner UUID to block or unblock them.</p>
+          <!-- Block User From Adding Shops -->
+          <div class="panel admin-block-card">
+            <div class="panel-header">
+              <div>
+                <h2>Blocked Players</h2>
+                <p class="muted">Prevent a player from creating or editing shops.</p>
+              </div>
             </div>
+
+            <form id="adminBlockForm" class="admin-compact-form">
+              <select id="adminBlockUserSelect" aria-label="Player">
+                <option value="">Select player...</option>
+              </select>
+              <div class="form-grid-2">
+                <input
+                  type="text"
+                  id="adminBlockUserIdInput"
+                  placeholder="Or User UUID..."
+                  autocomplete="off"
+                />
+                <input
+                  type="text"
+                  id="adminBlockReasonInput"
+                  maxlength="120"
+                  placeholder="Reason (optional)..."
+                  autocomplete="off"
+                />
+              </div>
+              <button type="submit" class="btn btn-sm btn-danger">Block Player</button>
+            </form>
+
+            <div id="adminBlockedList" class="admin-list" style="margin-top: 12px;"></div>
           </div>
-
-          <form id="adminBlockForm" class="admin-block-form">
-            <select id="adminBlockUserSelect" aria-label="Player">
-              <option value="">Select registered user...</option>
-            </select>
-            <input
-              type="text"
-              id="adminBlockUserIdInput"
-              placeholder="Or paste Owner UUID..."
-              autocomplete="off"
-            />
-            <input
-              type="text"
-              id="adminBlockReasonInput"
-              maxlength="120"
-              placeholder="Reason (optional)..."
-              autocomplete="off"
-            />
-            <button type="submit" class="btn btn-danger">Block User</button>
-          </form>
-
-          <div id="adminBlockedList" class="admin-list" style="margin-top: 14px;"></div>
         </div>
 
-        <!-- Registered Users Directory (includes users with 0 shops) -->
+        <!-- Players & Their Shops (Click player to expand/view their shops) -->
         <div class="panel" style="margin-top: 20px;">
           <div class="panel-header">
             <div>
-              <h2>Registered Users (<span id="adminProfilesCount">0</span>)</h2>
-              <p class="muted">All users who have signed in — grant admin or block even if they have no shop.</p>
+              <h2>Players &amp; Shops (<span id="adminProfilesCount">0</span> players &middot; <span id="adminShopsCount">0</span> shops)</h2>
+              <p class="muted">Click a player row to view and manage their shops. Search filters both MC player names and shop names.</p>
             </div>
-            <input
-              type="text"
-              id="adminUserSearch"
-              class="inline-search"
-              placeholder="Search user by Discord name or ID..."
-              autocomplete="off"
-            />
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+              <input
+                type="text"
+                id="adminUserSearch"
+                class="inline-search"
+                placeholder="Search MC player, shop, plot..."
+                autocomplete="off"
+              />
+              <input
+                type="text"
+                id="adminShopSearch"
+                class="hidden"
+                aria-hidden="true"
+              />
+            </div>
           </div>
 
           <div id="adminAllUsersList" class="admin-list"></div>
-        </div>
-
-        <!-- All Shops Management -->
-        <div class="panel" style="margin-top: 20px;">
-          <div class="panel-header">
-            <h2>All Shops (<span id="adminShopsCount">0</span>)</h2>
-            <input
-              type="text"
-              id="adminShopSearch"
-              class="inline-search"
-              placeholder="Search any shop, plot, or owner..."
-              autocomplete="off"
-            />
-          </div>
-
-          <div id="adminShopsList" class="admin-list"></div>
+          <div id="adminShopsList" class="hidden" aria-hidden="true"></div>
         </div>
 
         <!-- Full Shop & Stock Editor (Admin) -->
