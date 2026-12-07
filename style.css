@@ -2065,3 +2065,80 @@ textarea:focus {
   color: var(--muted);
   font-family: var(--mono);
 }
+
+
+/* Admin Floating Shop Editor Modal */
+.admin-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(9, 9, 11, 0.78);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.admin-modal-window {
+  width: 100%;
+  max-width: 960px;
+  max-height: 90vh;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: adminModalPop 0.14s ease-out;
+}
+
+@keyframes adminModalPop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.admin-modal-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.admin-modal-topbar h2 {
+  font-size: 1.08rem;
+  font-weight: 700;
+}
+
+.admin-modal-body {
+  padding: 18px 20px 24px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+@media (max-width: 640px) {
+  .admin-modal-backdrop {
+    padding: 10px;
+  }
+
+  .admin-modal-window {
+    max-height: 94vh;
+  }
+
+  .admin-modal-body {
+    padding: 14px;
+  }
+}

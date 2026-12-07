@@ -1716,7 +1716,7 @@ function renderAdminPage() {
       openAdminShopEditor(activeShop.id, false);
     } else {
       selectedAdminShopId = null;
-      adminShopEditorBox.classList.add("hidden");
+      setAdminEditorModalOpen(false);
     }
   }
 }
@@ -1965,12 +1965,24 @@ function renderAdminShopStockList(shopId) {
     .join("");
 }
 
+
+function setAdminEditorModalOpen(isOpen) {
+  const backdrop = document.getElementById("adminShopEditorBackdrop");
+  if (!backdrop) return;
+  backdrop.classList.toggle("hidden", !isOpen);
+  document.body.style.overflow = isOpen ? "hidden" : "";
+  if (isOpen) {
+    const bodyEl = backdrop.querySelector(".admin-modal-body");
+    if (bodyEl) bodyEl.scrollTop = 0;
+  }
+}
+
 function openAdminShopEditor(shopId, focusForm = true) {
   const shop = allShops.find((s) => s.id === shopId);
   if (!shop) return;
   selectedAdminShopId = shop.id;
 
-  adminShopEditorBox.classList.remove("hidden");
+  setAdminEditorModalOpen(true);
   adminEditShopHeading.textContent = `Shop Details — ${shop.shop_name}`;
   const subEl = document.getElementById("adminEditShopSub");
   if (subEl) {
@@ -2011,7 +2023,7 @@ function openAdminShopEditor(shopId, focusForm = true) {
   renderAdminShopStockList(shop.id);
 
   if (focusForm) {
-    adminShopEditorBox.scrollIntoView({ behavior: "smooth" });
+    setAdminEditorModalOpen(true);
   }
 }
 
@@ -2201,7 +2213,7 @@ if (adminAllUsersList) {
       if (error) return showToast("Failed to remove shop: " + error.message);
       if (selectedAdminShopId === deleteShopIdBtn) {
         selectedAdminShopId = null;
-        adminShopEditorBox.classList.add("hidden");
+        setAdminEditorModalOpen(false);
       }
       await loadData();
       showToast("Shop removed.");
@@ -2224,7 +2236,27 @@ if (adminAllUsersList) {
 
 adminCloseEditorBtn.addEventListener("click", () => {
   selectedAdminShopId = null;
-  adminShopEditorBox.classList.add("hidden");
+  setAdminEditorModalOpen(false);
+  renderAdminPage();
+});
+
+document.getElementById("adminShopEditorBackdrop")?.addEventListener("mousedown", (e) => {
+  if (e.target.id === "adminShopEditorBackdrop") {
+    selectedAdminShopId = null;
+    setAdminEditorModalOpen(false);
+    renderAdminPage();
+  }
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && selectedAdminShopId) {
+    const backdrop = document.getElementById("adminShopEditorBackdrop");
+    if (backdrop && !backdrop.classList.contains("hidden")) {
+      selectedAdminShopId = null;
+      setAdminEditorModalOpen(false);
+      renderAdminPage();
+    }
+  }
 });
 
 adminShopEditForm.addEventListener("submit", async (e) => {
@@ -2323,7 +2355,7 @@ adminShopsList.addEventListener("click", async (e) => {
     if (error) return showToast("Failed to remove shop: " + error.message);
     if (selectedAdminShopId === deleteShopIdBtn) {
       selectedAdminShopId = null;
-      adminShopEditorBox.classList.add("hidden");
+      setAdminEditorModalOpen(false);
     }
     await loadData();
     showToast("Shop removed.");

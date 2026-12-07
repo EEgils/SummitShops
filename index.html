@@ -769,16 +769,18 @@
           <div id="adminShopsList" class="hidden" aria-hidden="true"></div>
         </div>
 
-        <!-- Full Shop & Stock Editor (Admin) -->
-        <div id="adminShopEditorBox" class="admin-full-editor hidden">
-          <div class="panel">
-            <div class="panel-header">
+        <!-- Full Shop & Stock Editor Modal (Admin) -->
+        <div id="adminShopEditorBackdrop" class="admin-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="adminEditShopHeading">
+          <div id="adminShopEditorBox" class="admin-modal-window">
+            <div class="admin-modal-topbar">
               <div>
                 <h2 id="adminEditShopHeading">Edit Shop</h2>
                 <p class="muted" id="adminEditShopSub">Full shop &amp; stock controls for this shop</p>
               </div>
-              <button type="button" class="btn btn-sm btn-ghost" id="adminCloseEditorBtn">Close Editor</button>
+              <button type="button" class="btn btn-sm btn-ghost" id="adminCloseEditorBtn" title="Close (Esc)">&times; Close</button>
             </div>
+            <div class="admin-modal-body">
+          <div class="panel">
 
             <form id="adminShopEditForm" class="form-stack">
               <input type="hidden" id="adminEditShopId" value="" />
@@ -1091,6 +1093,8 @@
             </div>
 
             <div id="adminShopItemsList" class="manage-items-list"></div>
+          </div>
+            </div>
           </div>
         </div>
       </div>
