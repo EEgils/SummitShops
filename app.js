@@ -3040,9 +3040,218 @@ function renderRecentPriceChips() {
     .join("");
 }
 
+
+const VANILLA_CATALOG_CACHE_KEY = "summitshops_vanilla_icon_catalog_v1";
+let vanillaIconCatalog = [];
+let vanillaCatalogPromise = null;
+
+function formatCatalogLabel(slug) {
+  return String(slug || "")
+    .split("_")
+    .filter(Boolean)
+    .map((w) => w[0].toUpperCase() + w.slice(1))
+    .join(" ");
+}
+
+async function ensureVanillaIconCatalog() {
+  if (vanillaIconCatalog.length > 0) return vanillaIconCatalog;
+  if (vanillaCatalogPromise) return vanillaCatalogPromise;
+
+  vanillaCatalogPromise = (async () => {
+    try {
+      const cached = JSON.parse(localStorage.getItem(VANILLA_CATALOG_CACHE_KEY) || "null");
+      if (Array.isArray(cached) && cached.length > 500) {
+        vanillaIconCatalog = cached;
+        return vanillaIconCatalog;
+      }
+    } catch {}
+
+    try {
+      // Fetch full list of all vanilla Minecraft items from PrismarineJS minecraft-data (1.21.4 / latest)
+      const res = await fetch("https://cdn.jsdelivr.net/npm/minecraft-data@latest/minecraft-data/data/pc/1.21.4/items.json");
+      if (res.ok) {
+        const itemsJson = await res.json();
+        if (Array.isArray(itemsJson) && itemsJson.length > 0) {
+          vanillaIconCatalog = itemsJson
+            .map((it) => ({
+              slug: String(it.name || "").trim(),
+              label: String(it.displayName || formatCatalogLabel(it.name)).trim()
+            }))
+            .filter((x) => x.slug && x.slug !== "air");
+          try {
+            localStorage.setItem(VANILLA_CATALOG_CACHE_KEY, JSON.stringify(vanillaIconCatalog));
+          } catch {}
+          return vanillaIconCatalog;
+        }
+      }
+    } catch {}
+
+    // Fallback to mc-icons file manifest if needed
+    try {
+      const res2 = await fetch("https://data.jsdelivr.com/v1/packages/gh/Krutoy242/mc-icons@master/flat");
+      if (res2.ok) {
+        const pkg = await res2.json();
+        const files = Array.isArray(pkg?.files) ? pkg.files : [];
+        const slugs = files
+          .map((f) => String(f.name || ""))
+          .filter((n) => n.startsWith("/i/") && n.endsWith(".png"))
+          .map((n) => n.slice(3, -4))
+          .filter(Boolean);
+        if (slugs.length > 0) {
+          vanillaIconCatalog = Array.from(new Set(slugs)).map((slug) => ({
+            slug,
+            label: formatCatalogLabel(slug)
+          }));
+          try {
+            localStorage.setItem(VANILLA_CATALOG_CACHE_KEY, JSON.stringify(vanillaIconCatalog));
+          } catch {}
+          return vanillaIconCatalog;
+        }
+      }
+    } catch {}
+
+    return vanillaIconCatalog;
+  })();
+
+  return vanillaCatalogPromise;
+}
+
+function attachCustomIconAutocomplete(inputEl, dropdownEl, getPreviewFn) {
+  if (!inputEl || !dropdownEl) return;
+  let activeIdx = -1;
+
+  const hide = () => {
+    activeIdx = -1;
+    dropdownEl.innerHTML = "";
+    dropdownEl.classList.add("hidden");
+  };
+
+  const render = async () => {
+    const rawQuery = inputEl.value.trim();
+    if (!rawQuery) {
+      hide();
+      return;
+    }
+    const q = rawQuery.toLowerCase();
+    const qSlug = q.replace(/\s+/g, "_");
+
+    const catalog = await ensureVanillaIconCatalog();
+    // Re-check input value in case user cleared it while catalog loaded
+    if (inputEl.value.trim().toLowerCase() !== q) return;
+
+    // Combine full vanilla Minecraft item list + any custom icon slugs already used in database
+    const seen = new Set();
+    const pool = [];
+
+    for (const item of allItems || []) {
+      const ci = getItemCustomIcon(item);
+      if (ci && !seen.has(ci.toLowerCase())) {
+        seen.add(ci.toLowerCase());
+        pool.push({ slug: ci, label: formatCatalogLabel(ci) });
+      }
+    }
+    for (const entry of catalog) {
+      if (!seen.has(entry.slug)) {
+        seen.add(entry.slug);
+        pool.push(entry);
+      }
+    }
+
+    const matches = pool.filter(
+      (e) => e.slug.includes(qSlug) || e.label.toLowerCase().includes(q)
+    );
+
+    if (!matches.length) {
+      hide();
+      return;
+    }
+
+    matches.sort((a, b) => {
+      const aExact = a.slug === qSlug || a.label.toLowerCase() === q ? 0 : 1;
+      const bExact = b.slug === qSlug || b.label.toLowerCase() === q ? 0 : 1;
+      if (aExact !== bExact) return aExact - bExact;
+      const aStarts = a.slug.startsWith(qSlug) || a.label.toLowerCase().startsWith(q) ? 0 : 1;
+      const bStarts = b.slug.startsWith(qSlug) || b.label.toLowerCase().startsWith(q) ? 0 : 1;
+      if (aStarts !== bStarts) return aStarts - bStarts;
+      return a.label.localeCompare(b.label);
+    });
+
+    activeIdx = -1;
+    dropdownEl.innerHTML = matches
+      .slice(0, 4)
+      .map(
+        (m, idx) => `<button type="button" class="item-suggest-option" data-icon-opt-idx="${idx}" data-icon-slug="${escapeHtml(m.slug)}">
+          <span class="custom-icon-opt-left">
+            ${externalItemIconHtml(m.slug, "item-row-icon", "", m.slug, false)}
+            <span>${escapeHtml(m.label)}</span>
+          </span>
+          <span class="item-suggest-meta">${escapeHtml(m.slug)}</span>
+        </button>`
+      )
+      .join("");
+    dropdownEl.classList.remove("hidden");
+  };
+
+  inputEl.addEventListener("input", render);
+
+  inputEl.addEventListener("keydown", (e) => {
+    if (dropdownEl.classList.contains("hidden")) return;
+    const opts = Array.from(dropdownEl.querySelectorAll("[data-icon-slug]"));
+    if (!opts.length) return;
+
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      activeIdx = (activeIdx + 1) % opts.length;
+      opts.forEach((o, i) => o.classList.toggle("active", i === activeIdx));
+      opts[activeIdx].scrollIntoView({ block: "nearest" });
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      activeIdx = (activeIdx - 1 + opts.length) % opts.length;
+      opts.forEach((o, i) => o.classList.toggle("active", i === activeIdx));
+      opts[activeIdx].scrollIntoView({ block: "nearest" });
+    } else if (e.key === "Enter" && activeIdx >= 0 && opts[activeIdx]) {
+      e.preventDefault();
+      inputEl.value = opts[activeIdx].dataset.iconSlug;
+      hide();
+      if (typeof getPreviewFn === "function") getPreviewFn();
+    } else if (e.key === "Escape") {
+      hide();
+    }
+  });
+
+  dropdownEl.addEventListener("mousedown", (e) => {
+    const opt = e.target.closest("[data-icon-slug]");
+    if (!opt) return;
+    e.preventDefault();
+    inputEl.value = opt.dataset.iconSlug;
+    hide();
+    if (typeof getPreviewFn === "function") getPreviewFn();
+  });
+
+  inputEl.addEventListener("blur", () => {
+    setTimeout(hide, 120);
+  });
+}
+
 function initItemAutocomplete() {
   hideItemSuggestions();
   renderRecentPriceChips();
+  ensureVanillaIconCatalog();
+  attachCustomIconAutocomplete(
+    inputItemCustomIcon,
+    document.getElementById("inputItemCustomIconDropdown"),
+    () => updateItemIconPreview(inputItemName, inputItemCustomIcon, inputItemIconPreview, inputItemCategory)
+  );
+  attachCustomIconAutocomplete(
+    document.getElementById("adminInputItemCustomIcon"),
+    document.getElementById("adminInputItemCustomIconDropdown"),
+    () => updateItemIconPreview(
+      document.getElementById("adminInputItemName"),
+      document.getElementById("adminInputItemCustomIcon"),
+      document.getElementById("adminInputItemIconPreview"),
+      document.getElementById("adminInputItemCategory")
+    )
+  );
 }
 
 if (recentPriceBar) {

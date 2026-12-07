@@ -1901,3 +1901,23 @@ textarea:focus {
 .set-icon-badge-btn:hover {
   background: rgba(234, 179, 8, 0.14) !important;
 }
+
+
+.custom-icon-dropdown {
+  max-height: 140px;
+}
+
+.custom-icon-opt-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.custom-icon-opt-left img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  flex-shrink: 0;
+}
