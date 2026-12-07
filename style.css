@@ -2142,3 +2142,410 @@ textarea:focus {
     padding: 14px;
   }
 }
+
+
+/* ============================================================
+   MOBILE VIEW OPTIMIZATIONS (<= 768px & <= 480px)
+   Desktop (> 768px) remains 100% identical.
+   ============================================================ */
+
+@media (max-width: 768px) {
+  html,
+  body {
+    overflow-x: hidden;
+  }
+
+  .container {
+    padding: 0 14px;
+  }
+
+  /* Sticky two-row mobile header: brand + user on row 1, horizontally scrollable nav on row 2 */
+  .topbar-inner {
+    height: auto;
+    flex-wrap: wrap;
+    padding: 10px 0 8px;
+    gap: 8px;
+  }
+
+  .topbar-left {
+    display: contents;
+  }
+
+  .brand {
+    order: 1;
+    font-size: 0.98rem;
+  }
+
+  .topbar-right {
+    order: 2;
+    margin-left: auto;
+  }
+
+  .nav-links {
+    order: 3;
+    flex: 0 0 100%;
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 4px 0 2px;
+    border-top: 1px solid var(--border);
+    gap: 4px;
+  }
+
+  .nav-links::-webkit-scrollbar {
+    display: none;
+  }
+
+  .nav-link {
+    flex-shrink: 0;
+    padding: 7px 12px;
+    font-size: 0.85rem;
+  }
+
+  /* Prevent iOS auto-zoom on form inputs (requires >= 16px) */
+  input[type="text"],
+  input[type="number"],
+  input[type="url"],
+  select,
+  textarea {
+    font-size: 16px;
+  }
+
+  .page-shell {
+    padding-top: 18px;
+    padding-bottom: 56px;
+  }
+
+  /* Hero & Home */
+  .hero {
+    padding: 20px 0 26px;
+    margin-bottom: 24px;
+  }
+
+  .hero-sub {
+    font-size: 0.92rem;
+    margin-bottom: 18px;
+  }
+
+  .hero-search {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .hero-search .btn {
+    width: 100%;
+    padding: 11px 14px;
+  }
+
+  .category-pills {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 4px;
+  }
+
+  .category-pills::-webkit-scrollbar {
+    display: none;
+  }
+
+  .pill {
+    flex-shrink: 0;
+  }
+
+  /* Market & Shops toolbars */
+  .toolbar {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .toolbar-search {
+    flex: 1 1 auto;
+    width: 100%;
+  }
+
+  .toolbar-selects {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .toolbar-selects select {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .toolbar-selects select:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .inline-search {
+    width: 100%;
+  }
+
+  .item-grid,
+  .shop-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  /* Shop detail banner on Market filter */
+  .shop-detail-banner {
+    padding: 12px;
+    gap: 12px;
+  }
+
+  .shop-detail-main {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .shop-detail-img {
+    width: 100%;
+    height: 150px;
+  }
+
+  #clearShopFilterBtn {
+    width: 100%;
+  }
+
+  /* 3D Map mobile layout */
+  .map-header {
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .map-toolbar {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .map-search-input {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+
+  .map-viewport {
+    height: 62vh;
+    min-height: 360px;
+  }
+
+  .map-shop-popup {
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    width: auto;
+    max-width: none;
+    padding: 12px;
+  }
+
+  .popup-shop-img {
+    height: 96px;
+  }
+
+  .popup-actions {
+    flex-wrap: wrap;
+  }
+
+  .popup-actions .btn {
+    flex: 1 1 auto;
+  }
+
+  .pin-mode-banner {
+    padding: 10px 12px;
+  }
+
+  .pin-mode-actions {
+    width: 100%;
+  }
+
+  .pin-mode-actions .btn {
+    flex: 1;
+  }
+
+  /* Profile header & IGN bar */
+  .profile-banner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding-bottom: 18px;
+    margin-bottom: 18px;
+  }
+
+  .profile-ign-bar {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .profile-ign-field {
+    flex: 1;
+  }
+
+  .profile-ign-field input {
+    width: 100%;
+  }
+
+  .profile-actions {
+    width: 100%;
+  }
+
+  .profile-actions .btn {
+    flex: 1;
+  }
+
+  .profile-layout {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .panel {
+    padding: 14px;
+  }
+
+  .sub-form {
+    padding: 12px;
+  }
+
+  .form-grid-2,
+  .form-grid-3,
+  .coords-split-group {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .form-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .form-footer .btn {
+    width: 100%;
+  }
+
+  .item-mode-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .mode-tab {
+    text-align: center;
+    padding: 8px 8px;
+    font-size: 0.78rem;
+  }
+
+  .custom-icon-label-line {
+    white-space: normal;
+    flex-wrap: wrap;
+  }
+
+  /* Stock management rows (Profile & Admin) */
+  .manage-item-row {
+    grid-template-columns: 1fr;
+    align-items: stretch;
+    gap: 10px;
+    padding: 10px;
+  }
+
+  .manage-item-info strong {
+    white-space: normal;
+    word-break: break-word;
+  }
+
+  .manage-item-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+
+  .inline-fields-editor {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr auto;
+    gap: 6px;
+  }
+
+  .inline-qty-input,
+  .inline-price-input,
+  .inline-currency-input {
+    width: 100% !important;
+    font-size: 14px !important;
+    padding: 4px 6px !important;
+  }
+
+  .manage-item-actions > .btn {
+    flex: 1 1 auto;
+  }
+
+  /* Admin panel & modal on mobile */
+  .admin-player-header {
+    padding: 10px 12px;
+  }
+
+  .admin-player-shops-drawer {
+    padding: 8px 10px 10px 16px;
+  }
+
+  .admin-nested-shop-row,
+  .admin-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .admin-row-actions {
+    width: 100%;
+  }
+
+  .admin-row-actions .btn {
+    flex: 1 1 auto;
+  }
+
+  .admin-modal-backdrop {
+    padding: 8px;
+    align-items: flex-end;
+  }
+
+  .admin-modal-window {
+    max-height: 92vh;
+    border-radius: 12px 12px 8px 8px;
+  }
+
+  .admin-modal-topbar {
+    padding: 12px 14px;
+  }
+
+  .admin-modal-body {
+    padding: 12px;
+    gap: 14px;
+  }
+
+  .shop-preview-slot {
+    max-width: 100%;
+  }
+
+  /* Toast centered at bottom on mobile */
+  .toast {
+    left: 14px;
+    right: 14px;
+    bottom: 14px;
+    text-align: center;
+  }
+}
+
+@media (max-width: 420px) {
+  .user-chip span {
+    max-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .btn-discord.btn-sm {
+    padding: 5px 9px;
+    font-size: 0.76rem;
+  }
+}
