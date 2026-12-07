@@ -2687,14 +2687,35 @@ function getExternalItemIconUrls(itemName, category = "") {
   const mcIconsBase = "https://cdn.jsdelivr.net/gh/Krutoy242/mc-icons@master/i";
   const mcAssetsBase = "https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@1.21.5/assets/minecraft/textures";
 
-  const encodedItem = encodeURIComponent(clean);
-  const underscoreName = clean
+  const baseSlug = clean
     .replace(/^minecraft:/, "")
+    .replace(/['’]/g, "_")
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "");
 
+  const noAposSlug = clean
+    .replace(/^minecraft:/, "")
+    .replace(/['’]/g, "")
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+
+  const singularVariants = (s) => {
+    const out = [s];
+    if (s.endsWith("ches") || s.endsWith("shes") || s.endsWith("sses") || s.endsWith("xes") || s.endsWith("zes")) {
+      out.push(s.slice(0, -2));
+    }
+    if (s.endsWith("s") && s.length > 3 && !s.endsWith("glass") && !s.endsWith("grass")) {
+      out.push(s.slice(0, -1));
+    }
+    return out;
+  };
+
   const candidates = Array.from(
-    new Set([encodedItem, underscoreName].filter(Boolean))
+    new Set([
+      ...singularVariants(baseSlug),
+      ...singularVariants(noAposSlug),
+      encodeURIComponent(clean)
+    ].filter(Boolean))
   );
 
   const urls = [];
@@ -2706,9 +2727,9 @@ function getExternalItemIconUrls(itemName, category = "") {
   }
   for (const c of candidates) {
     if (catLower === "blocks") {
-      urls.push(`${mcAssetsBase}/block/${c}.png`, `${mcAssetsBase}/item/${c}.png`);
+      urls.push(`${mcAssetsBase}/block/${c}.png`, `${mcAssetsBase}/block/${c}_top.png`, `${mcAssetsBase}/item/${c}.png`);
     } else {
-      urls.push(`${mcAssetsBase}/item/${c}.png`, `${mcAssetsBase}/block/${c}.png`);
+      urls.push(`${mcAssetsBase}/item/${c}.png`, `${mcAssetsBase}/block/${c}.png`, `${mcAssetsBase}/block/${c}_top.png`);
     }
   }
   return urls;
