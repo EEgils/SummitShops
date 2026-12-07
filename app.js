@@ -2731,25 +2731,61 @@ if (profileIgnForm) {
       localStorage.setItem(`summitshops_mc_ign_${currentUser.id}`, ign);
     } catch {}
 
-    const { error } = await sb
+    const meta = currentUser.user_metadata || {};
+    const handle =
+      meta.user_name ||
+      meta.preferred_username ||
+      meta.username ||
+      meta.slug ||
+      meta.name ||
+      null;
+    const display =
+      meta.full_name ||
+      meta.custom_claims?.global_name ||
+      handle ||
+      "Player";
+    const avatar = meta.avatar_url || null;
+
+    // Upsert profile row so it works even if the profile row did not exist yet
+    const { data: profData, error } = await sb
       .from("profiles")
-      .update({ mc_username: ign })
-      .eq("id", currentUser.id);
+      .upsert(
+        {
+          id: currentUser.id,
+          discord_username: handle,
+          display_name: display,
+          avatar_url: avatar,
+          mc_username: ign,
+          last_seen_at: new Date().toISOString()
+        },
+        { onConflict: "id" }
+      )
+      .select("id, mc_username");
+
+    if (error) {
+      if (saveProfileIgnBtn) saveProfileIgnBtn.disabled = false;
+      showToast("Failed to save IGN: " + error.message);
+      return;
+    }
+
+    // Also sync mc_username across all personal shops & public-hall items owned by this user
+    await Promise.all([
+      sb.from("shops").update({ mc_username: ign, updated_at: new Date().toISOString() }).eq("owner_id", currentUser.id),
+      sb.from("items").update({ seller_name: ign }).eq("seller_id", currentUser.id)
+    ]);
 
     if (saveProfileIgnBtn) saveProfileIgnBtn.disabled = false;
 
-    if (error) {
-      // Still keep localStorage fallback if column hasn't been migrated yet, and inform user
-      showToast("Saved locally — run migration-public-halls.sql to sync IGN to database.");
-    } else {
-      // Update seller_name on this player's existing items so trading halls show their updated IGN
-      await sb.from("items").update({ seller_name: ign }).eq("seller_id", currentUser.id);
-      await loadData();
-      showToast(`Minecraft IGN saved as ${ign}!`);
-    }
+    // Update in-memory state immediately so UI reflects the new IGN right away
+    allProfiles = allProfiles.some((p) => p.id === currentUser.id)
+      ? allProfiles.map((p) => (p.id === currentUser.id ? { ...p, mc_username: ign } : p))
+      : [...allProfiles, { id: currentUser.id, discord_username: handle, display_name: display, mc_username: ign }];
 
-    // If the create-shop form is currently open and empty, fill IGN immediately
-    if (!editShopId.value && inputMcUsername) {
+    await loadData();
+    showToast(`Minecraft IGN saved as ${ign}!`);
+
+    // Update the shop IGN input in the workspace immediately if creating or viewing own shop
+    if (inputMcUsername) {
       inputMcUsername.value = ign;
       renderShopPreview();
     }
