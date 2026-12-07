@@ -526,7 +526,7 @@
                   </label>
                 </div>
 
-                <div class="form-grid-3">
+                <div class="form-grid-2">
                   <label>
                     Stock Status
                     <select id="inputItemStock">
@@ -539,22 +539,23 @@
                     Notes / Enchantments
                     <input type="text" id="inputItemNotes" maxlength="120" placeholder="Optional details..." />
                   </label>
-                  <div class="custom-icon-field-wrap item-suggest-wrap">
-                    <label>
-                      Custom Icon <span class="muted" style="font-weight:400;">(optional)</span>
-                      <div class="custom-icon-input-row">
-                        <span id="inputItemIconPreview" class="custom-icon-preview-box" title="Live icon preview"></span>
-                        <input
-                          type="text"
-                          id="inputItemCustomIcon"
-                          maxlength="60"
-                          placeholder="Type vanilla item (e.g., shulker)..."
-                          autocomplete="off"
-                        />
-                      </div>
-                    </label>
-                    <div id="inputItemCustomIconDropdown" class="item-suggest-dropdown custom-icon-dropdown hidden" role="listbox"></div>
-                  </div>
+                </div>
+
+                <div class="custom-icon-field-wrap item-suggest-wrap">
+                  <label>
+                    <span class="custom-icon-label-line">Custom Icon <span class="custom-icon-subhint">(optional vanilla override)</span></span>
+                    <div class="custom-icon-input-row">
+                      <span id="inputItemIconPreview" class="custom-icon-preview-box" title="Live icon preview"></span>
+                      <input
+                        type="text"
+                        id="inputItemCustomIcon"
+                        maxlength="60"
+                        placeholder="Type vanilla item name (e.g., shulker_box, chest, bundle)..."
+                        autocomplete="off"
+                      />
+                    </div>
+                  </label>
+                  <div id="inputItemCustomIconDropdown" class="item-suggest-dropdown custom-icon-dropdown hidden" role="listbox"></div>
                 </div>
 
                 <div class="form-footer">
@@ -968,7 +969,7 @@
                 </label>
               </div>
 
-              <div class="form-grid-3">
+              <div class="form-grid-2">
                 <label>
                   Stock Status
                   <select id="adminInputItemStock">
@@ -981,22 +982,23 @@
                   Notes / Enchantments
                   <input type="text" id="adminInputItemNotes" maxlength="120" placeholder="Optional details..." />
                 </label>
-                <div class="custom-icon-field-wrap item-suggest-wrap">
-                  <label>
-                    Custom Icon <span class="muted" style="font-weight:400;">(optional)</span>
-                    <div class="custom-icon-input-row">
-                      <span id="adminInputItemIconPreview" class="custom-icon-preview-box" title="Live icon preview"></span>
-                      <input
-                        type="text"
-                        id="adminInputItemCustomIcon"
-                        maxlength="60"
-                        placeholder="Type vanilla item (e.g., shulker)..."
-                        autocomplete="off"
-                      />
-                    </div>
-                  </label>
-                  <div id="adminInputItemCustomIconDropdown" class="item-suggest-dropdown custom-icon-dropdown hidden" role="listbox"></div>
-                </div>
+              </div>
+
+              <div class="custom-icon-field-wrap item-suggest-wrap">
+                <label>
+                  <span class="custom-icon-label-line">Custom Icon <span class="custom-icon-subhint">(optional vanilla override)</span></span>
+                  <div class="custom-icon-input-row">
+                    <span id="adminInputItemIconPreview" class="custom-icon-preview-box" title="Live icon preview"></span>
+                    <input
+                      type="text"
+                      id="adminInputItemCustomIcon"
+                      maxlength="60"
+                      placeholder="Type vanilla item name (e.g., shulker_box, chest, bundle)..."
+                      autocomplete="off"
+                    />
+                  </div>
+                </label>
+                <div id="adminInputItemCustomIconDropdown" class="item-suggest-dropdown custom-icon-dropdown hidden" role="listbox"></div>
               </div>
 
               <div class="form-footer">

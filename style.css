@@ -1868,15 +1868,35 @@ textarea:focus {
 
 
 /* Custom Vanilla Icon Override for Kits & Custom Items */
+.custom-icon-field-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.custom-icon-label-line {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.custom-icon-subhint {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--dim);
+}
+
 .custom-icon-input-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  width: 100%;
 }
 
 .custom-icon-preview-box {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
@@ -1884,13 +1904,27 @@ textarea:focus {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 6px;
+  padding: 4px;
 }
 
-.custom-icon-preview-box img {
-  width: 26px;
-  height: 26px;
+.custom-icon-preview-box img,
+.custom-icon-preview-box .item-row-icon,
+.custom-icon-preview-box .item-icon-fallback {
+  width: 24px !important;
+  height: 24px !important;
+  max-width: 24px !important;
+  max-height: 24px !important;
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
   object-fit: contain;
   image-rendering: pixelated;
+}
+
+.custom-icon-input-row input {
+  flex: 1;
+  min-width: 0;
+  text-overflow: ellipsis;
 }
 
 .set-icon-badge-btn {
@@ -1901,7 +1935,6 @@ textarea:focus {
 .set-icon-badge-btn:hover {
   background: rgba(234, 179, 8, 0.14) !important;
 }
-
 
 .custom-icon-dropdown {
   max-height: 140px;
