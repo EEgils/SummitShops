@@ -3007,7 +3007,19 @@ function getExternalItemIconUrls(itemName, category = "") {
 
   // Generic goat horn call names fallback (Admire, Call, Seek, Sing, Ponder, Dream, Yearn, Feel)
   const hornCalls = new Set(["admire", "call", "seek", "sing", "ponder", "dream", "yearn", "feel"]);
-  const extraFallbacks = hornCalls.has(clean) ? ["goat_horn"] : [];
+  const extraFallbacks = [];
+  if (hornCalls.has(clean)) {
+    extraFallbacks.push("goat_horn");
+  }
+
+  // Enchanted books: try exact item name first; if no texture matches, fall back to enchanted_book
+  const isEnchantedBook =
+    catLower === "enchanted books" ||
+    catLower === "enchanted_books" ||
+    inferCategoryFromName(clean) === "Enchanted Books";
+  if (isEnchantedBook) {
+    extraFallbacks.push("enchanted_book");
+  }
 
   const candidates = Array.from(
     new Set([
