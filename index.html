@@ -206,6 +206,7 @@
             placeholder="Filter pins by shop, plot, owner, or item..."
             autocomplete="off"
           />
+          <button type="button" class="btn btn-sm btn-ghost" id="mapStreetViewBtn" title="Drop to eye level and walk around with WASD + mouse">Street View</button>
           <button type="button" class="btn btn-sm btn-ghost" id="mapTopViewBtn">Top View</button>
           <button type="button" class="btn btn-sm btn-ghost" id="mapResetViewBtn">Reset View</button>
         </div>
@@ -228,6 +229,24 @@
         <div id="mapViewport" class="map-viewport">
           <canvas id="mapCanvas"></canvas>
           <div id="mapPinsLayer" class="map-pins-layer"></div>
+
+          <!-- Street-Level Walk HUD -->
+          <div id="streetWalkHud" class="street-walk-hud hidden">
+            <div class="street-walk-pill">
+              <span class="street-walk-dot"></span>
+              <span id="streetWalkHint">Street View &middot; Drag or click canvas to look &middot; WASD / Arrows to walk &middot; Space / Shift to adjust height</span>
+              <button type="button" class="btn btn-sm btn-ghost" id="exitStreetViewBtn">Exit Walk</button>
+            </div>
+          </div>
+          <div id="streetCrosshair" class="street-crosshair hidden" aria-hidden="true">+</div>
+          <div id="streetMobilePad" class="street-mobile-pad hidden" aria-label="Walk controls">
+            <button type="button" class="walk-pad-btn" data-walk-dir="forward" aria-label="Walk forward">&#9650;</button>
+            <div class="walk-pad-mid">
+              <button type="button" class="walk-pad-btn" data-walk-dir="left" aria-label="Strafe left">&#9664;</button>
+              <button type="button" class="walk-pad-btn" data-walk-dir="backward" aria-label="Walk backward">&#9660;</button>
+              <button type="button" class="walk-pad-btn" data-walk-dir="right" aria-label="Strafe right">&#9654;</button>
+            </div>
+          </div>
 
           <!-- Loading Overlay -->
           <div id="mapLoadingOverlay" class="map-overlay">

@@ -2870,3 +2870,115 @@ textarea:focus {
   border-color: rgba(192, 132, 252, 0.55);
   box-shadow: 0 0 10px rgba(168, 85, 247, 0.28);
 }
+
+/* 3D Map Street-Level Walk Mode */
+#mapStreetViewBtn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #111113;
+}
+
+.map-viewport.street-mode {
+  cursor: grab;
+}
+
+.map-viewport.street-mode:active {
+  cursor: grabbing;
+}
+
+.street-walk-hud {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 26;
+  max-width: calc(100% - 24px);
+  pointer-events: none;
+}
+
+.street-walk-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px 6px 12px;
+  background: rgba(24, 24, 27, 0.92);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--text);
+  font-size: 0.78rem;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+}
+
+.street-walk-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+
+.street-crosshair {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font-family: var(--mono);
+  font-size: 16px;
+  line-height: 1;
+  color: rgba(244, 244, 245, 0.55);
+  pointer-events: none;
+  z-index: 20;
+  user-select: none;
+}
+
+.street-mobile-pad {
+  display: none;
+}
+
+@media (max-width: 860px), (pointer: coarse) {
+  .street-mobile-pad {
+    position: absolute;
+    right: 14px;
+    bottom: 14px;
+    z-index: 26;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    user-select: none;
+  }
+
+  .walk-pad-mid {
+    display: flex;
+    gap: 6px;
+  }
+
+  .walk-pad-btn {
+    width: 42px;
+    height: 42px;
+    border-radius: 8px;
+    border: 1px solid var(--border-strong);
+    background: rgba(24, 24, 27, 0.9);
+    color: var(--text);
+    font-size: 0.9rem;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    touch-action: none;
+  }
+
+  .walk-pad-btn.active,
+  .walk-pad-btn:active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #111113;
+  }
+
+  .street-walk-pill span:nth-child(2) {
+    max-width: 220px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
