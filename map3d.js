@@ -523,8 +523,12 @@ function updateStreetMovement(dt) {
     (walkKeys.has("Space") ? 1 : 0) -
     (walkKeys.has("KeyC") || walkKeys.has("ControlLeft") ? 1 : 0);
 
-  const isSprinting = walkKeys.has("ShiftLeft") || walkKeys.has("ShiftRight");
-  const maxSpeed = isSprinting ? 24 : 12;
+  const isSprinting =
+    walkKeys.has("ShiftLeft") ||
+    walkKeys.has("ShiftRight") ||
+    walkKeys.has("ControlLeft") ||
+    walkKeys.has("ControlRight");
+  const maxSpeed = isSprinting ? 28 : 13;
 
   reusableForwardVec.set(-Math.sin(walkYaw), 0, -Math.cos(walkYaw));
   reusableRightVec.set(Math.cos(walkYaw), 0, -Math.sin(walkYaw));
@@ -539,7 +543,7 @@ function updateStreetMovement(dt) {
 
   const desiredVx = reusableMoveDir.x * maxSpeed;
   const desiredVz = reusableMoveDir.z * maxSpeed;
-  const accelRate = forwardInput !== 0 || strafeInput !== 0 ? 22 : 18;
+  const accelRate = forwardInput !== 0 || strafeInput !== 0 ? 36 : 28;
   const blend = Math.min(1, dt * accelRate);
 
   walkVelocity.x += (desiredVx - walkVelocity.x) * blend;
@@ -552,21 +556,7 @@ function updateStreetMovement(dt) {
     const stepDist = Math.hypot(stepX, stepZ);
     let scaleMove = 1;
 
-    const targets = getWalkableMeshes();
-    if (targets.length && stepDist > 0) {
-      reusableOrigin.set(camera.position.x, camera.position.y - 0.55, camera.position.z);
-      const dirX = walkVelocity.x / horizSpeed;
-      const dirZ = walkVelocity.z / horizSpeed;
-      wallRaycaster.set(reusableOrigin, reusableMoveDir.set(dirX, 0, dirZ));
-      wallRaycaster.far = stepDist + 0.5;
-      const wallHits = wallRaycaster.intersectObjects(targets, false);
-      if (wallHits.length > 0 && wallHits[0].distance < stepDist + 0.35) {
-        const safeDist = Math.max(0, wallHits[0].distance - 0.35);
-        scaleMove = stepDist > 0 ? safeDist / stepDist : 0;
-        walkVelocity.x *= scaleMove;
-        walkVelocity.z *= scaleMove;
-      }
-    }
+    // Skip per-step horizontal wall raycasts so large GLB maps stay 60fps when walking/sprinting
 
     camera.position.x += stepX * scaleMove;
     camera.position.z += stepZ * scaleMove;
@@ -578,7 +568,7 @@ function updateStreetMovement(dt) {
 
     if (verticalInput === 0) {
       groundCheckAccumulator += dt;
-      if (groundCheckAccumulator >= 0.05) {
+      if (groundCheckAccumulator >= 0.12) {
         groundCheckAccumulator = 0;
         const currentFeetY = camera.position.y - EYE_HEIGHT;
         const groundY = findStreetGroundY(camera.position.x, camera.position.z, currentFeetY);
@@ -611,7 +601,7 @@ window.addEventListener("keydown", (e) => {
   }
 
   if (
-    ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "ShiftLeft", "ShiftRight", "Space", "KeyC", "ControlLeft"].includes(e.code)
+    ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "ShiftLeft", "ShiftRight", "ControlLeft", "ControlRight", "Space", "KeyC"].includes(e.code)
   ) {
     if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
       e.preventDefault();
