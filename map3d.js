@@ -417,25 +417,7 @@ function updateUnifiedMovement(dt) {
     dz = nextZ - camera.position.z;
   }
 
-  // Automatic street-level ground following when zoomed down near ground height and not manually flying up/down
-  if (verticalInput === 0 && (Math.abs(dx) > 0.0005 || Math.abs(dz) > 0.0005)) {
-    groundCheckAccumulator += dt;
-    if (groundCheckAccumulator >= 0.14) {
-      groundCheckAccumulator = 0;
-      const currentFeetY = camera.position.y - EYE_HEIGHT;
-      const groundY = findStreetGroundY(camera.position.x + dx, camera.position.z + dz, currentFeetY);
-      if (groundY !== null && Math.abs(currentFeetY - groundY) <= 3.5) {
-        camera.userData.targetEyeY = groundY + EYE_HEIGHT;
-      } else {
-        camera.userData.targetEyeY = undefined;
-      }
-    }
-    if (typeof camera.userData.targetEyeY === "number") {
-      dy = (camera.userData.targetEyeY - camera.position.y) * Math.min(1, dt * 14);
-    }
-  } else if (verticalInput !== 0) {
-    camera.userData.targetEyeY = undefined;
-  }
+  // Zero per-frame mesh raycasts during movement so 19MB map.glb stays 60fps
 
   // Move both camera and OrbitControls target together so orbiting + moving stay completely unified
   camera.position.x += dx;
@@ -480,6 +462,18 @@ window.addEventListener("keydown", (e) => {
       e.preventDefault();
     }
     moveKeys.add(e.code);
+    return;
+  }
+
+  if (e.code === "KeyG" && camera && controls) {
+    const groundY = findStreetGroundY(camera.position.x, camera.position.z, camera.position.y - EYE_HEIGHT);
+    if (groundY !== null) {
+      const targetY = groundY + EYE_HEIGHT;
+      const deltaY = targetY - camera.position.y;
+      camera.position.y = targetY;
+      controls.target.y += deltaY;
+      controls.update();
+    }
   }
 });
 
