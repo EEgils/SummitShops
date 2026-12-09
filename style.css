@@ -2854,3 +2854,19 @@ textarea:focus {
     font-size: 0.8rem;
   }
 }
+
+/* Enchanted Book Visual Cue */
+.card.is-enchanted-book {
+  border-color: rgba(168, 85, 247, 0.36);
+  background: linear-gradient(165deg, rgba(168, 85, 247, 0.08) 0%, var(--surface) 45%);
+}
+
+.card.is-enchanted-book:hover {
+  border-color: rgba(192, 132, 252, 0.65);
+}
+
+.item-card-icon.is-enchanted-book,
+.item-row-icon.is-enchanted-book {
+  border-color: rgba(192, 132, 252, 0.55);
+  box-shadow: 0 0 10px rgba(168, 85, 247, 0.28);
+}

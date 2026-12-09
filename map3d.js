@@ -84,6 +84,21 @@ const popupEditViewBtn = document.getElementById("popupEditViewBtn");
 const popupMovePinBtn = document.getElementById("popupMovePinBtn");
 const popupCloseBtn = document.getElementById("popupCloseBtn");
 
+function disposeObject3D(obj) {
+  if (!obj) return;
+  obj.traverse((child) => {
+    if (child.geometry && typeof child.geometry.dispose === "function") {
+      child.geometry.dispose();
+    }
+    if (child.material) {
+      const mats = Array.isArray(child.material) ? child.material : [child.material];
+      mats.forEach((m) => {
+        if (m && typeof m.dispose === "function") m.dispose();
+      });
+    }
+  });
+}
+
 function initScene() {
   if (initialized) {
     handleResize();
@@ -331,7 +346,6 @@ function getZoomScaleFactor() {
   const dist = camera.position.distanceTo(controls.target);
   const maxDim = Math.max(modelSize.x, modelSize.z, 120);
   const ratio = dist / maxDim;
-  // Clamp scale between 0.72 (far zoomed out) and 1.0 (zoomed in)
   const clamped = Math.max(0.72, Math.min(1.0, 1.08 - ratio * 0.35));
   return Number(clamped.toFixed(3));
 }
@@ -358,7 +372,9 @@ function rebuildPins() {
   if (!initialized) return;
 
   while (beaconGroup.children.length > 0) {
-    beaconGroup.remove(beaconGroup.children[0]);
+    const child = beaconGroup.children[0];
+    beaconGroup.remove(child);
+    disposeObject3D(child);
   }
   pinDomMap.forEach(({ el }) => el.remove());
   pinDomMap.clear();
@@ -404,6 +420,15 @@ function getClusterEl(idx) {
   btn.type = "button";
   btn.className = "map-pin map-cluster-pin";
   btn.innerHTML = `<span class="pin-dot draft"></span><span class="pin-label"></span>`;
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const cx = Number(btn.dataset.cx);
+    const cy = Number(btn.dataset.cy);
+    const cz = Number(btn.dataset.cz);
+    if (!Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(cz)) return;
+    animTargetLook = new THREE.Vector3(cx, cy + 4, cz);
+    animTargetPos = new THREE.Vector3(cx + 24, cy + 22, cz + 24);
+  });
   pinsLayerEl.appendChild(btn);
   clusterDomPool.push(btn);
   return btn;
@@ -412,6 +437,7 @@ function getClusterEl(idx) {
 function updateDraftMarker() {
   if (draftBeacon) {
     scene.remove(draftBeacon);
+    disposeObject3D(draftBeacon);
     draftBeacon = null;
   }
   if (draftPinEl) {
@@ -482,7 +508,6 @@ function updatePinPositions() {
       for (let j = i + 1; j < projectedEntries.length; j++) {
         if (visited.has(j)) continue;
         const other = projectedEntries[j];
-        // Keep selected shop pin separate if possible
         if (other.entry.shop.id === selectedShopId) continue;
         const d = Math.hypot(base.x - other.x, base.y - other.y);
         if (d <= CLUSTER_RADIUS_PX) {
@@ -495,20 +520,18 @@ function updatePinPositions() {
         group.forEach((g) => g.entry.el.classList.add("hidden"));
         const avgX = group.reduce((acc, g) => acc + g.x, 0) / group.length;
         const avgY = group.reduce((acc, g) => acc + g.y, 0) / group.length;
+        const cx = group.reduce((acc, g) => acc + Number(g.entry.shop.map_x), 0) / group.length;
+        const cy = group.reduce((acc, g) => acc + Number(g.entry.shop.map_y), 0) / group.length;
+        const cz = group.reduce((acc, g) => acc + Number(g.entry.shop.map_z), 0) / group.length;
         const cEl = getClusterEl(clusterIdx++);
         cEl.classList.remove("hidden");
         cEl.querySelector(".pin-label").textContent = `${group.length} shops here`;
         cEl.style.left = `${avgX}px`;
         cEl.style.top = `${avgY}px`;
         cEl.style.transform = `translate(-50%, -100%) scale(${scale})`;
-        cEl.onclick = (e) => {
-          e.stopPropagation();
-          const cx = group.reduce((acc, g) => acc + g.entry.shop.map_x, 0) / group.length;
-          const cy = group.reduce((acc, g) => acc + g.entry.shop.map_y, 0) / group.length;
-          const cz = group.reduce((acc, g) => acc + g.entry.shop.map_z, 0) / group.length;
-          animTargetLook = new THREE.Vector3(cx, cy + 4, cz);
-          animTargetPos = new THREE.Vector3(cx + 24, cy + 22, cz + 24);
-        };
+        cEl.dataset.cx = String(cx);
+        cEl.dataset.cy = String(cy);
+        cEl.dataset.cz = String(cz);
       } else {
         group.forEach((g) => {
           g.entry.el.classList.remove("hidden");
@@ -672,11 +695,6 @@ function focusOnShop(shop) {
   const { look, pos } = getShopCameraVectors(shop);
   animTargetLook = look;
   animTargetPos = pos;
-}
-
-function focusOnPoint(x, y, z) {
-  animTargetLook = new THREE.Vector3(x, y + 4, z);
-  animTargetPos = new THREE.Vector3(x + 42, y + 38, z + 42);
 }
 
 function startPinPlacement(shop, onSave, onCancel) {

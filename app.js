@@ -14,6 +14,8 @@ const sb = isConfigured
   ? window.supabase.createClient(APP_CONFIG.SUPABASE_URL, APP_CONFIG.SUPABASE_ANON_KEY)
   : null;
 
+const DEFAULT_CURRENCY = (APP_CONFIG.DEFAULT_CURRENCY || "au").trim() || "au";
+
 let currentUser = null;
 let allShops = [];
 let allItems = [];
@@ -55,6 +57,52 @@ const DEMO_ITEMS = [
     created_at: new Date().toISOString()
   }
 ];
+
+const KNOWN_ENCHANTMENTS = new Set([
+  "aqua affinity",
+  "bane of arthropods",
+  "blast protection",
+  "breach",
+  "channeling",
+  "cleaving",
+  "curse of binding",
+  "curse of vanishing",
+  "density",
+  "depth strider",
+  "efficiency",
+  "feather falling",
+  "fire aspect",
+  "fire protection",
+  "flame",
+  "fortune",
+  "frost walker",
+  "impaling",
+  "infinity",
+  "knockback",
+  "looting",
+  "loyalty",
+  "luck of the sea",
+  "lure",
+  "mending",
+  "multishot",
+  "piercing",
+  "power",
+  "projectile protection",
+  "protection",
+  "punch",
+  "quick charge",
+  "respiration",
+  "riptide",
+  "sharpness",
+  "silk touch",
+  "smite",
+  "soul speed",
+  "sweeping edge",
+  "swift sneak",
+  "thorns",
+  "unbreaking",
+  "wind burst"
+]);
 
 const serverTitleEl = document.getElementById("serverTitle");
 const setupBannerEl = document.getElementById("setupBanner");
@@ -238,6 +286,30 @@ function escapeHtml(str) {
     .replace(/'/g, "&#039;");
 }
 
+function normalizeEnchantmentKey(value) {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/\benchanted\s+book\b/gi, "")
+    .replace(/\bbook\b/gi, "")
+    .replace(/\b(i|ii|iii|iv|v|vi|vii|viii|ix|x|\d+)\s*$/i, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function isEnchantedBookItem(itemName = "", category = "") {
+  const catLower = String(category || "").trim().toLowerCase();
+  if (catLower === "enchanted books" || catLower === "enchanted_books") {
+    return true;
+  }
+  const lower = String(itemName || "").trim().toLowerCase();
+  if (!lower) return false;
+  if (/\benchanted\s+book\b/.test(lower) || /\bbook\b/.test(lower)) {
+    return true;
+  }
+  const norm = normalizeEnchantmentKey(lower);
+  return KNOWN_ENCHANTMENTS.has(norm);
+}
+
 let grantedAdmins = [];
 
 function getDiscordHandles() {
@@ -297,6 +369,15 @@ function normalizeImgurUrl(url) {
   }
 }
 
+function configureCurrencySelectForDefault(selectEl) {
+  if (!selectEl) return;
+  const auOpt = selectEl.querySelector('option[value="au"]');
+  if (auOpt && DEFAULT_CURRENCY.toLowerCase() !== "au") {
+    auOpt.value = DEFAULT_CURRENCY;
+    auOpt.textContent = DEFAULT_CURRENCY;
+  }
+}
+
 function updateCurrencyUI() {
   const isOther = inputItemCurrencyType.value === "other";
   customCurrencyRow.classList.toggle("hidden", !isOther);
@@ -307,10 +388,15 @@ function updateCurrencyUI() {
 }
 
 function setCurrencyFormValue(currencyStr) {
-  const val = (currencyStr || "au").trim();
-  if (!val || val.toLowerCase() === "au") {
-    inputItemCurrencyType.value = "au";
-    inputItemCurrencyCustom.value = "";
+  const val = (currencyStr || DEFAULT_CURRENCY).trim();
+  if (!val || val.toLowerCase() === DEFAULT_CURRENCY.toLowerCase() || val.toLowerCase() === "au") {
+    inputItemCurrencyType.value = DEFAULT_CURRENCY.toLowerCase() === "au" ? "au" : DEFAULT_CURRENCY;
+    if (!inputItemCurrencyType.value) inputItemCurrencyType.value = "other";
+    if (inputItemCurrencyType.value === "other") {
+      inputItemCurrencyCustom.value = val;
+    } else {
+      inputItemCurrencyCustom.value = "";
+    }
   } else {
     inputItemCurrencyType.value = "other";
     inputItemCurrencyCustom.value = val;
@@ -320,9 +406,9 @@ function setCurrencyFormValue(currencyStr) {
 
 function getSelectedCurrency() {
   if (inputItemCurrencyType.value === "other") {
-    return inputItemCurrencyCustom.value.trim() || "au";
+    return inputItemCurrencyCustom.value.trim() || DEFAULT_CURRENCY;
   }
-  return "au";
+  return inputItemCurrencyType.value || DEFAULT_CURRENCY;
 }
 
 let toastTimer = null;
@@ -425,6 +511,17 @@ function getCurrentSellerPayload() {
 
 function hasMapPin(shop) {
   return shop && shop.map_x !== null && shop.map_x !== undefined && shop.map_y !== null && shop.map_z !== null;
+}
+
+function hasDuplicateItemInShop(shopId, itemName, excludeItemId = null) {
+  const target = String(itemName || "").trim().toLowerCase();
+  if (!shopId || !target) return false;
+  return allItems.some(
+    (it) =>
+      it.shop_id === shopId &&
+      it.id !== excludeItemId &&
+      String(it.item_name || "").trim().toLowerCase() === target
+  );
 }
 
 function navigate(route) {
@@ -534,7 +631,6 @@ async function saveShopCameraView(shopId, camOffset) {
     return;
   }
 
-  // Update in-memory shop immediately so everyone on this session sees it right away
   allShops = allShops.map((s) =>
     s.id === shopId
       ? {
@@ -654,7 +750,9 @@ async function init() {
   const title = APP_CONFIG.SERVER_NAME || "SummitShops";
   serverTitleEl.textContent = title;
   document.title = title;
-  setCurrencyFormValue("au");
+  configureCurrencySelectForDefault(inputItemCurrencyType);
+  configureCurrencySelectForDefault(document.getElementById("adminInputItemCurrencyType"));
+  setCurrencyFormValue(DEFAULT_CURRENCY);
 
   const initialRoute = window.location.hash.replace("#", "") || "home";
   renderRoute(initialRoute);
@@ -680,8 +778,6 @@ async function init() {
     const nextUserId = nextUser?.id || null;
     currentUser = nextUser;
 
-    // Only re-render and reset forms when the signed-in user actually changes
-    // (Supabase re-emits SIGNED_IN / TOKEN_REFRESHED whenever you switch browser tabs)
     if (prevUserId === nextUserId) {
       syncMapData();
       return;
@@ -796,9 +892,11 @@ function itemCardHtml(item, shopMap) {
   const mapBtn = hasMapPin(shop)
     ? `<button class="locate-btn" data-locate-shop="${escapeHtml(shop.id)}" title="Show on 3D Map">Map</button>`
     : "";
+  const isEnchBook = isEnchantedBookItem(item.item_name, item.category);
+  const cardClass = isEnchBook ? "card is-enchanted-book" : "card";
 
   return `
-    <article class="card">
+    <article class="${cardClass}">
       <div class="card-head">
         <div class="card-title-group">
           ${externalItemIconHtml(item.item_name, "item-card-icon", item.category, getItemCustomIcon(item))}
@@ -1072,7 +1170,7 @@ function renderProfilePage() {
 const SHOP_DRAFT_STORAGE_KEY = "summitshops_new_shop_draft_v4";
 
 function saveNewShopDraft() {
-  if (editShopId.value) return; // Only draft unsaved new shops
+  if (editShopId.value) return;
   try {
     const draft = {
       shop_name: inputShopName.value,
@@ -1348,7 +1446,7 @@ function renderSelectedShopItems(shopId) {
                 type="text"
                 class="inline-currency-input"
                 data-inline-currency-id="${escapeHtml(item.id)}"
-                value="${escapeHtml(item.currency || "au")}"
+                value="${escapeHtml(item.currency || DEFAULT_CURRENCY)}"
                 maxlength="25"
                 aria-label="Currency for ${escapeHtml(item.item_name)}"
               />
@@ -1384,7 +1482,6 @@ function renderSelectedShopItems(shopId) {
     .join("");
 }
 
-
 function updateItemIconPreview(nameInput, customIconInput, previewBox, catSelect) {
   if (!previewBox) return;
   const itemName = (nameInput?.value || "").trim();
@@ -1416,7 +1513,7 @@ function resetItemForm(keepSettings = false) {
     updateCurrencyUI();
   } else {
     inputItemQty.value = 1;
-    setCurrencyFormValue("au");
+    setCurrencyFormValue(DEFAULT_CURRENCY);
   }
 
   if (inputItemCustomIcon) inputItemCustomIcon.value = "";
@@ -1517,7 +1614,6 @@ function renderAdminPage() {
     }
   });
 
-  // Sort players so those with shops appear first, alphabetically by MC name
   const allUsersSorted = Array.from(userDirectory.values()).sort((a, b) => {
     if ((b.shopCount > 0) !== (a.shopCount > 0)) return b.shopCount > 0 ? 1 : -1;
     return a.display.localeCompare(b.display);
@@ -1546,7 +1642,6 @@ function renderAdminPage() {
     adminGrantUserSelect.value = currentGrantSelectVal;
   }
 
-  // Filter players by MC name, Discord handle, UUID, or any of their shop names / plots / coords
   const searchQ = (adminUserSearch?.value || "").trim().toLowerCase();
   const filteredUsers = allUsersSorted.filter((u) => {
     if (!searchQ) return true;
@@ -1577,7 +1672,6 @@ function renderAdminPage() {
           const granted = isUserGrantedAdminById(u.id);
           const blocked = isUserBlockedById(u.id);
 
-          // Auto-expand if searching specifically matched one of their shops
           const matchedShopDirectly =
             searchQ &&
             u.shops.some((s) =>
@@ -1835,7 +1929,7 @@ function resetAdminItemForm(keepSettings = false) {
 
   const savedCat = catEl?.value || "Other";
   const savedQty = qtyEl?.value || "1";
-  const savedCurType = curTypeEl?.value || "au";
+  const savedCurType = curTypeEl?.value || DEFAULT_CURRENCY;
   const savedCurCustom = curCustomEl?.value || "";
   const savedStock = stockEl?.value || "in_stock";
 
@@ -1853,7 +1947,7 @@ function resetAdminItemForm(keepSettings = false) {
     if (curCustomEl) curCustomEl.required = isOther;
   } else {
     if (qtyEl) qtyEl.value = 1;
-    if (curTypeEl) curTypeEl.value = "au";
+    if (curTypeEl) curTypeEl.value = DEFAULT_CURRENCY.toLowerCase() === "au" ? "au" : DEFAULT_CURRENCY;
     if (curCustomEl) {
       curCustomEl.value = "";
       curCustomEl.required = false;
@@ -1946,7 +2040,7 @@ function renderAdminShopStockList(shopId) {
                 type="text"
                 class="inline-currency-input"
                 data-admin-inline-currency-id="${escapeHtml(item.id)}"
-                value="${escapeHtml(item.currency || "au")}"
+                value="${escapeHtml(item.currency || DEFAULT_CURRENCY)}"
                 maxlength="25"
                 aria-label="Currency for ${escapeHtml(item.item_name)}"
               />
@@ -1964,7 +2058,6 @@ function renderAdminShopStockList(shopId) {
     )
     .join("");
 }
-
 
 function setAdminEditorModalOpen(isOpen) {
   const backdrop = document.getElementById("adminShopEditorBackdrop");
@@ -2490,6 +2583,125 @@ deleteShopBtn.addEventListener("click", async () => {
   showToast("Shop deleted.");
 });
 
+// Profile duplicate prompt state & helpers
+let profilePendingDupState = null;
+const profileDupBoxEl = document.getElementById("duplicateItemPrompt");
+
+function hideProfileDupPrompt() {
+  profilePendingDupState = null;
+  if (profileDupBoxEl) profileDupBoxEl.classList.add("hidden");
+  const listEl = document.getElementById("duplicatePromptList");
+  if (listEl) listEl.innerHTML = "";
+}
+
+function showProfileDupPrompt(state) {
+  profilePendingDupState = state;
+  if (!profileDupBoxEl) return;
+  const names = Array.from(
+    new Set((state.duplicateRows || []).map((r) => String(r.item_name || "").trim()).filter(Boolean))
+  );
+  const titleEl = document.getElementById("duplicatePromptTitle");
+  const descEl = document.getElementById("duplicatePromptDesc");
+  const listEl = document.getElementById("duplicatePromptList");
+  if (titleEl) {
+    titleEl.textContent =
+      state.mode === "single"
+        ? `"${names[0] || "Item"}" already exists in this shop`
+        : `${state.duplicateRows.length} duplicate item${state.duplicateRows.length === 1 ? "" : "s"} found in bulk paste`;
+  }
+  if (descEl) {
+    descEl.textContent =
+      state.mode === "single"
+        ? "Add another listing of this item anyway, or ignore it?"
+        : `${state.nonDuplicateRows.length} new item${state.nonDuplicateRows.length === 1 ? "" : "s"} ready. Add duplicates anyway or ignore them?`;
+  }
+  if (listEl) {
+    listEl.innerHTML = names.slice(0, 8).map((n) => `<span class="dup-chip">${escapeHtml(n)}</span>`).join("");
+  }
+  profileDupBoxEl.classList.remove("hidden");
+}
+
+async function commitProfileSinglePayload(payload, wasEditing, existingId) {
+  let error;
+  let savedRow = null;
+  if (wasEditing && existingId) {
+    const updRes = await sb.from("items").update(payload).eq("id", existingId).select().single();
+    error = updRes.error;
+    savedRow = updRes.data;
+    if (error && String(error.message || "").includes("custom_icon")) {
+      const { custom_icon, ...fallbackPayload } = payload;
+      const retry = await sb.from("items").update(fallbackPayload).eq("id", existingId).select().single();
+      error = retry.error;
+      savedRow = retry.data;
+    }
+    setLocalItemCustomIcon(existingId, payload.custom_icon || "");
+  } else {
+    const insRes = await sb.from("items").insert(payload).select().single();
+    error = insRes.error;
+    savedRow = insRes.data;
+    if (error && String(error.message || "").includes("custom_icon")) {
+      const { custom_icon, ...fallbackPayload } = payload;
+      const retry = await sb.from("items").insert(fallbackPayload).select().single();
+      error = retry.error;
+      savedRow = retry.data;
+    }
+    if (savedRow?.id) {
+      setLocalItemCustomIcon(savedRow.id, payload.custom_icon || "");
+    }
+  }
+
+  if (error) return showToast("Failed to save item: " + error.message);
+  recordUsedPrice(payload.price);
+  hideProfileDupPrompt();
+
+  const keepSettings = !wasEditing && Boolean(keepItemSettingsCheck?.checked);
+  resetItemForm(keepSettings);
+  await loadData();
+  showToast(wasEditing ? "Item updated." : "Item published!");
+  if (!wasEditing && inputItemName) {
+    inputItemName.focus();
+  }
+}
+
+async function commitProfileBulkRows(rowsToInsert) {
+  if (!rowsToInsert.length) {
+    hideProfileDupPrompt();
+    showToast("No new items added (duplicates ignored).");
+    return;
+  }
+  publishBulkBtn.disabled = true;
+  const { error } = await sb.from("items").insert(rowsToInsert);
+  publishBulkBtn.disabled = false;
+
+  if (error) return showToast("Bulk publish failed: " + error.message);
+  hideProfileDupPrompt();
+  bulkItemsTextarea.value = "";
+  bulkParsedCount.textContent = "0 valid lines ready";
+  await loadData();
+  showToast(`Published ${rowsToInsert.length} item${rowsToInsert.length === 1 ? "" : "s"}!`);
+}
+
+document.getElementById("dupAddAnywayBtn")?.addEventListener("click", async () => {
+  if (!profilePendingDupState) return;
+  if (profilePendingDupState.mode === "single") {
+    await commitProfileSinglePayload(profilePendingDupState.allRows[0], false, null);
+  } else {
+    await commitProfileBulkRows(profilePendingDupState.allRows);
+  }
+});
+
+document.getElementById("dupIgnoreBtn")?.addEventListener("click", async () => {
+  if (!profilePendingDupState) return;
+  if (profilePendingDupState.mode === "single") {
+    hideProfileDupPrompt();
+    showToast("Duplicate item ignored.");
+  } else {
+    await commitProfileBulkRows(profilePendingDupState.nonDuplicateRows);
+  }
+});
+
+document.getElementById("dupCancelBtn")?.addEventListener("click", hideProfileDupPrompt);
+
 itemForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!currentUser || !selectedProfileShopId || !sb) return;
@@ -2515,49 +2727,29 @@ itemForm.addEventListener("submit", async (e) => {
     updated_at: new Date().toISOString()
   };
 
-  let error;
-  let savedRow = null;
-  if (editItemId.value) {
+  const wasEditing = Boolean(editItemId.value);
+  if (wasEditing) {
     const existingItem = allItems.find((i) => i.id === editItemId.value);
     if (!canManageItem(existingItem, targetShop)) {
       return showToast("You can only edit your own items.");
     }
-    const updRes = await sb.from("items").update(payload).eq("id", editItemId.value).select().single();
-    error = updRes.error;
-    savedRow = updRes.data;
-    if (error && String(error.message || "").includes("custom_icon")) {
-      const { custom_icon, ...fallbackPayload } = payload;
-      const retry = await sb.from("items").update(fallbackPayload).eq("id", editItemId.value).select().single();
-      error = retry.error;
-      savedRow = retry.data;
-    }
-    setLocalItemCustomIcon(editItemId.value, customIconVal || "");
-  } else {
-    const insRes = await sb.from("items").insert({ ...payload, ...sellerInfo }).select().single();
-    error = insRes.error;
-    savedRow = insRes.data;
-    if (error && String(error.message || "").includes("custom_icon")) {
-      const { custom_icon, ...fallbackPayload } = payload;
-      const retry = await sb.from("items").insert({ ...fallbackPayload, ...sellerInfo }).select().single();
-      error = retry.error;
-      savedRow = retry.data;
-    }
-    if (savedRow?.id) {
-      setLocalItemCustomIcon(savedRow.id, customIconVal || "");
-    }
+    await commitProfileSinglePayload(payload, true, editItemId.value);
+    return;
   }
 
-  if (error) return showToast("Failed to save item: " + error.message);
-  recordUsedPrice(payload.price);
-
-  const wasEditing = Boolean(editItemId.value);
-  const keepSettings = !wasEditing && Boolean(keepItemSettingsCheck?.checked);
-  resetItemForm(keepSettings);
-  await loadData();
-  showToast(wasEditing ? "Item updated." : "Item published!");
-  if (!wasEditing && inputItemName) {
-    inputItemName.focus();
+  const insertPayload = { ...payload, ...sellerInfo };
+  if (hasDuplicateItemInShop(selectedProfileShopId, payload.item_name)) {
+    showProfileDupPrompt({
+      mode: "single",
+      shopId: selectedProfileShopId,
+      allRows: [insertPayload],
+      duplicateRows: [insertPayload],
+      nonDuplicateRows: []
+    });
+    return;
   }
+
+  await commitProfileSinglePayload(insertPayload, false, null);
 });
 
 myItemsListEl.addEventListener("change", (e) => {
@@ -2746,8 +2938,7 @@ if (profileIgnForm) {
       "Player";
     const avatar = meta.avatar_url || null;
 
-    // Upsert profile row so it works even if the profile row did not exist yet
-    const { data: profData, error } = await sb
+    const { error } = await sb
       .from("profiles")
       .upsert(
         {
@@ -2768,7 +2959,6 @@ if (profileIgnForm) {
       return;
     }
 
-    // Also sync mc_username across all personal shops & public-hall items owned by this user
     await Promise.all([
       sb.from("shops").update({ mc_username: ign, updated_at: new Date().toISOString() }).eq("owner_id", currentUser.id),
       sb.from("items").update({ seller_name: ign }).eq("seller_id", currentUser.id)
@@ -2776,7 +2966,6 @@ if (profileIgnForm) {
 
     if (saveProfileIgnBtn) saveProfileIgnBtn.disabled = false;
 
-    // Update in-memory state immediately so UI reflects the new IGN right away
     allProfiles = allProfiles.some((p) => p.id === currentUser.id)
       ? allProfiles.map((p) => (p.id === currentUser.id ? { ...p, mc_username: ign } : p))
       : [...allProfiles, { id: currentUser.id, discord_username: handle, display_name: display, mc_username: ign }];
@@ -2784,7 +2973,6 @@ if (profileIgnForm) {
     await loadData();
     showToast(`Minecraft IGN saved as ${ign}!`);
 
-    // Update the shop IGN input in the workspace immediately if creating or viewing own shop
     if (inputMcUsername) {
       inputMcUsername.value = ign;
       renderShopPreview();
@@ -2804,8 +2992,6 @@ if (imageLinkInfoBtn && imageLinkInfoBox) {
   });
 }
 
-
-// ============================================================
 // ============================================================
 // FAST ITEM ENTRY: PRESETS, AUTO-CATEGORY, KEEP-SETTINGS & BULK
 // ============================================================
@@ -2892,7 +3078,7 @@ function inferCategoryFromName(name) {
   const exact = MC_ITEM_PRESETS.find((p) => p.name.toLowerCase() === lower);
   if (exact) return exact.category;
 
-  if (lower.includes("book") || lower.includes("mending") || lower.includes("unbreaking") || lower.includes("efficiency") || lower.includes("fortune") || lower.includes("silk touch") || lower.includes("sharpness") || lower.includes("protection")) {
+  if (isEnchantedBookItem(lower, "")) {
     return "Enchanted Books";
   }
   if (lower.includes("sword") || lower.includes("pickaxe") || lower.includes("axe") || lower.includes("shovel") || lower.includes("helmet") || lower.includes("chestplate") || lower.includes("leggings") || lower.includes("boots") || lower.includes("elytra") || lower.includes("trident") || lower.includes("mace") || lower.includes("netherite")) {
@@ -2915,8 +3101,6 @@ function inferCategoryFromName(name) {
   }
   return null;
 }
-
-
 
 const CUSTOM_ICON_LOCAL_KEY = "summitshops_item_custom_icons_v1";
 
@@ -2967,7 +3151,6 @@ function getExternalItemIconUrls(itemName, category = "") {
       .replace(/[^a-z0-9]+/g, "_")
       .replace(/^_+|_+$/g, "");
 
-    // "block_of_gold" / "blocks_of_iron" / "block_of_resin" -> "gold_block" / "iron_block" / "resin_block"
     const blockOfMatch = s.match(/^blocks?_of_(.+)$/);
     if (blockOfMatch) {
       let mat = blockOfMatch[1];
@@ -2977,7 +3160,6 @@ function getExternalItemIconUrls(itemName, category = "") {
       s = `${mat}_block`;
     }
 
-    // "potion_of_fire_resistance" / "splash_potion_of_..." / "lingering_potion_of_..." -> "potion" / "splash_potion" / "lingering_potion"
     const potionMatch = s.match(/^(splash_potion|lingering_potion|potion)_of_.+$/);
     if (potionMatch) {
       s = potionMatch[1];
@@ -2993,8 +3175,10 @@ function getExternalItemIconUrls(itemName, category = "") {
     .replace(/^_+|_+$/g, "");
 
   const grammarSlug = normalizeGrammar(clean);
+  const normalizedEnchSlug = normalizeEnchantmentKey(clean).replace(/\s+/g, "_");
 
   const singularVariants = (s) => {
+    if (!s) return [];
     const out = [s];
     if (s.endsWith("ches") || s.endsWith("shes") || s.endsWith("sses") || s.endsWith("xes") || s.endsWith("zes")) {
       out.push(s.slice(0, -2));
@@ -3005,19 +3189,19 @@ function getExternalItemIconUrls(itemName, category = "") {
     return out;
   };
 
-  // Generic goat horn call names fallback (Admire, Call, Seek, Sing, Ponder, Dream, Yearn, Feel)
   const hornCalls = new Set(["admire", "call", "seek", "sing", "ponder", "dream", "yearn", "feel"]);
   const extraFallbacks = [];
   if (hornCalls.has(clean)) {
     extraFallbacks.push("goat_horn");
   }
 
-  // Enchanted books: try exact item name first; if no texture matches, fall back to enchanted_book
-  const isEnchantedBook =
-    catLower === "enchanted books" ||
-    catLower === "enchanted_books" ||
-    inferCategoryFromName(clean) === "Enchanted Books";
-  if (isEnchantedBook) {
+  // Enchanted books: try exact/normalized item name first; if no specific texture matches,
+  // always default to enchanted_book before falling back to a letter badge.
+  const isEnchBook = isEnchantedBookItem(clean, catLower);
+  if (isEnchBook) {
+    if (normalizedEnchSlug) {
+      extraFallbacks.push(normalizedEnchSlug);
+    }
     extraFallbacks.push("enchanted_book");
   }
 
@@ -3055,6 +3239,8 @@ function handleItemIconLoad(img) {
 
 function externalItemIconHtml(itemName, className = "item-row-icon", category = "", customIcon = "", showSetIconBtn = false) {
   const effectiveName = String(customIcon || "").trim() || String(itemName || "").trim();
+  const isEnchBook = !String(customIcon || "").trim() && isEnchantedBookItem(itemName, category);
+  const finalClass = isEnchBook ? `${className} is-enchanted-book` : className;
   const urls = getExternalItemIconUrls(effectiveName, customIcon ? "" : category);
   const badgeChar = escapeHtml((String(itemName || "?").trim()[0] || "?").toUpperCase());
   const isCard = className.includes("item-card-icon");
@@ -3066,8 +3252,9 @@ function externalItemIconHtml(itemName, className = "item-row-icon", category = 
   const revealSetBtnJs = showSetIconBtn
     ? "const r=this.closest('.manage-item-row');const b=r&&r.querySelector('.set-icon-badge-btn');if(b)b.classList.remove('hidden');"
     : "";
-  return `<img class="${className}" src="${escapeHtml(urls[0])}" data-fallbacks="${fallbackList}" alt="" loading="lazy" onload="handleItemIconLoad(this)" onerror="const fb=JSON.parse(this.dataset.fallbacks||'[]');if(fb.length){this.src=fb.shift();this.dataset.fallbacks=JSON.stringify(fb);}else{this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline-flex';${revealSetBtnJs}}" /><span class="${badgeClass}" style="display:none;" aria-hidden="true">${badgeChar}</span>`;
+  return `<img class="${finalClass}" src="${escapeHtml(urls[0])}" data-fallbacks="${fallbackList}" alt="" loading="lazy" onload="handleItemIconLoad(this)" onerror="const fb=JSON.parse(this.dataset.fallbacks||'[]');if(fb.length){this.src=fb.shift();this.dataset.fallbacks=JSON.stringify(fb);}else{this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline-flex';${revealSetBtnJs}}" /><span class="${badgeClass}" style="display:none;" aria-hidden="true">${badgeChar}</span>`;
 }
+
 function getItemSuggestionCandidates() {
   const shopById = new Map((allShops || []).map((s) => [s.id, s]));
   const candidates = [];
@@ -3088,11 +3275,11 @@ function getItemSuggestionCandidates() {
     const sellerLabel = shop.shop_name || shop.mc_username || "Other Shop";
     const priceLabel =
       item.price !== undefined && item.price !== null && item.price !== ""
-        ? `${item.price} ${item.currency || "au"}`
+        ? `${item.price} ${item.currency || DEFAULT_CURRENCY}`
         : "";
     const qtyVal = Math.max(1, parseInt(item.quantity, 10) || 1);
     const catVal = item.category || inferCategoryFromName(rawName) || "Other";
-    const curVal = item.currency || "au";
+    const curVal = item.currency || DEFAULT_CURRENCY;
     const notesVal = item.notes || "";
 
     const dedupeKey = `${rawName.toLowerCase()}::${catVal.toLowerCase()}::${priceLabel.toLowerCase()}::${notesVal.toLowerCase()}`;
@@ -3231,7 +3418,6 @@ function renderRecentPriceChips() {
     .join("");
 }
 
-
 const VANILLA_CATALOG_CACHE_KEY = "summitshops_vanilla_icon_catalog_v1";
 let vanillaIconCatalog = [];
 let vanillaCatalogPromise = null;
@@ -3258,7 +3444,6 @@ async function ensureVanillaIconCatalog() {
     } catch {}
 
     try {
-      // Fetch full list of all vanilla Minecraft items from PrismarineJS minecraft-data (1.21.4 / latest)
       const res = await fetch("https://cdn.jsdelivr.net/npm/minecraft-data@latest/minecraft-data/data/pc/1.21.4/items.json");
       if (res.ok) {
         const itemsJson = await res.json();
@@ -3277,7 +3462,6 @@ async function ensureVanillaIconCatalog() {
       }
     } catch {}
 
-    // Fallback to mc-icons file manifest if needed
     try {
       const res2 = await fetch("https://data.jsdelivr.com/v1/packages/gh/Krutoy242/mc-icons@master/flat");
       if (res2.ok) {
@@ -3327,10 +3511,8 @@ function attachCustomIconAutocomplete(inputEl, dropdownEl, getPreviewFn) {
     const qSlug = q.replace(/\s+/g, "_");
 
     const catalog = await ensureVanillaIconCatalog();
-    // Re-check input value in case user cleared it while catalog loaded
     if (inputEl.value.trim().toLowerCase() !== q) return;
 
-    // Combine full vanilla Minecraft item list + any custom icon slugs already used in database
     const seen = new Set();
     const pool = [];
 
@@ -3491,7 +3673,6 @@ if (itemSuggestDropdown) {
   });
 }
 
-
 if (inputItemCustomIcon) {
   inputItemCustomIcon.addEventListener("input", () => {
     updateItemIconPreview(inputItemName, inputItemCustomIcon, inputItemIconPreview, inputItemCategory);
@@ -3581,7 +3762,7 @@ function parseBulkLines(rawText) {
   const defaultPrice = rawDefaultPrice !== "" && rawDefaultPrice !== undefined ? Number(rawDefaultPrice) : 1;
   const fallbackPrice = Number.isFinite(defaultPrice) && defaultPrice >= 0 ? defaultPrice : 1;
   const defaultCat = bulkDefaultCategory?.value || "Other";
-  const defaultCur = (bulkDefaultCurrency?.value || "au").trim() || "au";
+  const defaultCur = (bulkDefaultCurrency?.value || DEFAULT_CURRENCY).trim() || DEFAULT_CURRENCY;
   const defaultStock = bulkDefaultStock?.value || "in_stock";
 
   const parsed = [];
@@ -3676,7 +3857,6 @@ if (bulkItemForm) {
       return showToast("No valid lines found. Use format: Item Name | Qty | Price");
     }
 
-    publishBulkBtn.disabled = true;
     const targetShop = allShops.find((s) => s.id === selectedProfileShopId);
     if (!canPostToShop(targetShop)) {
       return showToast("You cannot post items to this shop.");
@@ -3689,18 +3869,22 @@ if (bulkItemForm) {
       updated_at: new Date().toISOString()
     }));
 
-    const { error } = await sb.from("items").insert(rows);
-    publishBulkBtn.disabled = false;
+    const dupRows = rows.filter((r) => hasDuplicateItemInShop(selectedProfileShopId, r.item_name));
+    const nonDupRows = rows.filter((r) => !hasDuplicateItemInShop(selectedProfileShopId, r.item_name));
+    if (dupRows.length > 0) {
+      showProfileDupPrompt({
+        mode: "bulk",
+        shopId: selectedProfileShopId,
+        allRows: rows,
+        duplicateRows: dupRows,
+        nonDuplicateRows: nonDupRows
+      });
+      return;
+    }
 
-    if (error) return showToast("Bulk publish failed: " + error.message);
-
-    bulkItemsTextarea.value = "";
-    bulkParsedCount.textContent = "0 valid items ready";
-    await loadData();
-    showToast(`Published ${rows.length} item${rows.length === 1 ? "" : "s"}!`);
+    await commitProfileBulkRows(rows);
   });
 }
-
 
 const adminImageLinkInfoBtn = document.getElementById("adminImageLinkInfoBtn");
 const adminImageLinkInfoBox = document.getElementById("adminImageLinkInfoBox");
@@ -3870,8 +4054,8 @@ if (adminItemNameEl && adminItemCatEl && adminItemSuggestEl) {
       if (opt.dataset.suggestPrice) adminInputItemPriceEl.value = opt.dataset.suggestPrice;
       if (opt.dataset.suggestCurrency && adminCurTypeEl && adminCurCustomEl && adminCurRowEl) {
         const cur = opt.dataset.suggestCurrency;
-        if (!cur || cur.toLowerCase() === "au") {
-          adminCurTypeEl.value = "au";
+        if (!cur || cur.toLowerCase() === DEFAULT_CURRENCY.toLowerCase() || cur.toLowerCase() === "au") {
+          adminCurTypeEl.value = DEFAULT_CURRENCY.toLowerCase() === "au" ? "au" : DEFAULT_CURRENCY;
           adminCurCustomEl.value = "";
           adminCurRowEl.classList.add("hidden");
         } else {
@@ -4019,8 +4203,8 @@ if (adminItemFormEl) {
 
     const currency =
       adminCurTypeEl?.value === "other"
-        ? (adminCurCustomEl?.value.trim() || "au")
-        : "au";
+        ? (adminCurCustomEl?.value.trim() || DEFAULT_CURRENCY)
+        : (adminCurTypeEl?.value || DEFAULT_CURRENCY);
 
     const adminCustomIconVal = (document.getElementById("adminInputItemCustomIcon")?.value || "").trim() || null;
     const payload = {
@@ -4084,7 +4268,7 @@ if (adminBulkItemFormEl) {
     const rawPrice = document.getElementById("adminBulkDefaultPrice")?.value;
     const defPrice = rawPrice !== "" && rawPrice !== undefined ? Number(rawPrice) : 1;
     const defCat = document.getElementById("adminBulkDefaultCategory")?.value || "Other";
-    const defCur = (document.getElementById("adminBulkDefaultCurrency")?.value || "au").trim() || "au";
+    const defCur = (document.getElementById("adminBulkDefaultCurrency")?.value || DEFAULT_CURRENCY).trim() || DEFAULT_CURRENCY;
     const defStock = document.getElementById("adminBulkDefaultStock")?.value || "in_stock";
 
     const lines = String(adminBulkTextareaEl?.value || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
@@ -4198,9 +4382,9 @@ if (adminShopItemsList) {
       if (adminInputItemQtyEl) adminInputItemQtyEl.value = item.quantity;
       if (adminInputItemPriceEl) adminInputItemPriceEl.value = item.price;
       if (adminCurTypeEl && adminCurCustomEl && adminCurRowEl) {
-        const cur = item.currency || "au";
-        if (!cur || cur.toLowerCase() === "au") {
-          adminCurTypeEl.value = "au";
+        const cur = item.currency || DEFAULT_CURRENCY;
+        if (!cur || cur.toLowerCase() === DEFAULT_CURRENCY.toLowerCase() || cur.toLowerCase() === "au") {
+          adminCurTypeEl.value = DEFAULT_CURRENCY.toLowerCase() === "au" ? "au" : DEFAULT_CURRENCY;
           adminCurCustomEl.value = "";
           adminCurRowEl.classList.add("hidden");
         } else {
@@ -4251,9 +4435,9 @@ if (adminShopItemsList) {
       if (adminInputItemQtyEl) adminInputItemQtyEl.value = item.quantity;
       if (adminInputItemPriceEl) adminInputItemPriceEl.value = item.price;
       if (adminCurTypeEl && adminCurCustomEl && adminCurRowEl) {
-        const cur = item.currency || "au";
-        if (!cur || cur.toLowerCase() === "au") {
-          adminCurTypeEl.value = "au";
+        const cur = item.currency || DEFAULT_CURRENCY;
+        if (!cur || cur.toLowerCase() === DEFAULT_CURRENCY.toLowerCase() || cur.toLowerCase() === "au") {
+          adminCurTypeEl.value = DEFAULT_CURRENCY.toLowerCase() === "au" ? "au" : DEFAULT_CURRENCY;
           adminCurCustomEl.value = "";
           adminCurRowEl.classList.add("hidden");
         } else {
@@ -4310,7 +4494,7 @@ if (adminShopItemsList) {
       const cEl = rowEl?.querySelector(`[data-admin-inline-currency-id="${CSS.escape(itemId)}"]`);
       const nextQty = Math.max(1, parseInt(qEl?.value, 10) || existing.quantity);
       const nextPrice = Number.isFinite(Number(pEl?.value)) && Number(pEl?.value) >= 0 ? Number(pEl?.value) : existing.price;
-      const nextCur = (cEl?.value || existing.currency || "au").trim() || "au";
+      const nextCur = (cEl?.value || existing.currency || DEFAULT_CURRENCY).trim() || DEFAULT_CURRENCY;
       const { error } = await sb.from("items").update({ quantity: nextQty, price: nextPrice, currency: nextCur, updated_at: new Date().toISOString() }).eq("id", itemId);
       if (error) return showToast("Failed to update item: " + error.message);
       allItems = allItems.map((it) => (it.id === itemId ? { ...it, quantity: nextQty, price: nextPrice, currency: nextCur } : it));
@@ -4334,7 +4518,7 @@ if (adminShopItemsList) {
         const cEl = rowEl.querySelector(`[data-admin-inline-currency-id="${CSS.escape(itemId)}"]`);
         if (qEl) qEl.value = String(existing.quantity);
         if (pEl) pEl.value = String(existing.price);
-        if (cEl) cEl.value = String(existing.currency || "au");
+        if (cEl) cEl.value = String(existing.currency || DEFAULT_CURRENCY);
       }
       t.blur();
     }
@@ -4357,8 +4541,8 @@ if (adminShopItemsList) {
     const cEl = rowEl?.querySelector(`[data-admin-inline-currency-id="${CSS.escape(itemId)}"]`);
     const nextQty = Math.max(1, parseInt(qEl?.value, 10) || existing.quantity);
     const nextPrice = Number.isFinite(Number(pEl?.value)) && Number(pEl?.value) >= 0 ? Number(pEl?.value) : existing.price;
-    const nextCur = (cEl?.value || existing.currency || "au").trim() || "au";
-    if (nextQty === existing.quantity && nextPrice === Number(existing.price) && nextCur === (existing.currency || "au")) return;
+    const nextCur = (cEl?.value || existing.currency || DEFAULT_CURRENCY).trim() || DEFAULT_CURRENCY;
+    if (nextQty === existing.quantity && nextPrice === Number(existing.price) && nextCur === (existing.currency || DEFAULT_CURRENCY)) return;
     const { error } = await sb.from("items").update({ quantity: nextQty, price: nextPrice, currency: nextCur, updated_at: new Date().toISOString() }).eq("id", itemId);
     if (error) return showToast("Failed to update item: " + error.message);
     allItems = allItems.map((it) => (it.id === itemId ? { ...it, quantity: nextQty, price: nextPrice, currency: nextCur } : it));
