@@ -543,7 +543,7 @@ function updateStreetMovement(dt) {
 
   const desiredVx = reusableMoveDir.x * maxSpeed;
   const desiredVz = reusableMoveDir.z * maxSpeed;
-  const accelRate = forwardInput !== 0 || strafeInput !== 0 ? 36 : 28;
+  const accelRate = forwardInput !== 0 || strafeInput !== 0 ? 60 : 45;
   const blend = Math.min(1, dt * accelRate);
 
   walkVelocity.x += (desiredVx - walkVelocity.x) * blend;
@@ -566,20 +566,7 @@ function updateStreetMovement(dt) {
       camera.position.z = Math.max(modelBox.min.z - 4, Math.min(modelBox.max.z + 4, camera.position.z));
     }
 
-    if (verticalInput === 0) {
-      groundCheckAccumulator += dt;
-      if (groundCheckAccumulator >= 0.12) {
-        groundCheckAccumulator = 0;
-        const currentFeetY = camera.position.y - EYE_HEIGHT;
-        const groundY = findStreetGroundY(camera.position.x, camera.position.z, currentFeetY);
-        camera.userData.targetEyeY = groundY + EYE_HEIGHT;
-      }
-      if (typeof camera.userData.targetEyeY === "number") {
-        camera.position.y += (camera.userData.targetEyeY - camera.position.y) * Math.min(1, dt * 16);
-      }
-    }
-  } else {
-    groundCheckAccumulator = 0.05;
+    // Pure instant movement with zero per-frame raycasts on the 19MB map.glb mesh
   }
 
   if (verticalInput !== 0) {
@@ -597,6 +584,12 @@ window.addEventListener("keydown", (e) => {
     if (document.pointerLockElement !== canvasEl) {
       exitStreetView();
     }
+    return;
+  }
+
+  if (e.code === "KeyG" && camera) {
+    const groundY = findStreetGroundY(camera.position.x, camera.position.z, camera.position.y - EYE_HEIGHT);
+    camera.position.y = groundY + EYE_HEIGHT;
     return;
   }
 
@@ -725,7 +718,7 @@ function isZoomedOutEnoughToCluster() {
   return dist > maxDim * 0.48;
 }
 
-function syncPinLabelText(entry) {
+function syncPinLabelText(entry, isHovered = false) {
   const { el, shop } = entry;
   const labelSpan = el.querySelector(".pin-label");
   if (!labelSpan) return;
@@ -733,8 +726,11 @@ function syncPinLabelText(entry) {
     isStreetView ||
     Boolean(filterQuery) ||
     shop.id === selectedShopId ||
-    el.matches(":hover");
-  labelSpan.textContent = showFull ? formatFullShopLabel(shop) : formatCompactShopLabel(shop);
+    isHovered;
+  const nextText = showFull ? formatFullShopLabel(shop) : formatCompactShopLabel(shop);
+  if (labelSpan.textContent !== nextText) {
+    labelSpan.textContent = nextText;
+  }
 }
 
 function rebuildPins() {
@@ -766,7 +762,7 @@ function rebuildPins() {
       isStreetView || filterQuery || shop.id === selectedShopId ? formatFullShopLabel(shop) : formatCompactShopLabel(shop);
 
     const entry = { el: btn, shop, beacon };
-    btn.addEventListener("mouseenter", () => syncPinLabelText(entry));
+    btn.addEventListener("mouseenter", () => syncPinLabelText(entry, true));
     btn.addEventListener("mouseleave", () => syncPinLabelText(entry));
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -845,8 +841,6 @@ function updatePinPositions() {
   const projectedEntries = [];
   pinDomMap.forEach((entry) => {
     const { el, shop, beacon } = entry;
-    syncPinLabelText(entry);
-    // In street view, place label at eye/storefront height rather than top of tall roof beacon
     const anchorY = isStreetView
       ? Number(shop.map_y) + 2.8
       : Number(shop.map_y) + (beacon.userData.pinHeight || 12) + 1.5;
