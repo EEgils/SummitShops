@@ -49,6 +49,14 @@ const CLUSTER_RADIUS_PX = 48;
 const raycaster = new THREE.Raycaster();
 const downRaycaster = new THREE.Raycaster();
 const wallRaycaster = new THREE.Raycaster();
+let cachedWalkMeshes = null;
+const walkVelocity = new THREE.Vector3(0, 0, 0);
+const reusableForwardVec = new THREE.Vector3();
+const reusableRightVec = new THREE.Vector3();
+const reusableMoveDir = new THREE.Vector3();
+const reusableOrigin = new THREE.Vector3();
+const reusableDownOrigin = new THREE.Vector3();
+const downDir = new THREE.Vector3(0, -1, 0);
 const pointer = new THREE.Vector2();
 let downX = 0;
 let downY = 0;
@@ -346,25 +354,38 @@ function handleResize() {
 }
 
 // Raycast downward to find floor/walkway height at (x, z)
+function getWalkableMeshes() {
+  if (cachedWalkMeshes) return cachedWalkMeshes;
+  if (!mapRoot) return [];
+  const meshes = [];
+  mapRoot.traverse((obj) => {
+    if (obj.isMesh && obj.visible) {
+      meshes.push(obj);
+    }
+  });
+  cachedWalkMeshes = meshes;
+  return cachedWalkMeshes;
+}
+
 function findStreetGroundY(x, z, referenceY = null) {
   const fallbackY = referenceY !== null ? referenceY : modelBox.min.y + Math.min(4, modelSize.y * 0.12);
-  if (!mapRoot) return fallbackY;
+  const targets = getWalkableMeshes();
+  if (!targets.length) return fallbackY;
 
-  const startY = referenceY !== null ? referenceY + 6 : modelBox.max.y + 10;
-  downRaycaster.set(new THREE.Vector3(x, startY, z), new THREE.Vector3(0, -1, 0));
-  downRaycaster.far = Math.max(200, modelSize.y + 40);
+  const startY = referenceY !== null ? referenceY + 4 : modelBox.max.y + 10;
+  reusableDownOrigin.set(x, startY, z);
+  downRaycaster.set(reusableDownOrigin, downDir);
+  downRaycaster.far = Math.max(120, modelSize.y + 20);
 
-  const hits = downRaycaster.intersectObject(mapRoot, true);
+  const hits = downRaycaster.intersectObjects(targets, false);
   if (!hits.length) return fallbackY;
 
-  // Prefer surfaces near the current floor level so roofs don't snap the player upward when walking under overhangs
   if (referenceY !== null) {
     const stepUpMax = referenceY + 1.6;
     const nearbyHit = hits.find((h) => h.point.y <= stepUpMax);
     if (nearbyHit) return nearbyHit.point.y;
   }
 
-  // Otherwise pick the lowest walkable surface hit (street / ground level rather than highest roof)
   return hits[hits.length - 1].point.y;
 }
 
@@ -487,6 +508,8 @@ function exitStreetView() {
   rebuildPins();
 }
 
+let groundCheckAccumulator = 0;
+
 function updateStreetMovement(dt) {
   if (!isStreetView || !camera) return;
 
@@ -501,53 +524,77 @@ function updateStreetMovement(dt) {
     (walkKeys.has("KeyC") || walkKeys.has("ControlLeft") ? 1 : 0);
 
   const isSprinting = walkKeys.has("ShiftLeft") || walkKeys.has("ShiftRight");
-  const speed = isSprinting ? 22 : 11;
+  const maxSpeed = isSprinting ? 24 : 12;
+
+  reusableForwardVec.set(-Math.sin(walkYaw), 0, -Math.cos(walkYaw));
+  reusableRightVec.set(Math.cos(walkYaw), 0, -Math.sin(walkYaw));
+  reusableMoveDir.set(0, 0, 0);
 
   if (forwardInput !== 0 || strafeInput !== 0) {
-    const forwardVec = new THREE.Vector3(-Math.sin(walkYaw), 0, -Math.cos(walkYaw));
-    const rightVec = new THREE.Vector3(Math.cos(walkYaw), 0, -Math.sin(walkYaw));
-
-    const moveDir = new THREE.Vector3()
-      .addScaledVector(forwardVec, forwardInput)
-      .addScaledVector(rightVec, strafeInput)
+    reusableMoveDir
+      .addScaledVector(reusableForwardVec, forwardInput)
+      .addScaledVector(reusableRightVec, strafeInput)
       .normalize();
+  }
 
-    const stepDist = speed * dt;
-    let allowedDist = stepDist;
+  const desiredVx = reusableMoveDir.x * maxSpeed;
+  const desiredVz = reusableMoveDir.z * maxSpeed;
+  const accelRate = forwardInput !== 0 || strafeInput !== 0 ? 22 : 18;
+  const blend = Math.min(1, dt * accelRate);
 
-    // Gentle wall collision check at chest height so you don't clip straight through shop walls
-    if (mapRoot) {
-      const origin = new THREE.Vector3(camera.position.x, camera.position.y - 0.6, camera.position.z);
-      wallRaycaster.set(origin, moveDir);
-      wallRaycaster.far = stepDist + 0.65;
-      const wallHits = wallRaycaster.intersectObject(mapRoot, true);
-      if (wallHits.length > 0 && wallHits[0].distance < stepDist + 0.45) {
-        allowedDist = Math.max(0, wallHits[0].distance - 0.45);
+  walkVelocity.x += (desiredVx - walkVelocity.x) * blend;
+  walkVelocity.z += (desiredVz - walkVelocity.z) * blend;
+
+  const horizSpeed = Math.hypot(walkVelocity.x, walkVelocity.z);
+  if (horizSpeed > 0.01) {
+    const stepX = walkVelocity.x * dt;
+    const stepZ = walkVelocity.z * dt;
+    const stepDist = Math.hypot(stepX, stepZ);
+    let scaleMove = 1;
+
+    const targets = getWalkableMeshes();
+    if (targets.length && stepDist > 0) {
+      reusableOrigin.set(camera.position.x, camera.position.y - 0.55, camera.position.z);
+      const dirX = walkVelocity.x / horizSpeed;
+      const dirZ = walkVelocity.z / horizSpeed;
+      wallRaycaster.set(reusableOrigin, reusableMoveDir.set(dirX, 0, dirZ));
+      wallRaycaster.far = stepDist + 0.5;
+      const wallHits = wallRaycaster.intersectObjects(targets, false);
+      if (wallHits.length > 0 && wallHits[0].distance < stepDist + 0.35) {
+        const safeDist = Math.max(0, wallHits[0].distance - 0.35);
+        scaleMove = stepDist > 0 ? safeDist / stepDist : 0;
+        walkVelocity.x *= scaleMove;
+        walkVelocity.z *= scaleMove;
       }
     }
 
-    if (allowedDist > 0) {
-      camera.position.x += moveDir.x * allowedDist;
-      camera.position.z += moveDir.z * allowedDist;
+    camera.position.x += stepX * scaleMove;
+    camera.position.z += stepZ * scaleMove;
 
-      // Clamp inside map bounds with small margin
-      if (modelBox && !modelBox.isEmpty()) {
-        camera.position.x = Math.max(modelBox.min.x - 4, Math.min(modelBox.max.x + 4, camera.position.x));
-        camera.position.z = Math.max(modelBox.min.z - 4, Math.min(modelBox.max.z + 4, camera.position.z));
-      }
+    if (modelBox && !modelBox.isEmpty()) {
+      camera.position.x = Math.max(modelBox.min.x - 4, Math.min(modelBox.max.x + 4, camera.position.x));
+      camera.position.z = Math.max(modelBox.min.z - 4, Math.min(modelBox.max.z + 4, camera.position.z));
+    }
 
-      // Smoothly follow terrain/steps unless manually flying vertically
-      if (verticalInput === 0) {
+    if (verticalInput === 0) {
+      groundCheckAccumulator += dt;
+      if (groundCheckAccumulator >= 0.05) {
+        groundCheckAccumulator = 0;
         const currentFeetY = camera.position.y - EYE_HEIGHT;
         const groundY = findStreetGroundY(camera.position.x, camera.position.z, currentFeetY);
-        const targetEyeY = groundY + EYE_HEIGHT;
-        camera.position.y += (targetEyeY - camera.position.y) * Math.min(1, dt * 14);
+        camera.userData.targetEyeY = groundY + EYE_HEIGHT;
+      }
+      if (typeof camera.userData.targetEyeY === "number") {
+        camera.position.y += (camera.userData.targetEyeY - camera.position.y) * Math.min(1, dt * 16);
       }
     }
+  } else {
+    groundCheckAccumulator = 0.05;
   }
 
   if (verticalInput !== 0) {
-    camera.position.y += verticalInput * (speed * 0.75) * dt;
+    camera.userData.targetEyeY = undefined;
+    camera.position.y += verticalInput * (maxSpeed * 0.75) * dt;
   }
 }
 
