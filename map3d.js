@@ -1,5 +1,5 @@
 // ============================================================
-// SUMMITSHOPS V4 — 3D SPAWN MAP VIEWER (SOFT EVEN LIGHTING + STREET WALK)
+// SUMMITSHOPS V4 — 3D SPAWN MAP VIEWER (UNIFIED ORBIT + FREE MOVE)
 // ============================================================
 
 import * as THREE from "three";
@@ -48,13 +48,11 @@ const CLUSTER_RADIUS_PX = 48;
 
 const raycaster = new THREE.Raycaster();
 const downRaycaster = new THREE.Raycaster();
-const wallRaycaster = new THREE.Raycaster();
 let cachedWalkMeshes = null;
-const walkVelocity = new THREE.Vector3(0, 0, 0);
+const moveVelocity = new THREE.Vector3(0, 0, 0);
 const reusableForwardVec = new THREE.Vector3();
 const reusableRightVec = new THREE.Vector3();
 const reusableMoveDir = new THREE.Vector3();
-const reusableOrigin = new THREE.Vector3();
 const reusableDownOrigin = new THREE.Vector3();
 const downDir = new THREE.Vector3(0, -1, 0);
 const pointer = new THREE.Vector2();
@@ -64,16 +62,11 @@ let downY = 0;
 let animTargetPos = null;
 let animTargetLook = null;
 
-// Street-level / First-person walk state
-let isStreetView = false;
-let walkYaw = 0;
-let walkPitch = 0;
-let isLookingDrag = false;
-let lookLastX = 0;
-let lookLastY = 0;
-const walkKeys = new Set();
-const touchWalkDirs = new Set();
+// Unified WASD / Arrow movement state (works seamlessly at both flight and street height)
+const moveKeys = new Set();
+const touchMoveDirs = new Set();
 let lastFrameTime = performance.now();
+let groundCheckAccumulator = 0;
 const EYE_HEIGHT = 1.75;
 
 const viewportEl = document.getElementById("mapViewport");
@@ -86,14 +79,8 @@ const loaderSubEl = document.getElementById("mapLoaderSub");
 
 const mapStatsEl = document.getElementById("mapStats");
 const mapSearchInput = document.getElementById("mapSearchInput");
-const streetViewBtn = document.getElementById("mapStreetViewBtn");
 const topViewBtn = document.getElementById("mapTopViewBtn");
 const resetViewBtn = document.getElementById("mapResetViewBtn");
-
-const streetWalkHud = document.getElementById("streetWalkHud");
-const streetWalkHint = document.getElementById("streetWalkHint");
-const exitStreetViewBtn = document.getElementById("exitStreetViewBtn");
-const streetCrosshair = document.getElementById("streetCrosshair");
 const streetMobilePad = document.getElementById("streetMobilePad");
 
 const pinModeBanner = document.getElementById("pinModeBanner");
@@ -143,7 +130,7 @@ function initScene() {
   const w = viewportEl.clientWidth || 800;
   const h = viewportEl.clientHeight || 520;
 
-  camera = new THREE.PerspectiveCamera(45, w / h, 0.25, 4000);
+  camera = new THREE.PerspectiveCamera(48, w / h, 0.25, 4000);
   camera.position.copy(defaultCamPos);
 
   renderer = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: true, powerPreference: "high-performance" });
@@ -171,10 +158,10 @@ function initScene() {
   controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.1;
-  controls.rotateSpeed = 0.55;
+  controls.rotateSpeed = 0.6;
   controls.screenSpacePanning = false;
-  controls.maxPolarAngle = Math.PI / 2 - 0.03;
-  controls.minDistance = 8;
+  controls.maxPolarAngle = Math.PI - 0.04;
+  controls.minDistance = 2;
   controls.maxDistance = 1200;
 
   controls.addEventListener("start", () => {
@@ -192,6 +179,7 @@ function initScene() {
     MODEL_URL,
     (gltf) => {
       mapRoot = gltf.scene;
+      cachedWalkMeshes = null;
 
       const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
@@ -274,49 +262,11 @@ function initScene() {
   canvasEl.addEventListener("pointerdown", (e) => {
     downX = e.clientX;
     downY = e.clientY;
-
-    if (isStreetView && document.pointerLockElement !== canvasEl) {
-      isLookingDrag = true;
-      lookLastX = e.clientX;
-      lookLastY = e.clientY;
-    }
-  });
-
-  window.addEventListener("pointermove", (e) => {
-    if (!isStreetView) return;
-    if (document.pointerLockElement === canvasEl) {
-      walkYaw -= e.movementX * 0.0022;
-      walkPitch = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, walkPitch - e.movementY * 0.0022));
-      applyStreetCameraRotation();
-    } else if (isLookingDrag) {
-      const dx = e.clientX - lookLastX;
-      const dy = e.clientY - lookLastY;
-      lookLastX = e.clientX;
-      lookLastY = e.clientY;
-      walkYaw -= dx * 0.0032;
-      walkPitch = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, walkPitch - dy * 0.0032));
-      applyStreetCameraRotation();
-    }
-  });
-
-  window.addEventListener("pointerup", () => {
-    isLookingDrag = false;
   });
 
   canvasEl.addEventListener("pointerup", (e) => {
-    const dist = Math.hypot(e.clientX - downX, e.clientY - downY);
-
-    if (isStreetView) {
-      // Quick click in Street View requests mouse pointer lock for smooth FPS look (desktop)
-      if (dist <= 5 && e.pointerType === "mouse" && document.pointerLockElement !== canvasEl && canvasEl.requestPointerLock) {
-        try {
-          canvasEl.requestPointerLock();
-        } catch {}
-      }
-      return;
-    }
-
     if (!placingShop || editingViewShop || !mapRoot) return;
+    const dist = Math.hypot(e.clientX - downX, e.clientY - downY);
     if (dist > 6) return;
 
     const rect = canvasEl.getBoundingClientRect();
@@ -353,7 +303,6 @@ function handleResize() {
   renderer.setSize(w, h, false);
 }
 
-// Raycast downward to find floor/walkway height at (x, z)
 function getWalkableMeshes() {
   if (cachedWalkMeshes) return cachedWalkMeshes;
   if (!mapRoot) return [];
@@ -368,9 +317,8 @@ function getWalkableMeshes() {
 }
 
 function findStreetGroundY(x, z, referenceY = null) {
-  const fallbackY = referenceY !== null ? referenceY : modelBox.min.y + Math.min(4, modelSize.y * 0.12);
   const targets = getWalkableMeshes();
-  if (!targets.length) return fallbackY;
+  if (!targets.length) return null;
 
   const startY = referenceY !== null ? referenceY + 4 : modelBox.max.y + 10;
   reusableDownOrigin.set(x, startY, z);
@@ -378,7 +326,7 @@ function findStreetGroundY(x, z, referenceY = null) {
   downRaycaster.far = Math.max(120, modelSize.y + 20);
 
   const hits = downRaycaster.intersectObjects(targets, false);
-  if (!hits.length) return fallbackY;
+  if (!hits.length) return null;
 
   if (referenceY !== null) {
     const stepUpMax = referenceY + 1.6;
@@ -389,151 +337,54 @@ function findStreetGroundY(x, z, referenceY = null) {
   return hits[hits.length - 1].point.y;
 }
 
-function applyStreetCameraRotation() {
-  if (!camera) return;
-  const euler = new THREE.Euler(walkPitch, walkYaw, 0, "YXZ");
-  camera.quaternion.setFromEuler(euler);
+function isNearStreetLevel() {
+  if (!camera || !controls) return false;
+  const camDist = camera.position.distanceTo(controls.target);
+  return camDist <= 18;
 }
 
-function enterStreetView(customAnchor = null) {
-  initScene();
-  if (placingShop) exitPinPlacement();
-
-  isStreetView = true;
-  animTargetPos = null;
-  animTargetLook = null;
-  controls.enabled = false;
-  camera.fov = 68;
-  camera.updateProjectionMatrix();
-
-  // Choose starting spot: custom anchor, selected shopfront, or spawn center street
-  let startX = modelCenter.x;
-  let startZ = modelCenter.z;
-  let hintY = null;
-  let lookAtTarget = null;
-
-  const selectedShop = selectedShopId ? shopsData.find((s) => s.id === selectedShopId) : null;
-  if (customAnchor) {
-    startX = Number(customAnchor.x);
-    startZ = Number(customAnchor.z);
-    hintY = Number.isFinite(Number(customAnchor.y)) ? Number(customAnchor.y) : null;
-    if (customAnchor.lookAt) lookAtTarget = customAnchor.lookAt;
-  } else if (selectedShop && selectedShop.map_x !== null && selectedShop.map_x !== undefined) {
-    // Stand in front of the selected shop looking toward its storefront
-    const sx = Number(selectedShop.map_x);
-    const sy = Number(selectedShop.map_y);
-    const sz = Number(selectedShop.map_z);
-    const dir = new THREE.Vector3(camera.position.x - sx, 0, camera.position.z - sz);
-    if (dir.lengthSq() < 0.01) dir.set(0, 0, 1);
-    dir.normalize();
-    startX = sx + dir.x * 7;
-    startZ = sz + dir.z * 7;
-    hintY = sy;
-    lookAtTarget = new THREE.Vector3(sx, sy + EYE_HEIGHT, sz);
-  } else {
-    // Use current camera X/Z if inside the map bounds, otherwise spawn center
-    if (
-      modelBox &&
-      !modelBox.isEmpty() &&
-      camera.position.x >= modelBox.min.x &&
-      camera.position.x <= modelBox.max.x &&
-      camera.position.z >= modelBox.min.z &&
-      camera.position.z <= modelBox.max.z
-    ) {
-      startX = camera.position.x;
-      startZ = camera.position.z;
-    }
-    lookAtTarget = new THREE.Vector3(modelCenter.x, modelCenter.y + EYE_HEIGHT, modelCenter.z);
-  }
-
-  const groundY = findStreetGroundY(startX, startZ, hintY);
-  camera.position.set(startX, groundY + EYE_HEIGHT, startZ);
-
-  if (lookAtTarget) {
-    const dx = lookAtTarget.x - camera.position.x;
-    const dy = lookAtTarget.y - camera.position.y;
-    const dz = lookAtTarget.z - camera.position.z;
-    const horizDist = Math.hypot(dx, dz) || 1;
-    walkYaw = Math.atan2(-dx, -dz);
-    walkPitch = Math.max(-0.6, Math.min(0.6, Math.atan2(dy, horizDist)));
-  } else {
-    const euler = new THREE.Euler().setFromQuaternion(camera.quaternion, "YXZ");
-    walkYaw = euler.y;
-    walkPitch = Math.max(-0.5, Math.min(0.5, euler.x));
-  }
-
-  applyStreetCameraRotation();
-
-  viewportEl?.classList.add("street-mode");
-  streetViewBtn?.classList.add("active");
-  streetWalkHud?.classList.remove("hidden");
-  streetCrosshair?.classList.remove("hidden");
-  streetMobilePad?.classList.remove("hidden");
-  if (mapStatsEl) {
-    mapStatsEl.textContent = "Street View · WASD / Arrow keys to walk · Shift to sprint · Drag or click to look · Esc to exit";
-  }
-  rebuildPins();
-}
-
-function exitStreetView() {
-  if (!isStreetView) return;
-  isStreetView = false;
-  walkKeys.clear();
-  touchWalkDirs.clear();
-  isLookingDrag = false;
-
-  if (document.pointerLockElement === canvasEl && document.exitPointerLock) {
-    try {
-      document.exitPointerLock();
-    } catch {}
-  }
-
-  if (camera && controls) {
-    camera.fov = 45;
-    camera.updateProjectionMatrix();
-    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-    controls.target.copy(camera.position).addScaledVector(forward, 14);
-    controls.enabled = true;
-    controls.update();
-  }
-
-  viewportEl?.classList.remove("street-mode");
-  streetViewBtn?.classList.remove("active");
-  streetWalkHud?.classList.add("hidden");
-  streetCrosshair?.classList.add("hidden");
-  streetMobilePad?.classList.add("hidden");
-  if (mapStatsEl) {
-    mapStatsEl.textContent = "Drag to orbit · Right-click to pan · Scroll to zoom";
-  }
-  rebuildPins();
-}
-
-let groundCheckAccumulator = 0;
-
-function updateStreetMovement(dt) {
-  if (!isStreetView || !camera) return;
+function updateUnifiedMovement(dt) {
+  if (!initialized || !camera || !controls) return;
 
   const forwardInput =
-    (walkKeys.has("KeyW") || walkKeys.has("ArrowUp") || touchWalkDirs.has("forward") ? 1 : 0) -
-    (walkKeys.has("KeyS") || walkKeys.has("ArrowDown") || touchWalkDirs.has("backward") ? 1 : 0);
+    (moveKeys.has("KeyW") || moveKeys.has("ArrowUp") || touchMoveDirs.has("forward") ? 1 : 0) -
+    (moveKeys.has("KeyS") || moveKeys.has("ArrowDown") || touchMoveDirs.has("backward") ? 1 : 0);
   const strafeInput =
-    (walkKeys.has("KeyD") || walkKeys.has("ArrowRight") || touchWalkDirs.has("right") ? 1 : 0) -
-    (walkKeys.has("KeyA") || walkKeys.has("ArrowLeft") || touchWalkDirs.has("left") ? 1 : 0);
+    (moveKeys.has("KeyD") || moveKeys.has("ArrowRight") || touchMoveDirs.has("right") ? 1 : 0) -
+    (moveKeys.has("KeyA") || moveKeys.has("ArrowLeft") || touchMoveDirs.has("left") ? 1 : 0);
   const verticalInput =
-    (walkKeys.has("Space") ? 1 : 0) -
-    (walkKeys.has("KeyC") || walkKeys.has("ControlLeft") ? 1 : 0);
+    (moveKeys.has("Space") ? 1 : 0) -
+    (moveKeys.has("KeyC") ? 1 : 0);
+
+  const hasInput = forwardInput !== 0 || strafeInput !== 0 || verticalInput !== 0;
+  if (hasInput) {
+    animTargetPos = null;
+    animTargetLook = null;
+  }
 
   const isSprinting =
-    walkKeys.has("ShiftLeft") ||
-    walkKeys.has("ShiftRight") ||
-    walkKeys.has("ControlLeft") ||
-    walkKeys.has("ControlRight");
-  const maxSpeed = isSprinting ? 28 : 13;
+    moveKeys.has("ShiftLeft") ||
+    moveKeys.has("ShiftRight") ||
+    moveKeys.has("ControlLeft") ||
+    moveKeys.has("ControlRight");
 
-  reusableForwardVec.set(-Math.sin(walkYaw), 0, -Math.cos(walkYaw));
-  reusableRightVec.set(Math.cos(walkYaw), 0, -Math.sin(walkYaw));
+  // Scale speed naturally with altitude: brisk street walking down low, faster flight up high
+  const camDist = camera.position.distanceTo(controls.target);
+  const altitudeFactor = Math.max(1, Math.min(3.2, camDist / 35));
+  const baseSpeed = isSprinting ? 26 : 13;
+  const maxSpeed = baseSpeed * altitudeFactor;
+
+  // Derive horizontal forward & right from current camera viewing direction
+  camera.getWorldDirection(reusableForwardVec);
+  reusableForwardVec.y = 0;
+  if (reusableForwardVec.lengthSq() < 1e-6) {
+    reusableForwardVec.set(0, 0, -1);
+  } else {
+    reusableForwardVec.normalize();
+  }
+  reusableRightVec.set(-reusableForwardVec.z, 0, reusableForwardVec.x);
+
   reusableMoveDir.set(0, 0, 0);
-
   if (forwardInput !== 0 || strafeInput !== 0) {
     reusableMoveDir
       .addScaledVector(reusableForwardVec, forwardInput)
@@ -543,83 +394,101 @@ function updateStreetMovement(dt) {
 
   const desiredVx = reusableMoveDir.x * maxSpeed;
   const desiredVz = reusableMoveDir.z * maxSpeed;
-  const accelRate = forwardInput !== 0 || strafeInput !== 0 ? 60 : 45;
+  const desiredVy = verticalInput * (baseSpeed * 0.85 * altitudeFactor);
+  const accelRate = hasInput ? 55 : 42;
   const blend = Math.min(1, dt * accelRate);
 
-  walkVelocity.x += (desiredVx - walkVelocity.x) * blend;
-  walkVelocity.z += (desiredVz - walkVelocity.z) * blend;
+  moveVelocity.x += (desiredVx - moveVelocity.x) * blend;
+  moveVelocity.y += (desiredVy - moveVelocity.y) * blend;
+  moveVelocity.z += (desiredVz - moveVelocity.z) * blend;
 
-  const horizSpeed = Math.hypot(walkVelocity.x, walkVelocity.z);
-  if (horizSpeed > 0.01) {
-    const stepX = walkVelocity.x * dt;
-    const stepZ = walkVelocity.z * dt;
-    const stepDist = Math.hypot(stepX, stepZ);
-    let scaleMove = 1;
+  const speedMag = moveVelocity.length();
+  if (speedMag < 0.01) return;
 
-    // Skip per-step horizontal wall raycasts so large GLB maps stay 60fps when walking/sprinting
+  let dx = moveVelocity.x * dt;
+  let dy = moveVelocity.y * dt;
+  let dz = moveVelocity.z * dt;
 
-    camera.position.x += stepX * scaleMove;
-    camera.position.z += stepZ * scaleMove;
+  // Clamp within map bounds
+  if (modelBox && !modelBox.isEmpty()) {
+    const nextX = Math.max(modelBox.min.x - 8, Math.min(modelBox.max.x + 8, camera.position.x + dx));
+    const nextZ = Math.max(modelBox.min.z - 8, Math.min(modelBox.max.z + 8, camera.position.z + dz));
+    dx = nextX - camera.position.x;
+    dz = nextZ - camera.position.z;
+  }
 
-    if (modelBox && !modelBox.isEmpty()) {
-      camera.position.x = Math.max(modelBox.min.x - 4, Math.min(modelBox.max.x + 4, camera.position.x));
-      camera.position.z = Math.max(modelBox.min.z - 4, Math.min(modelBox.max.z + 4, camera.position.z));
+  // Automatic street-level ground following when zoomed down near ground height and not manually flying up/down
+  if (verticalInput === 0 && (Math.abs(dx) > 0.0005 || Math.abs(dz) > 0.0005)) {
+    groundCheckAccumulator += dt;
+    if (groundCheckAccumulator >= 0.14) {
+      groundCheckAccumulator = 0;
+      const currentFeetY = camera.position.y - EYE_HEIGHT;
+      const groundY = findStreetGroundY(camera.position.x + dx, camera.position.z + dz, currentFeetY);
+      if (groundY !== null && Math.abs(currentFeetY - groundY) <= 3.5) {
+        camera.userData.targetEyeY = groundY + EYE_HEIGHT;
+      } else {
+        camera.userData.targetEyeY = undefined;
+      }
     }
-
-    // Pure instant movement with zero per-frame raycasts on the 19MB map.glb mesh
-  }
-
-  if (verticalInput !== 0) {
+    if (typeof camera.userData.targetEyeY === "number") {
+      dy = (camera.userData.targetEyeY - camera.position.y) * Math.min(1, dt * 14);
+    }
+  } else if (verticalInput !== 0) {
     camera.userData.targetEyeY = undefined;
-    camera.position.y += verticalInput * (maxSpeed * 0.75) * dt;
   }
+
+  // Move both camera and OrbitControls target together so orbiting + moving stay completely unified
+  camera.position.x += dx;
+  camera.position.y += dy;
+  camera.position.z += dz;
+  controls.target.x += dx;
+  controls.target.y += dy;
+  controls.target.z += dz;
+}
+
+function clearMovement() {
+  moveKeys.clear();
+  touchMoveDirs.clear();
+  moveVelocity.set(0, 0, 0);
 }
 
 window.addEventListener("keydown", (e) => {
-  if (!isStreetView) return;
+  const mapPage = document.getElementById("page-map");
+  if (!initialized || !mapPage || mapPage.classList.contains("hidden")) return;
   const tag = document.activeElement?.tagName;
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
 
-  if (e.code === "Escape") {
-    if (document.pointerLockElement !== canvasEl) {
-      exitStreetView();
-    }
-    return;
-  }
-
-  if (e.code === "KeyG" && camera) {
-    const groundY = findStreetGroundY(camera.position.x, camera.position.z, camera.position.y - EYE_HEIGHT);
-    camera.position.y = groundY + EYE_HEIGHT;
-    return;
-  }
-
   if (
-    ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "ShiftLeft", "ShiftRight", "ControlLeft", "ControlRight", "Space", "KeyC"].includes(e.code)
+    [
+      "KeyW",
+      "KeyA",
+      "KeyS",
+      "KeyD",
+      "ArrowUp",
+      "ArrowDown",
+      "ArrowLeft",
+      "ArrowRight",
+      "ShiftLeft",
+      "ShiftRight",
+      "ControlLeft",
+      "ControlRight",
+      "Space",
+      "KeyC"
+    ].includes(e.code)
   ) {
     if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
       e.preventDefault();
     }
-    walkKeys.add(e.code);
+    moveKeys.add(e.code);
   }
 });
 
 window.addEventListener("keyup", (e) => {
-  walkKeys.delete(e.code);
+  moveKeys.delete(e.code);
 });
 
 window.addEventListener("blur", () => {
-  walkKeys.clear();
-  touchWalkDirs.clear();
-  isLookingDrag = false;
-});
-
-document.addEventListener("pointerlockchange", () => {
-  if (!isStreetView || !streetWalkHint) return;
-  if (document.pointerLockElement === canvasEl) {
-    streetWalkHint.textContent = "Mouse locked · Move mouse to look around · WASD to walk · Esc to release mouse";
-  } else {
-    streetWalkHint.textContent = "Street View · Drag or click canvas to look · WASD / Arrows to walk · Space / Shift to adjust height";
-  }
+  clearMovement();
 });
 
 if (streetMobilePad) {
@@ -628,12 +497,12 @@ if (streetMobilePad) {
     const startDir = (e) => {
       e.preventDefault();
       e.stopPropagation();
-      touchWalkDirs.add(dir);
+      touchMoveDirs.add(dir);
       btn.classList.add("active");
     };
     const endDir = (e) => {
       if (e) e.stopPropagation();
-      touchWalkDirs.delete(dir);
+      touchMoveDirs.delete(dir);
       btn.classList.remove("active");
     };
     btn.addEventListener("pointerdown", startDir);
@@ -701,7 +570,6 @@ function formatFullShopLabel(shop) {
 }
 
 function getZoomScaleFactor() {
-  if (isStreetView) return 0.92;
   if (!camera || !controls) return 1;
   const dist = camera.position.distanceTo(controls.target);
   const maxDim = Math.max(modelSize.x, modelSize.z, 120);
@@ -711,7 +579,6 @@ function getZoomScaleFactor() {
 }
 
 function isZoomedOutEnoughToCluster() {
-  if (isStreetView) return false;
   if (!camera || !controls) return false;
   const dist = camera.position.distanceTo(controls.target);
   const maxDim = Math.max(modelSize.x, modelSize.z, 120);
@@ -723,7 +590,7 @@ function syncPinLabelText(entry, isHovered = false) {
   const labelSpan = el.querySelector(".pin-label");
   if (!labelSpan) return;
   const showFull =
-    isStreetView ||
+    isNearStreetLevel() ||
     Boolean(filterQuery) ||
     shop.id === selectedShopId ||
     isHovered;
@@ -759,15 +626,15 @@ function rebuildPins() {
     btn.className = `map-pin ${shop.id === selectedShopId ? "selected" : ""}`;
     btn.innerHTML = `<span class="pin-dot ${shop.is_open ? "" : "closed"}"></span><span class="pin-label"></span>`;
     btn.querySelector(".pin-label").textContent =
-      isStreetView || filterQuery || shop.id === selectedShopId ? formatFullShopLabel(shop) : formatCompactShopLabel(shop);
+      filterQuery || shop.id === selectedShopId ? formatFullShopLabel(shop) : formatCompactShopLabel(shop);
 
     const entry = { el: btn, shop, beacon };
     btn.addEventListener("mouseenter", () => syncPinLabelText(entry, true));
-    btn.addEventListener("mouseleave", () => syncPinLabelText(entry));
+    btn.addEventListener("mouseleave", () => syncPinLabelText(entry, false));
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
       if (placingShop) return;
-      selectShop(shop.id, !isStreetView);
+      selectShop(shop.id, true);
     });
 
     pinsLayerEl.appendChild(btn);
@@ -836,12 +703,13 @@ function updatePinPositions() {
   if (!initialized) return;
 
   const scale = getZoomScaleFactor();
-  const shouldCluster = isZoomedOutEnoughToCluster() && !filterQuery;
+  const streetLevel = isNearStreetLevel();
+  const shouldCluster = !streetLevel && isZoomedOutEnoughToCluster() && !filterQuery;
 
   const projectedEntries = [];
   pinDomMap.forEach((entry) => {
     const { el, shop, beacon } = entry;
-    const anchorY = isStreetView
+    const anchorY = streetLevel
       ? Number(shop.map_y) + 2.8
       : Number(shop.map_y) + (beacon.userData.pinHeight || 12) + 1.5;
     const pos = projectToScreen(new THREE.Vector3(shop.map_x, anchorY, shop.map_z));
@@ -930,9 +798,9 @@ function animate(now = performance.now()) {
 
   if (!initialized) return;
 
-  if (isStreetView) {
-    updateStreetMovement(dt);
-  } else if (animTargetPos && animTargetLook) {
+  updateUnifiedMovement(dt);
+
+  if (animTargetPos && animTargetLook) {
     const prevMaxPolar = controls.maxPolarAngle;
     controls.maxPolarAngle = Math.PI - 0.01;
     camera.position.lerp(animTargetPos, 0.12);
@@ -1063,22 +931,12 @@ function getShopCameraVectors(shop) {
 }
 
 function focusOnShop(shop) {
-  if (isStreetView) {
-    enterStreetView({
-      x: Number(shop.map_x) + 6,
-      y: Number(shop.map_y),
-      z: Number(shop.map_z) + 6,
-      lookAt: new THREE.Vector3(Number(shop.map_x), Number(shop.map_y) + EYE_HEIGHT, Number(shop.map_z))
-    });
-    return;
-  }
   const { look, pos } = getShopCameraVectors(shop);
   animTargetLook = look;
   animTargetPos = pos;
 }
 
 function startPinPlacement(shop, onSave, onCancel) {
-  if (isStreetView) exitStreetView();
   placingShop = shop;
   editingViewShop = null;
   draftCoords = null;
@@ -1102,7 +960,6 @@ function startPinPlacement(shop, onSave, onCancel) {
 
 function startViewAngleEdit(shop, onSaveView, onCancel) {
   if (!shop || shop.map_x === null || shop.map_x === undefined) return;
-  if (isStreetView) exitStreetView();
   placingShop = shop;
   editingViewShop = shop;
   draftCoords = null;
@@ -1114,7 +971,7 @@ function startViewAngleEdit(shop, onSaveView, onCancel) {
   viewportEl.classList.remove("placing-pin");
   pinModeBanner.classList.remove("hidden");
   pinModeTitle.textContent = `Editing click camera view for ${shop.shop_name}`;
-  pinModeHint.textContent = "Drag/scroll to frame the exact view you want when clicking this pin, then click Save View.";
+  pinModeHint.textContent = "Orbit, zoom, or move with WASD to frame the exact view you want when clicking this pin, then click Save View.";
 
   const { look, pos } = getShopCameraVectors(shop);
   animTargetPos = null;
@@ -1145,30 +1002,14 @@ function exitPinPlacement() {
   updateDraftMarker();
 }
 
-if (streetViewBtn) {
-  streetViewBtn.addEventListener("click", () => {
-    if (isStreetView) {
-      exitStreetView();
-    } else {
-      enterStreetView();
-    }
-  });
-}
-
-if (exitStreetViewBtn) {
-  exitStreetViewBtn.addEventListener("click", () => {
-    exitStreetView();
-  });
-}
-
 resetViewBtn.addEventListener("click", () => {
-  if (isStreetView) exitStreetView();
+  clearMovement();
   animTargetPos = defaultCamPos.clone();
   animTargetLook = modelCenter.clone();
 });
 
 topViewBtn.addEventListener("click", () => {
-  if (isStreetView) exitStreetView();
+  clearMovement();
   const maxDim = Math.max(modelSize.x, modelSize.z, 60);
   animTargetLook = modelCenter.clone();
   animTargetPos = new THREE.Vector3(modelCenter.x, modelCenter.y + maxDim * 1.15, modelCenter.z + 0.1);
@@ -1282,6 +1123,5 @@ window.SummitMap = {
     }, 60);
   },
   exitPinPlacement,
-  enterStreetView,
-  exitStreetView
+  clearMovement
 };

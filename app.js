@@ -550,8 +550,8 @@ function renderRoute(route) {
   if (route === "map" && window.SummitMap) {
     syncMapData();
     window.SummitMap.open();
-  } else if (window.SummitMap && typeof window.SummitMap.exitStreetView === "function") {
-    window.SummitMap.exitStreetView();
+  } else if (window.SummitMap && typeof window.SummitMap.clearMovement === "function") {
+    window.SummitMap.clearMovement();
   }
   window.scrollTo({ top: 0, behavior: "instant" });
 }
