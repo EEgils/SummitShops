@@ -65,6 +65,7 @@ let animTargetLook = null;
 // Unified WASD / Arrow movement state (works seamlessly at both flight and street height)
 const moveKeys = new Set();
 const touchMoveDirs = new Set();
+let isSprintModifierHeld = false;
 let lastFrameTime = performance.now();
 let groundCheckAccumulator = 0;
 const EYE_HEIGHT = 1.75;
@@ -363,6 +364,7 @@ function updateUnifiedMovement(dt) {
   }
 
   const isSprinting =
+    isSprintModifierHeld ||
     moveKeys.has("ShiftLeft") ||
     moveKeys.has("ShiftRight") ||
     moveKeys.has("ControlLeft") ||
@@ -431,10 +433,19 @@ function updateUnifiedMovement(dt) {
 function clearMovement() {
   moveKeys.clear();
   touchMoveDirs.clear();
+  isSprintModifierHeld = false;
   moveVelocity.set(0, 0, 0);
 }
 
 window.addEventListener("keydown", (e) => {
+  isSprintModifierHeld = Boolean(e.shiftKey || e.ctrlKey);
+  if (e.key === "Shift" || e.code === "ShiftLeft" || e.code === "ShiftRight") {
+    moveKeys.add("ShiftLeft");
+  }
+  if (e.key === "Control" || e.code === "ControlLeft" || e.code === "ControlRight") {
+    moveKeys.add("ControlLeft");
+  }
+
   const mapPage = document.getElementById("page-map");
   if (!initialized || !mapPage || mapPage.classList.contains("hidden")) return;
   const tag = document.activeElement?.tagName;
@@ -475,11 +486,20 @@ window.addEventListener("keydown", (e) => {
       controls.update();
     }
   }
-});
+}, true);
 
 window.addEventListener("keyup", (e) => {
+  isSprintModifierHeld = Boolean(e.shiftKey || e.ctrlKey);
+  if (e.key === "Shift" || e.code === "ShiftLeft" || e.code === "ShiftRight") {
+    moveKeys.delete("ShiftLeft");
+    moveKeys.delete("ShiftRight");
+  }
+  if (e.key === "Control" || e.code === "ControlLeft" || e.code === "ControlRight") {
+    moveKeys.delete("ControlLeft");
+    moveKeys.delete("ControlRight");
+  }
   moveKeys.delete(e.code);
-});
+}, true);
 
 window.addEventListener("blur", () => {
   clearMovement();
