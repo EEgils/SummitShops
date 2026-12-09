@@ -14,7 +14,7 @@ const sb = isConfigured
   ? window.supabase.createClient(APP_CONFIG.SUPABASE_URL, APP_CONFIG.SUPABASE_ANON_KEY)
   : null;
 
-const DEFAULT_CURRENCY = (APP_CONFIG.DEFAULT_CURRENCY || "au").trim() || "au";
+const DEFAULT_CURRENCY = "au";
 
 let currentUser = null;
 let allShops = [];
