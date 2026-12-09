@@ -65,7 +65,8 @@ let animTargetLook = null;
 // Unified WASD / Arrow movement state (works seamlessly at both flight and street height)
 const moveKeys = new Set();
 const touchMoveDirs = new Set();
-let isSprintModifierHeld = false;
+let isShiftHeld = false;
+let isCtrlHeld = false;
 let lastFrameTime = performance.now();
 let groundCheckAccumulator = 0;
 const EYE_HEIGHT = 1.75;
@@ -353,22 +354,28 @@ function updateUnifiedMovement(dt) {
   const strafeInput =
     (moveKeys.has("KeyD") || moveKeys.has("ArrowRight") || touchMoveDirs.has("right") ? 1 : 0) -
     (moveKeys.has("KeyA") || moveKeys.has("ArrowLeft") || touchMoveDirs.has("left") ? 1 : 0);
+  const shiftHeld =
+    isShiftHeld ||
+    moveKeys.has("ShiftLeft") ||
+    moveKeys.has("ShiftRight");
+  const ctrlHeld =
+    isCtrlHeld ||
+    moveKeys.has("ControlLeft") ||
+    moveKeys.has("ControlRight");
+
+  // Space flies up (+1), Shift flies down (-1), C also descends (-1)
   const verticalInput =
     (moveKeys.has("Space") ? 1 : 0) -
-    (moveKeys.has("KeyC") ? 1 : 0);
+    ((shiftHeld || moveKeys.has("KeyC")) ? 1 : 0);
+
+  // Ctrl sprints
+  const isSprinting = ctrlHeld;
 
   const hasInput = forwardInput !== 0 || strafeInput !== 0 || verticalInput !== 0;
   if (hasInput) {
     animTargetPos = null;
     animTargetLook = null;
   }
-
-  const isSprinting =
-    isSprintModifierHeld ||
-    moveKeys.has("ShiftLeft") ||
-    moveKeys.has("ShiftRight") ||
-    moveKeys.has("ControlLeft") ||
-    moveKeys.has("ControlRight");
 
   // Scale speed naturally with altitude: brisk street walking down low, faster flight up high
   const camDist = camera.position.distanceTo(controls.target);
@@ -433,12 +440,14 @@ function updateUnifiedMovement(dt) {
 function clearMovement() {
   moveKeys.clear();
   touchMoveDirs.clear();
-  isSprintModifierHeld = false;
+  isShiftHeld = false;
+isCtrlHeld = false;
   moveVelocity.set(0, 0, 0);
 }
 
 window.addEventListener("keydown", (e) => {
-  isSprintModifierHeld = Boolean(e.shiftKey || e.ctrlKey);
+  isShiftHeld = Boolean(e.shiftKey);
+  isCtrlHeld = Boolean(e.ctrlKey);
   if (e.key === "Shift" || e.code === "ShiftLeft" || e.code === "ShiftRight") {
     moveKeys.add("ShiftLeft");
   }
@@ -489,7 +498,8 @@ window.addEventListener("keydown", (e) => {
 }, true);
 
 window.addEventListener("keyup", (e) => {
-  isSprintModifierHeld = Boolean(e.shiftKey || e.ctrlKey);
+  isShiftHeld = Boolean(e.shiftKey);
+  isCtrlHeld = Boolean(e.ctrlKey);
   if (e.key === "Shift" || e.code === "ShiftLeft" || e.code === "ShiftRight") {
     moveKeys.delete("ShiftLeft");
     moveKeys.delete("ShiftRight");
