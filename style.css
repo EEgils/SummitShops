@@ -2982,3 +2982,54 @@ textarea:focus {
     text-overflow: ellipsis;
   }
 }
+
+/* Other Shops Selling This Item Hint Strip */
+.other-listings-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.other-listings-label {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+.other-listings-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.other-listing-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 0.76rem;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.other-listing-chip:hover {
+  border-color: var(--accent);
+  background: var(--surface-2);
+}
+
+.other-listing-chip strong {
+  color: var(--accent);
+  font-weight: 600;
+}

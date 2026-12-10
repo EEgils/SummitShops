@@ -1519,6 +1519,10 @@ function resetItemForm(keepSettings = false) {
   }
 
   if (inputItemCustomIcon) inputItemCustomIcon.value = "";
+  if (otherShopListingsBox) {
+    otherShopListingsBox.innerHTML = "";
+    otherShopListingsBox.classList.add("hidden");
+  }
   updateItemIconPreview(inputItemName, inputItemCustomIcon, inputItemIconPreview, inputItemCategory);
 
   itemFormHeading.textContent = "Add Item";
@@ -3135,9 +3139,19 @@ function setLocalItemCustomIcon(itemId, iconName) {
   }
 }
 
+function findCatalogSlugByLabel(cleanName) {
+  if (!cleanName || !vanillaIconCatalog.length) return "";
+  const stripped = cleanName.replace(/^minecraft:/, "").trim();
+  const exact = vanillaIconCatalog.find(
+    (e) => e.label.toLowerCase() === stripped || e.slug.toLowerCase() === stripped.replace(/\s+/g, "_")
+  );
+  return exact ? exact.slug : "";
+}
+
 function getExternalItemIconUrls(itemName, category = "") {
   const clean = String(itemName || "").trim().toLowerCase().replace(/\s+/g, " ");
   if (!clean) return [];
+  const catalogSlug = findCatalogSlugByLabel(clean);
   const catLower = String(category || "").trim().toLowerCase();
   const renderApiBase = "https://api.minecraftitems.xyz/api/item";
   const mcIconsBase = "https://cdn.jsdelivr.net/gh/Krutoy242/mc-icons@master/i";
@@ -3209,6 +3223,7 @@ function getExternalItemIconUrls(itemName, category = "") {
 
   const candidates = Array.from(
     new Set([
+      ...(catalogSlug ? [catalogSlug] : []),
       ...singularVariants(grammarSlug),
       ...singularVariants(baseSlug),
       ...extraFallbacks,
@@ -3452,6 +3467,9 @@ async function ensureVanillaIconCatalog() {
             try {
               localStorage.setItem(VANILLA_CATALOG_CACHE_KEY, JSON.stringify(vanillaIconCatalog));
             } catch {}
+            if (typeof renderAll === "function" && allItems.length > 0) {
+              setTimeout(() => renderAll(), 0);
+            }
             return vanillaIconCatalog;
           }
         }
@@ -3637,15 +3655,80 @@ if (recentPriceBar) {
   });
 }
 
+function findMatchingOtherShopListings(itemName, excludeShopId = null) {
+  const target = String(itemName || "").trim().toLowerCase();
+  if (!target || target.length < 2) return [];
+  const shopById = new Map((allShops || []).map((s) => [s.id, s]));
+  const seen = new Set();
+  const results = [];
+
+  for (const it of allItems || []) {
+    if (excludeShopId && it.shop_id === excludeShopId) continue;
+    const nameLower = String(it.item_name || "").trim().toLowerCase();
+    if (!nameLower) continue;
+    if (nameLower === target || nameLower.includes(target) || target.includes(nameLower)) {
+      const shop = shopById.get(it.shop_id) || {};
+      const key = `${it.shop_id}::${nameLower}::${it.quantity}::${it.price}::${it.currency}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      results.push({
+        item: it,
+        shopName: shop.shop_name || shop.mc_username || "Other Shop",
+        exact: nameLower === target
+      });
+    }
+  }
+
+  results.sort((a, b) => (a.exact === b.exact ? 0 : a.exact ? -1 : 1));
+  return results.slice(0, 4);
+}
+
+function renderOtherShopListingsHint(itemName, boxEl, excludeShopId) {
+  if (!boxEl) return;
+  const matches = findMatchingOtherShopListings(itemName, excludeShopId);
+  if (!matches.length) {
+    boxEl.innerHTML = "";
+    boxEl.classList.add("hidden");
+    return;
+  }
+
+  boxEl.innerHTML = `
+    <span class="other-listings-label">Also sold at:</span>
+    <div class="other-listings-chips">
+      ${matches
+        .map(
+          (m) => `<button type="button" class="other-listing-chip"
+            data-fill-qty="${escapeHtml(m.item.quantity)}"
+            data-fill-price="${escapeHtml(m.item.price)}"
+            data-fill-currency="${escapeHtml(m.item.currency || DEFAULT_CURRENCY)}"
+            data-fill-cat="${escapeHtml(m.item.category || "")}"
+            data-fill-notes="${escapeHtml(m.item.notes || "")}"
+            title="Click to autofill ${escapeHtml(m.item.price)} ${escapeHtml(m.item.currency || DEFAULT_CURRENCY)} (x${escapeHtml(m.item.quantity)})"
+          >
+            <strong>${escapeHtml(m.shopName)}</strong>: ${escapeHtml(m.item.price)} ${escapeHtml(m.item.currency || DEFAULT_CURRENCY)} <span class="muted">(x${escapeHtml(m.item.quantity)})</span>
+          </button>`
+        )
+        .join("")}
+    </div>
+  `;
+  boxEl.classList.remove("hidden");
+}
+
 function applyVanillaItemSuggestion(opt) {
   if (!opt) return;
   const chosenName = opt.dataset.suggestName;
+  const chosenSlug = opt.dataset.suggestSlug || "";
   const chosenCat = opt.dataset.suggestCat;
   inputItemName.value = chosenName;
   if (!editItemId.value) {
     inputItemCategory.value = chosenCat || inferCategoryFromName(chosenName) || inputItemCategory.value;
   }
+  const plainSlug = chosenName.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  if (inputItemCustomIcon && chosenSlug && chosenSlug !== plainSlug) {
+    inputItemCustomIcon.value = chosenSlug;
+  }
   updateItemIconPreview(inputItemName, inputItemCustomIcon, inputItemIconPreview, inputItemCategory);
+  renderOtherShopListingsHint(chosenName, document.getElementById("otherShopListingsBox"), selectedProfileShopId);
   hideItemSuggestions();
   inputItemPrice.focus();
 }
@@ -3675,6 +3758,20 @@ if (inputItemCategory) {
   });
 }
 
+const otherShopListingsBox = document.getElementById("otherShopListingsBox");
+if (otherShopListingsBox) {
+  otherShopListingsBox.addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-fill-price]");
+    if (!chip) return;
+    if (chip.dataset.fillQty) inputItemQty.value = chip.dataset.fillQty;
+    if (chip.dataset.fillPrice !== undefined) inputItemPrice.value = chip.dataset.fillPrice;
+    if (chip.dataset.fillCurrency) setCurrencyFormValue(chip.dataset.fillCurrency);
+    if (chip.dataset.fillCat && !editItemId.value) inputItemCategory.value = chip.dataset.fillCat;
+    if (chip.dataset.fillNotes && !inputItemNotes.value) inputItemNotes.value = chip.dataset.fillNotes;
+    showToast(`Filled ${chip.dataset.fillPrice} ${chip.dataset.fillCurrency} (x${chip.dataset.fillQty})`);
+  });
+}
+
 if (inputItemName) {
   inputItemName.addEventListener("input", () => {
     if (!editItemId.value) {
@@ -3684,6 +3781,7 @@ if (inputItemName) {
       }
     }
     renderItemSuggestions();
+    renderOtherShopListingsHint(inputItemName.value, otherShopListingsBox, selectedProfileShopId);
   });
 
   inputItemName.addEventListener("keydown", (e) => {
@@ -4010,15 +4108,46 @@ if (adminItemNameEl && adminItemCatEl && adminItemSuggestEl) {
     adminItemSuggestEl.classList.add("hidden");
   };
 
+  const adminOtherBox = document.getElementById("adminOtherShopListingsBox");
+  if (adminOtherBox) {
+    adminOtherBox.addEventListener("click", (e) => {
+      const chip = e.target.closest("[data-fill-price]");
+      if (!chip) return;
+      if (chip.dataset.fillQty && adminInputItemQtyEl) adminInputItemQtyEl.value = chip.dataset.fillQty;
+      if (chip.dataset.fillPrice !== undefined && adminInputItemPriceEl) adminInputItemPriceEl.value = chip.dataset.fillPrice;
+      if (chip.dataset.fillCurrency && adminCurTypeEl && adminCurCustomEl && adminCurRowEl) {
+        const cur = chip.dataset.fillCurrency;
+        if (!cur || cur.toLowerCase() === DEFAULT_CURRENCY.toLowerCase() || cur.toLowerCase() === "au") {
+          adminCurTypeEl.value = DEFAULT_CURRENCY.toLowerCase() === "au" ? "au" : DEFAULT_CURRENCY;
+          adminCurCustomEl.value = "";
+          adminCurRowEl.classList.add("hidden");
+        } else {
+          adminCurTypeEl.value = "other";
+          adminCurCustomEl.value = cur;
+          adminCurRowEl.classList.remove("hidden");
+        }
+      }
+      if (chip.dataset.fillCat && !adminEditItemIdEl?.value && adminItemCatEl) adminItemCatEl.value = chip.dataset.fillCat;
+      if (chip.dataset.fillNotes && adminInputItemNotesEl && !adminInputItemNotesEl.value) adminInputItemNotesEl.value = chip.dataset.fillNotes;
+      showToast(`Filled ${chip.dataset.fillPrice} ${chip.dataset.fillCurrency} (x${chip.dataset.fillQty})`);
+    });
+  }
+
   const applyAdminSug = (opt) => {
     if (!opt) return;
     const chosenName = opt.dataset.suggestName;
+    const chosenSlug = opt.dataset.suggestSlug || "";
     const chosenCat = opt.dataset.suggestCat;
     adminItemNameEl.value = chosenName;
     if (!adminEditItemIdEl?.value) {
       adminItemCatEl.value = chosenCat || inferCategoryFromName(chosenName) || adminItemCatEl.value;
     }
+    const plainSlug = chosenName.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+    if (adminCustomIconInputEl && chosenSlug && chosenSlug !== plainSlug) {
+      adminCustomIconInputEl.value = chosenSlug;
+    }
     updateItemIconPreview(adminItemNameEl, adminCustomIconInputEl, adminIconPreviewBoxEl, adminItemCatEl);
+    renderOtherShopListingsHint(chosenName, adminOtherBox, adminEditShopId?.value);
     hideAdminSug();
     adminInputItemPriceEl.focus();
   };
@@ -4028,6 +4157,7 @@ if (adminItemNameEl && adminItemCatEl && adminItemSuggestEl) {
       const inferred = inferCategoryFromName(adminItemNameEl.value);
       if (inferred) adminItemCatEl.value = inferred;
     }
+    renderOtherShopListingsHint(adminItemNameEl.value, document.getElementById("adminOtherShopListingsBox"), adminEditShopId?.value);
     const rawQuery = adminItemNameEl.value.trim();
     if (!rawQuery) {
       hideAdminSug();
