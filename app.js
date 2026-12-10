@@ -3038,9 +3038,32 @@ function showProfileDupPrompt(state) {
 }
 
 async function commitProfileSinglePayload(payload, wasEditing, existingId) {
-  let error;
+  let error = null;
   let savedRow = null;
   const { custom_icon: _ci, ...basePayload } = payload;
+
+  if (!sb) {
+    if (wasEditing && existingId) {
+      allItems = allItems.map((it) => (it.id === existingId ? { ...it, ...payload, id: existingId } : it));
+      setLocalItemCustomIcon(existingId, payload.custom_icon || "");
+    } else {
+      const newId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const createdRow = { ...payload, id: newId, created_at: new Date().toISOString() };
+      allItems = [createdRow, ...allItems];
+      setLocalItemCustomIcon(newId, payload.custom_icon || "");
+    }
+    recordUsedPrice(payload.price);
+    hideProfileDupPrompt();
+    const keepSettings = !wasEditing && Boolean(keepItemSettingsCheck?.checked);
+    resetItemForm(keepSettings);
+    renderSelectedShopItems(payload.shop_id);
+    renderHomePage();
+    renderBrowsePage();
+    showToast(wasEditing ? "Item updated." : "Item published!");
+    if (!wasEditing && inputItemName) inputItemName.focus();
+    return;
+  }
+
   if (wasEditing && existingId) {
     let updRes = await sb.from("items").update(payload).eq("id", existingId).select().single();
     if (updRes.error) {
@@ -3115,7 +3138,8 @@ document.getElementById("dupCancelBtn")?.addEventListener("click", hideProfileDu
 
 itemForm.addEventListener("submit", async (e) => {
   e.preventDefault();
-  if (!currentUser || !selectedProfileShopId || !sb) return;
+  if (!selectedProfileShopId) return;
+  if (!currentUser && sb) return;
   if (isCurrentUserBlocked()) return showToast("Your account is blocked from posting items.");
 
   const targetShop = allShops.find((s) => s.id === selectedProfileShopId);
@@ -4942,9 +4966,33 @@ function showAdminDupPrompt(state) {
 }
 
 async function commitAdminSinglePayload(payload, wasEditing, existingId) {
-  let error;
+  let error = null;
   let savedRow = null;
   const { custom_icon: _aci, ...fbPayload } = payload;
+
+  if (!sb) {
+    if (wasEditing && existingId) {
+      allItems = allItems.map((it) => (it.id === existingId ? { ...it, ...payload, id: existingId } : it));
+      setLocalItemCustomIcon(existingId, payload.custom_icon || "");
+    } else {
+      const newId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const createdRow = { ...payload, id: newId, created_at: new Date().toISOString() };
+      allItems = [createdRow, ...allItems];
+      setLocalItemCustomIcon(newId, payload.custom_icon || "");
+    }
+    recordUsedPrice(payload.price);
+    hideAdminDupPrompt();
+    const keepSettings = !wasEditing && Boolean(document.getElementById("adminKeepItemSettingsCheck")?.checked);
+    resetAdminItemForm(keepSettings);
+    renderAdminShopStockList(payload.shop_id);
+    renderAdminTextureMonitor();
+    renderHomePage();
+    renderBrowsePage();
+    showToast(wasEditing ? "Item updated." : "Item published!");
+    if (!wasEditing) adminItemNameEl?.focus();
+    return;
+  }
+
   if (wasEditing && existingId) {
     let upd = await sb.from("items").update(payload).eq("id", existingId).select().single();
     if (upd.error) {
@@ -5017,7 +5065,7 @@ document.getElementById("adminDupCancelBtn")?.addEventListener("click", hideAdmi
 if (adminItemFormEl) {
   adminItemFormEl.addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (!currentUser || !isAdmin() || !sb) return;
+    if (!isAdmin() && sb) return;
     const shopId = adminEditShopId.value;
     if (!shopId) return;
 
