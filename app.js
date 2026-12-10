@@ -1636,7 +1636,9 @@ function renderAdminTextureMonitor() {
       return `
         <div class="adm-monitor-row" data-monitor-item-id="${escapeHtml(it.id)}">
           <div class="adm-monitor-left">
-            ${externalItemIconHtml(it.item_name, "item-row-icon", it.category, curIcon, false)}
+            <span class="adm-monitor-preview-wrap" data-monitor-preview-id="${escapeHtml(it.id)}">
+              ${externalItemIconHtml(it.item_name, "item-row-icon", it.category, curIcon, false)}
+            </span>
             <div class="adm-monitor-meta">
               <strong>${escapeHtml(it.item_name)}</strong>
               <span>Shop: ${escapeHtml(shopLabel)} · Cat: ${escapeHtml(it.category || "Other")}</span>
@@ -3224,9 +3226,16 @@ myItemsListEl.addEventListener("click", async (e) => {
     if (!canManageItem(item)) return showToast("You can only edit your own items.");
     const order = ["in_stock", "low_stock", "out_of_stock"];
     const nextStatus = order[(order.indexOf(item.stock_status) + 1) % order.length];
-    const { error } = await sb.from("items").update({ stock_status: nextStatus }).eq("id", cycleId);
-    if (error) return showToast("Error: " + error.message);
-    await loadData();
+    if (sb) {
+      const { error } = await sb.from("items").update({ stock_status: nextStatus }).eq("id", cycleId);
+      if (error) return showToast("Error: " + error.message);
+      await loadData();
+    } else {
+      allItems = allItems.map((i) => (i.id === cycleId ? { ...i, stock_status: nextStatus } : i));
+      renderSelectedShopItems(item.shop_id);
+      renderHomePage();
+      renderBrowsePage();
+    }
     showToast(`Marked as ${stockLabel(nextStatus)}.`);
   }
 
@@ -3268,9 +3277,16 @@ myItemsListEl.addEventListener("click", async (e) => {
     const item = allItems.find((i) => i.id === deleteId);
     if (!item || !canManageItem(item)) return showToast("You can only delete your own items.");
     if (!confirm("Delete this item?")) return;
-    const { error } = await sb.from("items").delete().eq("id", deleteId);
-    if (error) return showToast("Error: " + error.message);
-    await loadData();
+    if (sb) {
+      const { error } = await sb.from("items").delete().eq("id", deleteId);
+      if (error) return showToast("Error: " + error.message);
+      await loadData();
+    } else {
+      allItems = allItems.filter((i) => i.id !== deleteId);
+      renderSelectedShopItems(item.shop_id);
+      renderHomePage();
+      renderBrowsePage();
+    }
     showToast("Item deleted.");
   }
 });
@@ -5240,9 +5256,15 @@ if (adminShopItemsList) {
       if (!item) return;
       const order = ["in_stock", "low_stock", "out_of_stock"];
       const nextStatus = order[(order.indexOf(item.stock_status) + 1) % order.length];
-      const { error } = await sb.from("items").update({ stock_status: nextStatus }).eq("id", cycleId);
-      if (error) return showToast("Error: " + error.message);
-      await loadData();
+      if (sb) {
+        const { error } = await sb.from("items").update({ stock_status: nextStatus }).eq("id", cycleId);
+        if (error) return showToast("Error: " + error.message);
+        await loadData();
+      } else {
+        allItems = allItems.map((i) => (i.id === cycleId ? { ...i, stock_status: nextStatus } : i));
+        renderHomePage();
+        renderBrowsePage();
+      }
       renderAdminShopStockList(adminEditShopId.value);
       showToast(`Marked as ${stockLabel(nextStatus)}.`);
       return;
@@ -5295,11 +5317,17 @@ if (adminShopItemsList) {
     }
 
     if (deleteItemIdBtn) {
-      if (!sb || !isAdmin()) return;
+      if (!isAdmin()) return;
       if (!confirm("Admin: Remove this item post?")) return;
-      const { error } = await sb.from("items").delete().eq("id", deleteItemIdBtn);
-      if (error) return showToast("Failed to remove post: " + error.message);
-      await loadData();
+      if (sb) {
+        const { error } = await sb.from("items").delete().eq("id", deleteItemIdBtn);
+        if (error) return showToast("Failed to remove post: " + error.message);
+        await loadData();
+      } else {
+        allItems = allItems.filter((i) => i.id !== deleteItemIdBtn);
+        renderHomePage();
+        renderBrowsePage();
+      }
       renderAdminShopStockList(adminEditShopId.value);
       showToast("Item post removed.");
     }
@@ -5424,7 +5452,67 @@ document.getElementById("admStaffQueueList")?.addEventListener("click", async (e
       window.SummitMap.startPinPlacement(
         shop,
         async (shopId, coords) => {
-          await saveShopPin(shopId, coords);
+          await saveShopPin(shopId, coords)
+document.getElementById("admMissingIconList")?.addEventListener("input", (e) => {
+  const inputEl = e.target.closest("[data-monitor-icon-input]");
+  if (!inputEl) return;
+  const itemId = inputEl.dataset.monitorIconInput;
+  const item = (allItems || []).find((it) => it.id === itemId);
+  const previewWrap = document.querySelector(`[data-monitor-preview-id="${CSS.escape(itemId)}"]`);
+  if (!previewWrap || !item) return;
+  const typedIcon = String(inputEl.value || "").trim();
+  previewWrap.innerHTML = externalItemIconHtml(item.item_name, "item-row-icon", item.category, typedIcon, false);
+});
+
+document.getElementById("admMissingIconList")?.addEventListener("click", async (e) => {
+  const fullEditBtn = e.target.closest("[data-admin-edit-item]");
+  if (fullEditBtn && isAdmin()) {
+    const targetItemId = fullEditBtn.dataset.adminEditItem;
+    const targetItem = allItems.find((it) => it.id === targetItemId);
+    if (targetItem?.shop_id) {
+      openAdminShopEditor(targetItem.shop_id, true);
+      const itemRowBtn = document.querySelector(`#adminShopItemsList [data-admin-edit-item="${CSS.escape(targetItemId)}"]`);
+      if (itemRowBtn) itemRowBtn.click();
+    }
+    return;
+  }
+
+  const saveBtn = e.target.closest("[data-monitor-save-icon]");
+  if (!saveBtn || !isAdmin()) return;
+  const itemId = saveBtn.dataset.monitorSaveIcon;
+  const rowEl = document.querySelector(`[data-monitor-item-id="${CSS.escape(itemId)}"]`);
+  const inputEl = rowEl?.querySelector(`[data-monitor-icon-input="${CSS.escape(itemId)}"]`);
+  const nextIcon = String(inputEl?.value || "").trim() || null;
+
+  saveBtn.disabled = true;
+  let error = null;
+  if (sb) {
+    const res = await sb
+      .from("items")
+      .update({ custom_icon: nextIcon, updated_at: new Date().toISOString() })
+      .eq("id", itemId);
+    error = res.error;
+  }
+  saveBtn.disabled = false;
+
+  setLocalItemCustomIcon(itemId, nextIcon || "");
+  allItems = (allItems || []).map((it) => (it.id === itemId ? { ...it, custom_icon: nextIcon } : it));
+
+  if (error && !String(error.message || "").includes("custom_icon")) {
+    showToast("Saved icon locally (DB note: " + error.message + ")");
+  } else {
+    showToast(nextIcon ? `Saved icon: ${nextIcon}` : "Cleared custom icon");
+  }
+
+  if (sb) {
+    await loadData();
+  } else {
+    renderAdminTextureMonitor();
+    renderHomePage();
+    renderBrowsePage();
+  }
+});
+;
           navigate("admin");
         },
         () => {
