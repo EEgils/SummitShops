@@ -2307,6 +2307,8 @@ if (adminAllUsersList) {
     if (delShopBtn) {
       e.stopPropagation();
       const deleteShopIdBtn = delShopBtn.dataset.adminDeleteShop;
+      const targetShop = allShops.find((s) => s.id === deleteShopIdBtn);
+      const deletedImgUrl = String(targetShop?.image_url || "").trim();
       if (!confirm("Admin: Remove this shop and all of its listed items?")) return;
       const { error } = await sb.from("shops").delete().eq("id", deleteShopIdBtn);
       if (error) return showToast("Failed to remove shop: " + error.message);
@@ -2315,6 +2317,9 @@ if (adminAllUsersList) {
         setAdminEditorModalOpen(false);
       }
       await loadData();
+      if (deletedImgUrl) {
+        await deleteShopImageFromStorage(deletedImgUrl);
+      }
       showToast("Shop removed.");
       return;
     }
@@ -2364,12 +2369,16 @@ adminShopEditForm.addEventListener("submit", async (e) => {
   const shopId = adminEditShopId.value;
   if (!shopId) return;
 
+  const prevAdminShop = allShops.find((s) => s.id === shopId);
+  const prevAdminImageUrl = String(prevAdminShop?.image_url || "").trim();
+  const nextAdminImageUrl = normalizeImgurUrl(adminInputImageUrl.value);
+
   const payload = {
     shop_name: adminInputShopName.value.trim(),
     mc_username: adminInputMcUsername.value.trim(),
     coordinates: formatCoordsXYZ(adminInputCoordX.value, adminInputCoordY.value, adminInputCoordZ.value),
     plot_number: adminInputPlotNumber.value.trim(),
-    image_url: normalizeImgurUrl(adminInputImageUrl.value),
+    image_url: nextAdminImageUrl,
     description: adminInputDescription.value.trim(),
     is_open: adminInputIsOpen.checked,
     is_public_hall: Boolean(document.getElementById("adminInputIsPublicHall")?.checked),
@@ -2379,7 +2388,14 @@ adminShopEditForm.addEventListener("submit", async (e) => {
   const { error } = await sb.from("shops").update(payload).eq("id", shopId);
   if (error) return showToast("Failed to update shop: " + error.message);
 
+  if (nextAdminImageUrl) {
+    pendingSessionUploadedUrls.delete(nextAdminImageUrl);
+  }
+
   await loadData();
+  if (prevAdminImageUrl && prevAdminImageUrl !== nextAdminImageUrl) {
+    await deleteShopImageFromStorage(prevAdminImageUrl);
+  }
   showToast("Admin shop changes saved.");
 });
 
@@ -2449,6 +2465,8 @@ adminShopsList.addEventListener("click", async (e) => {
   }
 
   if (deleteShopIdBtn) {
+    const targetShop = allShops.find((s) => s.id === deleteShopIdBtn);
+    const deletedImgUrl = String(targetShop?.image_url || "").trim();
     if (!confirm("Admin: Remove this shop and all of its listed items?")) return;
     const { error } = await sb.from("shops").delete().eq("id", deleteShopIdBtn);
     if (error) return showToast("Failed to remove shop: " + error.message);
@@ -2457,6 +2475,9 @@ adminShopsList.addEventListener("click", async (e) => {
       setAdminEditorModalOpen(false);
     }
     await loadData();
+    if (deletedImgUrl) {
+      await deleteShopImageFromStorage(deletedImgUrl);
+    }
     showToast("Shop removed.");
   }
 });
@@ -2530,7 +2551,11 @@ shopProfileForm.addEventListener("submit", async (e) => {
     }
   }
 
+  const prevSavedShop = editShopId.value ? allShops.find((s) => s.id === editShopId.value) : null;
+  const prevSavedImageUrl = String(prevSavedShop?.image_url || "").trim();
+
   const { name, avatar } = getDiscordInfo();
+  const nextImageUrl = normalizeImgurUrl(inputImageUrl.value);
   const payload = {
     owner_id: currentUser.id,
     owner_discord: name,
@@ -2539,7 +2564,7 @@ shopProfileForm.addEventListener("submit", async (e) => {
     mc_username: inputMcUsername.value.trim(),
     coordinates: formatCoordsXYZ(inputCoordX.value, inputCoordY.value, inputCoordZ.value),
     plot_number: inputPlotNumber.value.trim(),
-    image_url: normalizeImgurUrl(inputImageUrl.value),
+    image_url: nextImageUrl,
     description: inputDescription.value.trim(),
     is_open: inputIsOpen.checked,
     is_public_hall: Boolean(inputIsPublicHall?.checked),
@@ -2558,6 +2583,10 @@ shopProfileForm.addEventListener("submit", async (e) => {
     return;
   }
 
+  if (nextImageUrl) {
+    pendingSessionUploadedUrls.delete(nextImageUrl);
+  }
+
   if (!editShopId.value) {
     clearNewShopDraft();
   }
@@ -2569,6 +2598,9 @@ shopProfileForm.addEventListener("submit", async (e) => {
   }
   selectedProfileShopId = res.data.id;
   await loadData();
+  if (prevSavedImageUrl && prevSavedImageUrl !== nextImageUrl) {
+    await deleteShopImageFromStorage(prevSavedImageUrl);
+  }
   showToast(editShopId.value ? "Shop updated." : "Shop created!");
 });
 
@@ -2581,11 +2613,15 @@ deleteShopBtn.addEventListener("click", async () => {
   }
   if (!confirm("Delete this shop and all of its listed items?")) return;
 
+  const deletedShopImageUrl = String(targetShop?.image_url || "").trim();
   const { error } = await sb.from("shops").delete().eq("id", selectedProfileShopId);
   if (error) return showToast("Failed to delete shop: " + error.message);
 
   selectedProfileShopId = null;
   await loadData();
+  if (deletedShopImageUrl) {
+    await deleteShopImageFromStorage(deletedShopImageUrl);
+  }
   showToast("Shop deleted.");
 });
 
@@ -2990,6 +3026,39 @@ cancelEditItemBtn.addEventListener("click", resetItemForm);
 
 
 const SHOP_IMAGES_BUCKET = (typeof APP_CONFIG !== "undefined" && APP_CONFIG.SHOP_IMAGES_BUCKET) || "shop-images";
+const pendingSessionUploadedUrls = new Set();
+
+function extractSupabaseStoragePath(publicUrl) {
+  if (!publicUrl) return null;
+  try {
+    const parsed = new URL(String(publicUrl).trim());
+    const marker = `/storage/v1/object/public/${SHOP_IMAGES_BUCKET}/`;
+    const idx = parsed.pathname.indexOf(marker);
+    if (idx === -1) return null;
+    const rawPath = parsed.pathname.slice(idx + marker.length);
+    return rawPath ? decodeURIComponent(rawPath) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function deleteShopImageFromStorage(publicUrl) {
+  if (!sb || !currentUser || !publicUrl) return;
+  const storagePath = extractSupabaseStoragePath(publicUrl);
+  if (!storagePath) return;
+
+  // Avoid deleting if another shop still references the exact same URL
+  const stillReferenced = allShops.some(
+    (s) => String(s.image_url || "").trim() === String(publicUrl).trim()
+  );
+  if (stillReferenced) return;
+
+  try {
+    await sb.storage.from(SHOP_IMAGES_BUCKET).remove([storagePath]);
+  } catch {
+    // Non-blocking best-effort storage cleanup
+  }
+}
 
 async function compressShopImageFile(file) {
   if (!file) throw new Error("No file selected.");
@@ -3098,7 +3167,13 @@ function bindShopImageUpload(buttonEl, fileInputEl, urlInputEl, onPreviewUpdate)
     buttonEl.textContent = "Uploading...";
 
     try {
+      const prevInputUrl = String(urlInputEl.value || "").trim();
       const publicUrl = await uploadShopImageToSupabase(file, "shop");
+      if (prevInputUrl && prevInputUrl !== publicUrl && pendingSessionUploadedUrls.has(prevInputUrl)) {
+        pendingSessionUploadedUrls.delete(prevInputUrl);
+        deleteShopImageFromStorage(prevInputUrl);
+      }
+      pendingSessionUploadedUrls.add(publicUrl);
       urlInputEl.value = publicUrl;
       saveNewShopDraft();
       if (typeof onPreviewUpdate === "function") {
