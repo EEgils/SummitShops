@@ -5493,7 +5493,17 @@ document.getElementById("admStaffQueueList")?.addEventListener("click", async (e
       window.SummitMap.startPinPlacement(
         shop,
         async (shopId, coords) => {
-          await saveShopPin(shopId, coords)
+          await saveShopPin(shopId, coords);
+          navigate("admin");
+        },
+        () => {
+          navigate("admin");
+        }
+      );
+    }
+  }
+});
+
 document.getElementById("admMissingIconList")?.addEventListener("input", (e) => {
   const inputEl = e.target.closest("[data-monitor-icon-input]");
   if (!inputEl) return;
@@ -5587,16 +5597,6 @@ document.getElementById("admMissingIconList")?.addEventListener("click", async (
   renderBrowsePage();
   if (selectedAdminShopId) {
     renderAdminShopStockList(selectedAdminShopId);
-  }
-});
-;
-          navigate("admin");
-        },
-        () => {
-          navigate("admin");
-        }
-      );
-    }
   }
 });
 
