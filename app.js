@@ -2059,7 +2059,11 @@ function renderAdminPage() {
   if (selectedAdminShopId) {
     const activeShop = allShops.find((s) => s.id === selectedAdminShopId);
     if (activeShop) {
-      openAdminShopEditor(activeShop.id, false);
+      const currentlyEditingItemId = document.getElementById("adminEditItemId")?.value || "";
+      renderAdminShopStockList(activeShop.id);
+      if (!currentlyEditingItemId) {
+        renderAdminShopLivePreview();
+      }
     } else {
       selectedAdminShopId = null;
       setAdminEditorModalOpen(false);
@@ -5220,7 +5224,12 @@ if (adminShopItemsList) {
       if (headingEl) headingEl.textContent = "Copy Item (Rename & Publish)";
       if (saveBtnEl) saveBtnEl.textContent = "Publish Copy";
       if (cancelBtnEl) cancelBtnEl.classList.remove("hidden");
-      adminItemFormEl?.scrollIntoView({ behavior: "smooth" });
+      const modalBody = document.querySelector("#adminShopEditorBackdrop .admin-modal-body");
+      if (modalBody && adminItemFormEl) {
+        modalBody.scrollTo({ top: Math.max(0, adminItemFormEl.offsetTop - 16), behavior: "smooth" });
+      } else {
+        adminItemFormEl?.scrollIntoView({ behavior: "smooth" });
+      }
       adminItemNameEl?.focus();
       adminItemNameEl?.select();
       return;
@@ -5389,12 +5398,41 @@ document.getElementById("admFlagShopForm")?.addEventListener("submit", (e) => {
   showToast("Shop added to staff queue.");
 });
 
-document.getElementById("admStaffQueueList")?.addEventListener("click", (e) => {
+document.getElementById("admStaffQueueList")?.addEventListener("click", async (e) => {
   const clearBtn = e.target.closest("[data-clear-shop-flag]");
-  if (!clearBtn) return;
-  setShopStaffFlag(clearBtn.dataset.clearShopFlag, "");
-  renderAdminStaffQueue();
-  showToast("Staff flag cleared.");
+  if (clearBtn) {
+    setShopStaffFlag(clearBtn.dataset.clearShopFlag, "");
+    renderAdminStaffQueue();
+    showToast("Staff flag cleared.");
+    return;
+  }
+
+  const editShopBtn = e.target.closest("[data-admin-edit-shop]");
+  if (editShopBtn) {
+    openAdminShopEditor(editShopBtn.dataset.adminEditShop, true);
+    renderAdminPage();
+    return;
+  }
+
+  const pinShopBtn = e.target.closest("[data-admin-pin-shop]");
+  if (pinShopBtn) {
+    const shop = allShops.find((s) => s.id === pinShopBtn.dataset.adminPinShop);
+    if (!shop) return;
+    navigate("map");
+    if (window.SummitMap) {
+      syncMapData();
+      window.SummitMap.startPinPlacement(
+        shop,
+        async (shopId, coords) => {
+          await saveShopPin(shopId, coords);
+          navigate("admin");
+        },
+        () => {
+          navigate("admin");
+        }
+      );
+    }
+  }
 });
 
 initItemAutocomplete();
