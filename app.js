@@ -1576,14 +1576,7 @@ function itemHasKnownIconCandidate(item) {
   if (!item) return true;
   const customIcon = getItemCustomIcon(item);
   if (customIcon) {
-    const cleanCustom = customIcon.toLowerCase().replace(/^minecraft:/, "").replace(/[^a-z0-9]+/g, "_");
-    if (vanillaIconCatalog.some((e) => e.slug.toLowerCase() === cleanCustom || e.label.toLowerCase() === customIcon.toLowerCase())) {
-      return true;
-    }
-    if (typeof MC_ITEM_PRESETS !== "undefined" && MC_ITEM_PRESETS.some((p) => p.name.toLowerCase().replace(/[^a-z0-9]+/g, "_") === cleanCustom)) {
-      return true;
-    }
-    return false;
+    return true;
   }
 
   const rawName = String(item.item_name || "").trim().toLowerCase();
@@ -5466,25 +5459,62 @@ document.getElementById("admMissingIconList")?.addEventListener("input", (e) => 
 
 document.getElementById("admMissingIconList")?.addEventListener("click", async (e) => {
   const fullEditBtn = e.target.closest("[data-admin-edit-item]");
-  if (fullEditBtn && isAdmin()) {
+  if (fullEditBtn) {
     const targetItemId = fullEditBtn.dataset.adminEditItem;
     const targetItem = allItems.find((it) => it.id === targetItemId);
     if (targetItem?.shop_id) {
       openAdminShopEditor(targetItem.shop_id, true);
-      const itemRowBtn = document.querySelector(`#adminShopItemsList [data-admin-edit-item="${CSS.escape(targetItemId)}"]`);
-      if (itemRowBtn) itemRowBtn.click();
+      if (adminEditItemIdEl) adminEditItemIdEl.value = targetItem.id;
+      if (adminItemNameEl) adminItemNameEl.value = targetItem.item_name || "";
+      if (adminItemCatEl) adminItemCatEl.value = targetItem.category || "Other";
+      if (adminInputItemQtyEl) adminInputItemQtyEl.value = targetItem.quantity ?? 1;
+      if (adminInputItemPriceEl) adminInputItemPriceEl.value = targetItem.price ?? 0;
+      if (adminCurTypeEl && adminCurCustomEl && adminCurRowEl) {
+        const cur = targetItem.currency || DEFAULT_CURRENCY;
+        if (!cur || cur.toLowerCase() === DEFAULT_CURRENCY.toLowerCase() || cur.toLowerCase() === "au") {
+          adminCurTypeEl.value = DEFAULT_CURRENCY.toLowerCase() === "au" ? "au" : DEFAULT_CURRENCY;
+          adminCurCustomEl.value = "";
+          adminCurRowEl.classList.add("hidden");
+        } else {
+          adminCurTypeEl.value = "other";
+          adminCurCustomEl.value = cur;
+          adminCurRowEl.classList.remove("hidden");
+        }
+      }
+      const stockSel = document.getElementById("adminInputItemStock");
+      if (stockSel) stockSel.value = targetItem.stock_status || "in_stock";
+      if (adminInputItemNotesEl) adminInputItemNotesEl.value = targetItem.notes || "";
+      const adminCustomIconEl = document.getElementById("adminInputItemCustomIcon");
+      const adminIconPrevEl = document.getElementById("adminInputItemIconPreview");
+      const rowInputEl = document.querySelector(`[data-monitor-icon-input="${CSS.escape(targetItemId)}"]`);
+      const chosenIcon = (rowInputEl?.value || "").trim() || getItemCustomIcon(targetItem);
+      if (adminCustomIconEl) adminCustomIconEl.value = chosenIcon;
+      updateItemIconPreview(adminItemNameEl, adminCustomIconEl, adminIconPrevEl, adminItemCatEl);
+      adminTabSingleBtn?.click();
+      const headingEl = document.getElementById("adminItemFormHeading");
+      const saveBtnEl = document.getElementById("adminSaveItemBtn");
+      const cancelBtnEl = document.getElementById("adminCancelEditItemBtn");
+      const keepLblEl = document.getElementById("adminKeepSettingsLabel");
+      if (headingEl) headingEl.textContent = "Edit Item";
+      if (saveBtnEl) saveBtnEl.textContent = "Update Item";
+      if (keepLblEl) keepLblEl.classList.add("hidden");
+      if (cancelBtnEl) cancelBtnEl.classList.remove("hidden");
     }
     return;
   }
 
   const saveBtn = e.target.closest("[data-monitor-save-icon]");
-  if (!saveBtn || !isAdmin()) return;
+  if (!saveBtn) return;
   const itemId = saveBtn.dataset.monitorSaveIcon;
   const rowEl = document.querySelector(`[data-monitor-item-id="${CSS.escape(itemId)}"]`);
   const inputEl = rowEl?.querySelector(`[data-monitor-icon-input="${CSS.escape(itemId)}"]`);
   const nextIcon = String(inputEl?.value || "").trim() || null;
 
   saveBtn.disabled = true;
+  if (typeof ensureVanillaIconCatalog === "function") {
+    await ensureVanillaIconCatalog();
+  }
+
   let error = null;
   if (sb) {
     const res = await sb
@@ -5499,17 +5529,16 @@ document.getElementById("admMissingIconList")?.addEventListener("click", async (
   allItems = (allItems || []).map((it) => (it.id === itemId ? { ...it, custom_icon: nextIcon } : it));
 
   if (error && !String(error.message || "").includes("custom_icon")) {
-    showToast("Saved icon locally (DB note: " + error.message + ")");
+    showToast("Saved icon locally (" + error.message + ")");
   } else {
     showToast(nextIcon ? `Saved icon: ${nextIcon}` : "Cleared custom icon");
   }
 
-  if (sb) {
-    await loadData();
-  } else {
-    renderAdminTextureMonitor();
-    renderHomePage();
-    renderBrowsePage();
+  renderAdminTextureMonitor();
+  renderHomePage();
+  renderBrowsePage();
+  if (selectedAdminShopId) {
+    renderAdminShopStockList(selectedAdminShopId);
   }
 });
 ;
