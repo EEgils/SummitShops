@@ -1556,6 +1556,18 @@ function resolvePlayerMcName(userId, profile = null) {
   return "";
 }
 
+
+document.querySelectorAll("#page-admin [data-adm-tab]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const tab = btn.dataset.admTab || "all";
+    const sectionEl = document.getElementById("page-admin");
+    if (sectionEl) sectionEl.setAttribute("data-adm-view", tab);
+    document.querySelectorAll("#page-admin [data-adm-tab]").forEach((b) => {
+      b.classList.toggle("is-active", b === btn);
+    });
+  });
+});
+
 function renderAdminPage() {
   if (!currentUser || !isAdmin()) {
     adminDeniedBox.classList.remove("hidden");
@@ -1679,6 +1691,14 @@ function renderAdminPage() {
   }
   if (adminShopsCount) {
     adminShopsCount.textContent = `${allShops.length}`;
+  }
+  const admItemsCntEl = document.getElementById("admItemsTotalCount");
+  if (admItemsCntEl) {
+    admItemsCntEl.textContent = `${allItems.length}`;
+  }
+  const admBlockedCntEl = document.getElementById("admBlockedTotalCount");
+  if (admBlockedCntEl) {
+    admBlockedCntEl.textContent = `${blockedUsers.length}`;
   }
 
   if (adminAllUsersList) {

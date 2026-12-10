@@ -3061,3 +3061,402 @@ textarea:focus {
     width: 100%;
   }
 }
+
+/* ============================================================
+   SCOPED ADMIN PANEL RESTRUCTURE (#page-admin ONLY)
+   Dashboard rail + split workspace using site palette variables
+   ============================================================ */
+
+#page-admin .adm-shell {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+#page-admin .adm-rail {
+  position: sticky;
+  top: 76px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+#page-admin .adm-rail-btn {
+  width: 100%;
+  padding: 9px 4px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+#page-admin .adm-rail-btn:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+#page-admin .adm-rail-btn.is-active {
+  background: var(--surface-2);
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+#page-admin .adm-rail-btn.is-active .adm-rail-ico {
+  color: var(--accent);
+}
+
+#page-admin .adm-rail-ico {
+  font-size: 1.05rem;
+  line-height: 1;
+}
+
+#page-admin .adm-rail-txt {
+  font-family: var(--mono);
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+#page-admin .adm-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+#page-admin .adm-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 16px 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+#page-admin .adm-title-group {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+#page-admin .adm-title-group h1 {
+  font-size: 1.45rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+#page-admin .adm-kpi-pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+#page-admin .adm-kpi-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+#page-admin .adm-kpi-pill strong {
+  font-family: var(--mono);
+  color: var(--text);
+  font-size: 0.86rem;
+}
+
+#page-admin .adm-kpi-pill.is-accent {
+  border-color: rgba(234, 179, 8, 0.35);
+}
+
+#page-admin .adm-kpi-pill.is-accent strong {
+  color: var(--accent);
+}
+
+#page-admin .adm-kpi-pill.is-danger strong {
+  color: #f87171;
+}
+
+#page-admin .adm-search-wrap {
+  min-width: 260px;
+  flex: 0 1 320px;
+}
+
+#page-admin .adm-search-input {
+  width: 100%;
+  background: var(--bg);
+  border-color: var(--border-strong);
+  border-radius: 8px;
+}
+
+#page-admin .adm-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(300px, 0.9fr);
+  gap: 16px;
+  align-items: start;
+}
+
+#page-admin .adm-col-primary,
+#page-admin .adm-col-side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+#page-admin .adm-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+#page-admin .adm-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+#page-admin .adm-card-head h2 {
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+#page-admin .adm-card-sub {
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+#page-admin .adm-player-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#page-admin .admin-player-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  transition: border-color 0.15s;
+}
+
+#page-admin .admin-player-card.is-expanded {
+  border-color: var(--accent);
+}
+
+#page-admin .admin-player-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 11px 14px;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.15s;
+}
+
+#page-admin .admin-player-header:hover {
+  background: var(--surface-2);
+}
+
+#page-admin .admin-player-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+#page-admin .admin-player-chevron {
+  font-family: var(--mono);
+  font-size: 0.76rem;
+  color: var(--dim);
+  width: 14px;
+  text-align: center;
+  flex-shrink: 0;
+  transition: transform 0.15s, color 0.15s;
+}
+
+#page-admin .admin-player-card.is-expanded .admin-player-chevron {
+  transform: rotate(90deg);
+  color: var(--accent);
+}
+
+#page-admin .admin-player-shops-drawer {
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  padding: 10px 14px 12px 34px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#page-admin .admin-nested-shop-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+#page-admin .admin-nested-shop-row:hover {
+  border-color: var(--border-strong);
+}
+
+#page-admin .admin-nested-shop-row.is-editing {
+  border-color: var(--accent);
+}
+
+#page-admin .admin-nested-shop-meta strong {
+  display: block;
+  font-size: 0.88rem;
+}
+
+#page-admin .admin-nested-shop-meta span {
+  font-size: 0.76rem;
+  color: var(--muted);
+  font-family: var(--mono);
+}
+
+#page-admin .adm-quick-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#page-admin .adm-mini-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+#page-admin .adm-full-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+#page-admin .adm-sublist-wrap {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#page-admin .adm-sublist-label {
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--dim);
+}
+
+#page-admin .admin-row {
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+/* Filter states driven by left rail */
+#page-admin[data-adm-view="players"] .adm-grid {
+  grid-template-columns: minmax(0, 1.55fr) minmax(300px, 0.9fr);
+}
+
+#page-admin[data-adm-view="access"] .adm-grid {
+  grid-template-columns: 1fr;
+}
+
+#page-admin[data-adm-view="access"] .adm-col-primary {
+  display: none;
+}
+
+#page-admin[data-adm-view="access"] .adm-col-side {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+#page-admin[data-adm-view="all"] .adm-grid {
+  grid-template-columns: minmax(0, 1.55fr) minmax(300px, 0.9fr);
+}
+
+@media (max-width: 900px) {
+  #page-admin .adm-grid,
+  #page-admin[data-adm-view="access"] .adm-col-side {
+    grid-template-columns: 1fr;
+  }
+
+  #page-admin .adm-search-wrap {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 768px) {
+  #page-admin .adm-shell {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  #page-admin .adm-rail {
+    position: static;
+    flex-direction: row;
+    justify-content: stretch;
+    padding: 6px;
+    border-radius: 10px;
+  }
+
+  #page-admin .adm-rail-btn {
+    flex: 1;
+    padding: 7px 6px;
+  }
+
+  #page-admin .adm-topbar {
+    padding: 12px;
+  }
+
+  #page-admin .adm-title-group {
+    gap: 8px;
+  }
+
+  #page-admin .adm-title-group h1 {
+    font-size: 1.25rem;
+  }
+
+  #page-admin .adm-mini-grid {
+    grid-template-columns: 1fr;
+  }
+}

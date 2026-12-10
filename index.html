@@ -679,110 +679,160 @@
       </div>
 
       <div id="adminPanelContent" class="hidden">
-        <div class="page-header">
-          <div>
-            <h1>Admin Control</h1>
-            <p class="muted">Click any player to inspect and manage their shops, or search across all players and shops.</p>
-          </div>
-        </div>
+        <div class="adm-shell">
+          <!-- Left Icon Rail (Nixtio-inspired compact navigation) -->
+          <aside class="adm-rail" aria-label="Admin sections">
+            <button type="button" class="adm-rail-btn is-active" data-adm-tab="players" title="Players & Shops">
+              <span class="adm-rail-ico">&#9783;</span>
+              <span class="adm-rail-txt">Shops</span>
+            </button>
+            <button type="button" class="adm-rail-btn" data-adm-tab="access" title="Admin Roles & Blocked Players">
+              <span class="adm-rail-ico">&#9881;</span>
+              <span class="adm-rail-txt">Access</span>
+            </button>
+            <button type="button" class="adm-rail-btn" data-adm-tab="all" title="All Controls Together">
+              <span class="adm-rail-ico">&#9776;</span>
+              <span class="adm-rail-txt">All</span>
+            </button>
+          </aside>
 
-        <!-- Compact 2-Column Permissions & Bans Row -->
-        <div class="admin-top-grid">
-          <!-- Grant / Revoke Admin Access -->
-          <div class="panel admin-block-card">
-            <div class="panel-header">
-              <div>
-                <h2>Admin Access</h2>
-                <p class="muted">Grant or revoke admin powers by MC player or UUID.</p>
+          <!-- Main Workspace -->
+          <div class="adm-main">
+            <!-- Top Summary & Search Header Bar -->
+            <div class="adm-topbar">
+              <div class="adm-title-group">
+                <h1>Admin Control</h1>
+                <div class="adm-kpi-pills">
+                  <span class="adm-kpi-pill">
+                    <strong id="adminProfilesCount">0</strong>
+                    <span>players</span>
+                  </span>
+                  <span class="adm-kpi-pill is-accent">
+                    <strong id="adminShopsCount">0</strong>
+                    <span>shops</span>
+                  </span>
+                  <span class="adm-kpi-pill">
+                    <strong id="admItemsTotalCount">0</strong>
+                    <span>items</span>
+                  </span>
+                  <span class="adm-kpi-pill is-danger">
+                    <strong id="admBlockedTotalCount">0</strong>
+                    <span>blocked</span>
+                  </span>
+                </div>
               </div>
-            </div>
 
-            <form id="adminGrantForm" class="admin-compact-form">
-              <select id="adminGrantUserSelect" aria-label="Select Player to Grant Admin">
-                <option value="">Select player...</option>
-              </select>
-              <div class="form-grid-2">
+              <div class="adm-search-wrap">
                 <input
                   type="text"
-                  id="adminGrantUserIdInput"
-                  placeholder="Or User UUID..."
+                  id="adminUserSearch"
+                  class="adm-search-input"
+                  placeholder="Quick search player, shop, plot, IGN..."
                   autocomplete="off"
                 />
                 <input
                   type="text"
-                  id="adminGrantLabelInput"
-                  maxlength="60"
-                  placeholder="MC / label (optional)..."
-                  autocomplete="off"
+                  id="adminShopSearch"
+                  class="hidden"
+                  aria-hidden="true"
                 />
-              </div>
-              <button type="submit" class="btn btn-sm btn-primary">Make Admin</button>
-            </form>
-
-            <div id="adminUsersList" class="admin-list" style="margin-top: 12px;"></div>
-          </div>
-
-          <!-- Block User From Adding Shops -->
-          <div class="panel admin-block-card">
-            <div class="panel-header">
-              <div>
-                <h2>Blocked Players</h2>
-                <p class="muted">Prevent a player from creating or editing shops.</p>
               </div>
             </div>
 
-            <form id="adminBlockForm" class="admin-compact-form">
-              <select id="adminBlockUserSelect" aria-label="Player">
-                <option value="">Select player...</option>
-              </select>
-              <div class="form-grid-2">
-                <input
-                  type="text"
-                  id="adminBlockUserIdInput"
-                  placeholder="Or User UUID..."
-                  autocomplete="off"
-                />
-                <input
-                  type="text"
-                  id="adminBlockReasonInput"
-                  maxlength="120"
-                  placeholder="Reason (optional)..."
-                  autocomplete="off"
-                />
+            <!-- Main 2-Column Split Grid (Left Wide Directory + Right Quick Panels) -->
+            <div class="adm-grid">
+              <!-- Primary Left Column: Players & Their Shops -->
+              <div class="adm-col-primary" data-adm-section="players">
+                <div class="adm-card">
+                  <div class="adm-card-head">
+                    <div>
+                      <h2>Players &amp; Shops</h2>
+                      <p class="adm-card-sub">Click a player to expand their shops, or jump straight into editing stock &amp; pins.</p>
+                    </div>
+                  </div>
+                  <div id="adminAllUsersList" class="adm-player-list"></div>
+                  <div id="adminShopsList" class="hidden" aria-hidden="true"></div>
+                </div>
               </div>
-              <button type="submit" class="btn btn-sm btn-danger">Block Player</button>
-            </form>
 
-            <div id="adminBlockedList" class="admin-list" style="margin-top: 12px;"></div>
-          </div>
-        </div>
+              <!-- Right Sidebar Column: Quick Role & Block Actions + Active Lists -->
+              <div class="adm-col-side" data-adm-section="access">
+                <!-- Quick Grant Admin Card -->
+                <div class="adm-card">
+                  <div class="adm-card-head">
+                    <div>
+                      <h2>Grant Admin</h2>
+                      <p class="adm-card-sub">Promote a player or paste a UUID.</p>
+                    </div>
+                  </div>
 
-        <!-- Players & Their Shops (Click player to expand/view their shops) -->
-        <div class="panel" style="margin-top: 20px;">
-          <div class="panel-header">
-            <div>
-              <h2>Players &amp; Shops (<span id="adminProfilesCount">0</span> players &middot; <span id="adminShopsCount">0</span> shops)</h2>
-              <p class="muted">Click a player row to view and manage their shops. Search filters both MC player names and shop names.</p>
+                  <form id="adminGrantForm" class="adm-quick-form">
+                    <select id="adminGrantUserSelect" aria-label="Select Player to Grant Admin">
+                      <option value="">Select player...</option>
+                    </select>
+                    <div class="adm-mini-grid">
+                      <input
+                        type="text"
+                        id="adminGrantUserIdInput"
+                        placeholder="User UUID..."
+                        autocomplete="off"
+                      />
+                      <input
+                        type="text"
+                        id="adminGrantLabelInput"
+                        maxlength="60"
+                        placeholder="Label (optional)"
+                        autocomplete="off"
+                      />
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-primary adm-full-btn">Make Admin</button>
+                  </form>
+
+                  <div class="adm-sublist-wrap">
+                    <div class="adm-sublist-label">Active Admins</div>
+                    <div id="adminUsersList" class="admin-list"></div>
+                  </div>
+                </div>
+
+                <!-- Quick Block Player Card -->
+                <div class="adm-card">
+                  <div class="adm-card-head">
+                    <div>
+                      <h2>Block Player</h2>
+                      <p class="adm-card-sub">Restrict shop creation &amp; editing.</p>
+                    </div>
+                  </div>
+
+                  <form id="adminBlockForm" class="adm-quick-form">
+                    <select id="adminBlockUserSelect" aria-label="Player">
+                      <option value="">Select player...</option>
+                    </select>
+                    <div class="adm-mini-grid">
+                      <input
+                        type="text"
+                        id="adminBlockUserIdInput"
+                        placeholder="User UUID..."
+                        autocomplete="off"
+                      />
+                      <input
+                        type="text"
+                        id="adminBlockReasonInput"
+                        maxlength="120"
+                        placeholder="Reason (optional)"
+                        autocomplete="off"
+                      />
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-danger adm-full-btn">Block Player</button>
+                  </form>
+
+                  <div class="adm-sublist-wrap">
+                    <div class="adm-sublist-label">Blocked List</div>
+                    <div id="adminBlockedList" class="admin-list"></div>
+                  </div>
+                </div>
+              </div>
             </div>
-            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-              <input
-                type="text"
-                id="adminUserSearch"
-                class="inline-search"
-                placeholder="Search MC player, shop, plot..."
-                autocomplete="off"
-              />
-              <input
-                type="text"
-                id="adminShopSearch"
-                class="hidden"
-                aria-hidden="true"
-              />
-            </div>
           </div>
-
-          <div id="adminAllUsersList" class="admin-list"></div>
-          <div id="adminShopsList" class="hidden" aria-hidden="true"></div>
         </div>
 
         <!-- Full Shop & Stock Editor Modal (Admin) -->
