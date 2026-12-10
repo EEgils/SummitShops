@@ -3619,3 +3619,68 @@ textarea:focus {
   gap: 6px;
   flex-wrap: wrap;
 }
+
+/* Item Texture Monitor Section (#page-admin) */
+#page-admin .adm-monitor-panel {
+  display: none;
+}
+
+#page-admin[data-adm-view="icons"] .adm-monitor-panel {
+  display: block;
+}
+
+#page-admin[data-adm-view="icons"] .adm-grid {
+  display: none;
+}
+
+#page-admin .adm-monitor-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#page-admin .adm-monitor-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+#page-admin .adm-monitor-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+#page-admin .adm-monitor-meta strong {
+  display: block;
+  font-size: 0.88rem;
+}
+
+#page-admin .adm-monitor-meta span {
+  font-size: 0.75rem;
+  color: var(--muted);
+  font-family: var(--mono);
+}
+
+#page-admin .adm-monitor-edit-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+#page-admin .adm-monitor-slug-input {
+  width: 210px !important;
+  padding: 6px 9px !important;
+  font-size: 0.82rem !important;
+  font-family: var(--mono);
+  background: var(--surface) !important;
+}

@@ -1562,11 +1562,103 @@ document.querySelectorAll("#page-admin [data-adm-tab]").forEach((btn) => {
     const tab = btn.dataset.admTab || "all";
     const sectionEl = document.getElementById("page-admin");
     if (sectionEl) sectionEl.setAttribute("data-adm-view", tab);
+    if (tab === "icons" && typeof ensureVanillaIconCatalog === "function") {
+      ensureVanillaIconCatalog().then(() => renderAdminTextureMonitor());
+    }
     document.querySelectorAll("#page-admin [data-adm-tab]").forEach((b) => {
       b.classList.toggle("is-active", b === btn);
     });
   });
 });
+
+
+function itemHasKnownIconCandidate(item) {
+  if (!item) return true;
+  const customIcon = getItemCustomIcon(item);
+  if (customIcon) {
+    const cleanCustom = customIcon.toLowerCase().replace(/^minecraft:/, "").replace(/[^a-z0-9]+/g, "_");
+    if (vanillaIconCatalog.some((e) => e.slug.toLowerCase() === cleanCustom || e.label.toLowerCase() === customIcon.toLowerCase())) {
+      return true;
+    }
+    if (typeof MC_ITEM_PRESETS !== "undefined" && MC_ITEM_PRESETS.some((p) => p.name.toLowerCase().replace(/[^a-z0-9]+/g, "_") === cleanCustom)) {
+      return true;
+    }
+    return false;
+  }
+
+  const rawName = String(item.item_name || "").trim().toLowerCase();
+  if (!rawName) return false;
+  if (isEnchantedBookItem(rawName, item.category)) return true;
+
+  const slug = rawName
+    .replace(/^minecraft:/, "")
+    .replace(/['’]/g, "")
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+
+  if (typeof MC_ITEM_PRESETS !== "undefined") {
+    if (MC_ITEM_PRESETS.some((p) => p.name.toLowerCase() === rawName)) return true;
+  }
+
+  if (vanillaIconCatalog.length > 0) {
+    const matched = vanillaIconCatalog.some(
+      (e) =>
+        e.label.toLowerCase() === rawName ||
+        e.slug.toLowerCase() === slug ||
+        (slug.endsWith("s") && slug.length > 3 && e.slug.toLowerCase() === slug.slice(0, -1))
+    );
+    if (matched) return true;
+  }
+
+  return false;
+}
+
+function renderAdminTextureMonitor() {
+  const listEl = document.getElementById("admMissingIconList");
+  const countEl = document.getElementById("admMissingIconCount");
+  if (!listEl) return;
+
+  const shopMap = new Map((allShops || []).map((s) => [s.id, s]));
+  const missingItems = (allItems || []).filter((it) => !itemHasKnownIconCandidate(it));
+
+  if (countEl) countEl.textContent = `${missingItems.length}`;
+
+  if (!missingItems.length) {
+    listEl.innerHTML = `<p class="muted" style="font-size:0.84rem;">All listed items have a matched vanilla texture or custom icon.</p>`;
+    return;
+  }
+
+  listEl.innerHTML = missingItems
+    .map((it) => {
+      const sh = shopMap.get(it.shop_id);
+      const shopLabel = sh?.shop_name || "Unknown Shop";
+      const curIcon = getItemCustomIcon(it);
+      return `
+        <div class="adm-monitor-row" data-monitor-item-id="${escapeHtml(it.id)}">
+          <div class="adm-monitor-left">
+            ${externalItemIconHtml(it.item_name, "item-row-icon", it.category, curIcon, false)}
+            <div class="adm-monitor-meta">
+              <strong>${escapeHtml(it.item_name)}</strong>
+              <span>Shop: ${escapeHtml(shopLabel)} · Cat: ${escapeHtml(it.category || "Other")}</span>
+            </div>
+          </div>
+          <div class="adm-monitor-edit-group">
+            <input
+              type="text"
+              class="adm-monitor-slug-input"
+              data-monitor-icon-input="${escapeHtml(it.id)}"
+              value="${escapeHtml(curIcon)}"
+              placeholder="e.g. chest, shulker_box..."
+              autocomplete="off"
+            />
+            <button type="button" class="btn btn-sm btn-primary" data-monitor-save-icon="${escapeHtml(it.id)}">Save Icon</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-admin-edit-item="${escapeHtml(it.id)}">Full Edit</button>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+}
 
 function renderAdminPage() {
   if (!currentUser || !isAdmin()) {
@@ -1857,6 +1949,8 @@ function renderAdminPage() {
       })
       .join("");
   }
+
+  renderAdminTextureMonitor();
 
   if (selectedAdminShopId) {
     const activeShop = allShops.find((s) => s.id === selectedAdminShopId);

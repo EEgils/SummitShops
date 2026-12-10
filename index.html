@@ -686,13 +686,13 @@
               <span class="adm-rail-ico">&#9783;</span>
               <span class="adm-rail-txt">Shops</span>
             </button>
+            <button type="button" class="adm-rail-btn" data-adm-tab="icons" title="Textureless Items Monitor">
+              <span class="adm-rail-ico">&#9888;</span>
+              <span class="adm-rail-txt">Icons</span>
+            </button>
             <button type="button" class="adm-rail-btn" data-adm-tab="access" title="Admin Roles & Blocked Players">
               <span class="adm-rail-ico">&#9881;</span>
               <span class="adm-rail-txt">Access</span>
-            </button>
-            <button type="button" class="adm-rail-btn" data-adm-tab="all" title="All Controls Together">
-              <span class="adm-rail-ico">&#9776;</span>
-              <span class="adm-rail-txt">All</span>
             </button>
           </aside>
 
@@ -736,6 +736,23 @@
                   class="hidden"
                   aria-hidden="true"
                 />
+              </div>
+            </div>
+
+            <!-- Dedicated Item Texture Monitor Section -->
+            <div class="adm-monitor-panel" data-adm-section="icons">
+              <div class="adm-card">
+                <div class="adm-card-head">
+                  <div>
+                    <h2>Item Texture Monitor</h2>
+                    <p class="adm-card-sub">Items without a matched vanilla texture or custom icon override — assign a custom vanilla icon slug directly here.</p>
+                  </div>
+                  <span class="adm-kpi-pill is-danger">
+                    <strong id="admMissingIconCount">0</strong>
+                    <span>missing</span>
+                  </span>
+                </div>
+                <div id="admMissingIconList" class="adm-monitor-list"></div>
               </div>
             </div>
 
