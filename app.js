@@ -3687,112 +3687,15 @@ function renderRecentPriceChips() {
     .join("");
 }
 
-const VANILLA_CATALOG_CACHE_KEY = "summitshops_vanilla_icon_catalog_v26_4_full";
+const VANILLA_CATALOG_CACHE_KEY = "summitshops_item_db_26_4";
 const MC_ASSETS_26_4_BASE = "https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@26.4-pre-3/assets/minecraft/textures";
 const MC_ASSETS_26_3_BASE = "https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@26.3/assets/minecraft/textures";
 let vanillaIconCatalog = [];
 let vanillaCatalogPromise = null;
 
-const MC_COLORS = [
-  "white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray",
-  "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"
-];
-
-function buildUpTo26_4SeedEntries() {
-  const entries = [];
-  const pushItem = (slug, label = "") => {
-    const s = String(slug || "").trim().toLowerCase();
-    if (!s || s === "air") return;
-    entries.push({
-      slug: s,
-      label: label ? String(label).trim() : formatCatalogLabel(s)
-    });
-  };
-
-  // 26.3 Straw Bed & Cushions (all 16 colors + generic)
-  pushItem("straw_bed", "Straw Bed");
-  pushItem("cushion", "Cushion");
-  for (const col of MC_COLORS) {
-    pushItem(`${col}_cushion`, `${formatCatalogLabel(col)} Cushion`);
-  }
-
-  // 26.3 Poplar set, Shelf Mushroom & Explorer Maps
-  pushItem("shelf_mushroom", "Shelf Mushroom");
-  pushItem("poplar_shelf", "Poplar Shelf");
-  pushItem("poplar_log", "Poplar Log");
-  pushItem("stripped_poplar_log", "Stripped Poplar Log");
-  pushItem("poplar_wood", "Poplar Wood");
-  pushItem("stripped_poplar_wood", "Stripped Poplar Wood");
-  pushItem("poplar_planks", "Poplar Planks");
-  pushItem("poplar_slab", "Poplar Slab");
-  pushItem("poplar_stairs", "Poplar Stairs");
-  pushItem("poplar_fence", "Poplar Fence");
-  pushItem("poplar_fence_gate", "Poplar Fence Gate");
-  pushItem("poplar_door", "Poplar Door");
-  pushItem("poplar_trapdoor", "Poplar Trapdoor");
-  pushItem("poplar_button", "Poplar Button");
-  pushItem("poplar_pressure_plate", "Poplar Pressure Plate");
-  pushItem("poplar_sign", "Poplar Sign");
-  pushItem("poplar_hanging_sign", "Poplar Hanging Sign");
-  pushItem("poplar_boat", "Poplar Boat");
-  pushItem("poplar_chest_boat", "Poplar Boat with Chest");
-  pushItem("poplar_sapling", "Poplar Sapling");
-  pushItem("red_poplar_leaves", "Red Poplar Leaves");
-  pushItem("orange_poplar_leaves", "Orange Poplar Leaves");
-  pushItem("yellow_poplar_leaves", "Yellow Poplar Leaves");
-  pushItem("abandoned_camp_map", "Abandoned Camp Map");
-  pushItem("buried_ancient_city_map", "Buried Ancient City Map");
-  pushItem("buried_mineshaft_map", "Buried Mineshaft Map");
-  pushItem("warm_ocean_ruins_map", "Warm Ocean Ruins Map");
-
-  // Nautilus Armor & Spears
-  pushItem("copper_nautilus_armor", "Copper Nautilus Armor");
-  pushItem("iron_nautilus_armor", "Iron Nautilus Armor");
-  pushItem("golden_nautilus_armor", "Golden Nautilus Armor");
-  pushItem("diamond_nautilus_armor", "Diamond Nautilus Armor");
-  pushItem("netherite_nautilus_armor", "Netherite Nautilus Armor");
-  pushItem("nautilus_spawn_egg", "Nautilus Spawn Egg");
-  pushItem("zombie_nautilus_spawn_egg", "Zombie Nautilus Spawn Egg");
-  for (const tier of ["wooden", "stone", "copper", "iron", "golden", "diamond", "netherite"]) {
-    pushItem(`${tier}_spear`, `${formatCatalogLabel(tier)} Spear`);
-  }
-
-  // 26.4 Deep Freeze items & blocks
-  pushItem("ice_ball", "Ice Ball");
-  pushItem("music_disc_flurry", "Music Disc - Flurry");
-  pushItem("flurry", "Flurry");
-  pushItem("brittle_ice", "Brittle Ice");
-  pushItem("icicle", "Icicle");
-  pushItem("ice_crystal", "Ice Crystal");
-  pushItem("packed_ice_bricks", "Packed Ice Bricks");
-  pushItem("packed_ice_brick_slab", "Packed Ice Brick Slab");
-  pushItem("packed_ice_brick_stairs", "Packed Ice Brick Stairs");
-  pushItem("packed_ice_brick_wall", "Packed Ice Brick Wall");
-  pushItem("chiseled_packed_ice", "Chiseled Packed Ice");
-  pushItem("snow_bricks", "Snow Bricks");
-  pushItem("snow_brick_slab", "Snow Brick Slab");
-  pushItem("snow_brick_stairs", "Snow Brick Stairs");
-  pushItem("snow_brick_wall", "Snow Brick Wall");
-  pushItem("calcite_slab", "Calcite Slab");
-  pushItem("calcite_stairs", "Calcite Stairs");
-  pushItem("calcite_wall", "Calcite Wall");
-  pushItem("calcite_pillar", "Calcite Pillar");
-  pushItem("polished_calcite", "Polished Calcite");
-  pushItem("polished_calcite_slab", "Polished Calcite Slab");
-  pushItem("polished_calcite_stairs", "Polished Calcite Stairs");
-  pushItem("polished_calcite_wall", "Polished Calcite Wall");
-  pushItem("polished_calcite_bricks", "Polished Calcite Bricks");
-  pushItem("polished_calcite_brick_slab", "Polished Calcite Brick Slab");
-  pushItem("polished_calcite_brick_stairs", "Polished Calcite Brick Stairs");
-  pushItem("polished_calcite_brick_wall", "Polished Calcite Brick Wall");
-  pushItem("chiseled_soulshale", "Chiseled Soulshale");
-  pushItem("frostbite_spawn_egg", "Frostbite Spawn Egg");
-
-  return entries;
-}
-
 function formatCatalogLabel(slug) {
   return String(slug || "")
+    .replace(/^minecraft:/, "")
     .split("_")
     .filter(Boolean)
     .map((w) => w[0].toUpperCase() + w.slice(1))
@@ -3813,40 +3716,47 @@ async function ensureVanillaIconCatalog() {
     } catch {}
 
     const slugMap = new Map();
+    const registerEntry = (slug, label = "") => {
+      const s = String(slug || "").trim().toLowerCase().replace(/^minecraft:/, "");
+      if (!s || s === "air") return;
+      const cleanLabel = String(label || "").trim() || formatCatalogLabel(s);
+      if (!slugMap.has(s)) {
+        slugMap.set(s, { slug: s, label: cleanLabel });
+      }
+    };
 
-    // Seed up-to-26.4 items first so every 26.3 / 26.4 item is guaranteed present
-    for (const rItem of buildUpTo26_4SeedEntries()) {
-      slugMap.set(rItem.slug, rItem);
+    // 1. Fetch 26.4 / latest minecraft-data items.json first (including pc_26_4 branch if published)
+    const data26_4_urls = [
+      "https://raw.githubusercontent.com/PrismarineJS/minecraft-data/pc_26_4/data/pc/26.4/items.json",
+      "https://cdn.jsdelivr.net/gh/PrismarineJS/minecraft-data@pc_26_4/data/pc/26.4/items.json",
+      "https://raw.githubusercontent.com/PrismarineJS/minecraft-data/master/data/pc/26.4/items.json",
+      "https://raw.githubusercontent.com/PrismarineJS/minecraft-data/master/data/pc/1.21.4/items.json",
+      "https://cdn.jsdelivr.net/gh/PrismarineJS/minecraft-data@master/data/pc/1.21.4/items.json"
+    ];
+    for (const url of data26_4_urls) {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) continue;
+        const itemsJson = await res.json();
+        if (Array.isArray(itemsJson) && itemsJson.length > 0) {
+          for (const it of itemsJson) {
+            registerEntry(it?.name, it?.displayName);
+          }
+          if (slugMap.size > 500) break;
+        }
+      } catch {}
     }
 
-    // Load readable display names from PrismarineJS minecraft-data
-    try {
-      const dispRes = await fetch("https://raw.githubusercontent.com/PrismarineJS/minecraft-data/master/data/pc/1.21.4/items.json");
-      if (dispRes.ok) {
-        const itemsJson = await dispRes.json();
-        if (Array.isArray(itemsJson)) {
-          for (const it of itemsJson) {
-            const slug = String(it?.name || "").trim();
-            if (!slug || slug === "air") continue;
-            if (!slugMap.has(slug)) {
-              slugMap.set(slug, {
-                slug,
-                label: String(it?.displayName || formatCatalogLabel(slug)).trim()
-              });
-            }
-          }
-        }
-      }
-    } catch {}
-
-    // Load item texture lists across 26.4-pre-3, 26.3, and 1.21.5
-    const itemListUrls = [
+    // 2. Fetch 26.4 & 26.3 item and block texture lists from InventivetalentDev/minecraft-assets
+    const assetListUrls = [
       `${MC_ASSETS_26_4_BASE}/item/_list.json`,
+      "https://raw.githubusercontent.com/InventivetalentDev/minecraft-assets/26.4-pre-3/assets/minecraft/textures/item/_list.json",
       `${MC_ASSETS_26_3_BASE}/item/_list.json`,
       "https://raw.githubusercontent.com/InventivetalentDev/minecraft-assets/26.3/assets/minecraft/textures/item/_list.json",
-      "https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@1.21.5/assets/minecraft/textures/item/_list.json"
+      `${MC_ASSETS_26_4_BASE}/block/_list.json`,
+      `${MC_ASSETS_26_3_BASE}/block/_list.json`
     ];
-    for (const url of itemListUrls) {
+    for (const url of assetListUrls) {
       try {
         const res = await fetch(url);
         if (!res.ok) continue;
@@ -3855,40 +3765,29 @@ async function ensureVanillaIconCatalog() {
           for (const f of data) {
             if (typeof f !== "string" || !f.endsWith(".png")) continue;
             const slug = f.slice(0, -4).trim();
-            if (!slug || slug === "air") continue;
-            if (!slugMap.has(slug)) {
-              slugMap.set(slug, { slug, label: formatCatalogLabel(slug) });
+            registerEntry(slug);
+            const strippedBlock = slug.replace(/_(top|bottom|side|front|back|end)$/, "");
+            if (strippedBlock !== slug) {
+              registerEntry(strippedBlock);
             }
           }
-          if (slugMap.size > 600) break;
         }
       } catch {}
     }
 
-    // Load block texture list so block items are searchable too
-    const blockListUrls = [
-      `${MC_ASSETS_26_4_BASE}/block/_list.json`,
-      `${MC_ASSETS_26_3_BASE}/block/_list.json`
-    ];
-    for (const bUrl of blockListUrls) {
+    // 3. Fallback icon index if external asset lists were unreachable
+    if (slugMap.size < 500) {
       try {
-        const blkRes = await fetch(bUrl);
-        if (!blkRes.ok) continue;
-        const blkData = await blkRes.json();
-        if (Array.isArray(blkData)) {
-          for (const f of blkData) {
-            if (typeof f !== "string" || !f.endsWith(".png")) continue;
-            const rawSlug = f.slice(0, -4).trim();
-            if (!rawSlug || rawSlug === "air") continue;
-            const cleanSlug = rawSlug.replace(/_(top|bottom|side|front|back|end)$/, "");
-            if (!slugMap.has(rawSlug)) {
-              slugMap.set(rawSlug, { slug: rawSlug, label: formatCatalogLabel(rawSlug) });
-            }
-            if (cleanSlug !== rawSlug && !slugMap.has(cleanSlug)) {
-              slugMap.set(cleanSlug, { slug: cleanSlug, label: formatCatalogLabel(cleanSlug) });
+        const res2 = await fetch("https://data.jsdelivr.com/v1/packages/gh/Krutoy242/mc-icons@master/flat");
+        if (res2.ok) {
+          const pkg = await res2.json();
+          const files = Array.isArray(pkg?.files) ? pkg.files : [];
+          for (const f of files) {
+            const n = String(f.name || "");
+            if (n.startsWith("/i/") && n.endsWith(".png")) {
+              registerEntry(n.slice(3, -4));
             }
           }
-          break;
         }
       } catch {}
     }
@@ -3904,9 +3803,7 @@ async function ensureVanillaIconCatalog() {
       return vanillaIconCatalog;
     }
 
-    if (vanillaIconCatalog.length === 0) {
-      vanillaCatalogPromise = null;
-    }
+    vanillaCatalogPromise = null;
     return vanillaIconCatalog;
   })();
 
