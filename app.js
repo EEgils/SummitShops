@@ -1660,6 +1660,109 @@ function renderAdminTextureMonitor() {
     .join("");
 }
 
+
+const STAFF_FLAGS_STORAGE_KEY = "summitshops_admin_staff_flags_v1";
+
+function getStaffFlagsMap() {
+  try {
+    return JSON.parse(localStorage.getItem(STAFF_FLAGS_STORAGE_KEY) || "{}") || {};
+  } catch {
+    return {};
+  }
+}
+
+function setShopStaffFlag(shopId, reason) {
+  if (!shopId) return;
+  try {
+    const map = getStaffFlagsMap();
+    const cleanReason = String(reason || "").trim();
+    if (cleanReason) {
+      map[shopId] = { reason: cleanReason, updated_at: new Date().toISOString() };
+    } else {
+      delete map[shopId];
+    }
+    localStorage.setItem(STAFF_FLAGS_STORAGE_KEY, JSON.stringify(map));
+  } catch {}
+}
+
+function getShopHealthIssues(shop) {
+  if (!shop) return [];
+  const issues = [];
+  if (!hasMapPin(shop)) issues.push("No 3D Pin");
+  if (!normalizeImgurUrl(shop.image_url)) issues.push("No Image");
+  const itemCount = (allItems || []).filter((i) => i.shop_id === shop.id).length;
+  if (itemCount === 0) issues.push("0 Items");
+  if (shop.is_open === false) issues.push("Closed");
+  return issues;
+}
+
+function renderAdminStaffQueue() {
+  const listEl = document.getElementById("admStaffQueueList");
+  const countEl = document.getElementById("admQueueCount");
+  const selectEl = document.getElementById("admFlagShopSelect");
+  if (!listEl) return;
+
+  if (selectEl) {
+    const prevVal = selectEl.value;
+    selectEl.innerHTML =
+      `<option value="">Select shop to flag...</option>` +
+      (allShops || [])
+        .map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.shop_name)} (${escapeHtml(s.mc_username || "Owner")})</option>`)
+        .join("");
+    if (prevVal && (allShops || []).some((s) => s.id === prevVal)) {
+      selectEl.value = prevVal;
+    }
+  }
+
+  const flagsMap = getStaffFlagsMap();
+  const queueRows = [];
+
+  for (const sh of allShops || []) {
+    const flagEntry = flagsMap[sh.id] || null;
+    const healthIssues = getShopHealthIssues(sh);
+    if (!flagEntry && !healthIssues.length) continue;
+
+    queueRows.push({
+      shop: sh,
+      flagReason: flagEntry?.reason || "",
+      healthIssues
+    });
+  }
+
+  if (countEl) countEl.textContent = `${queueRows.length}`;
+
+  if (!queueRows.length) {
+    listEl.innerHTML = `<p class="muted" style="font-size:0.84rem;">No flagged shops or missing setup checks right now.</p>`;
+    return;
+  }
+
+  listEl.innerHTML = queueRows
+    .map(({ shop, flagReason, healthIssues }) => {
+      const chipsHtml = [
+        flagReason ? `<span class="adm-health-chip is-flag">Flagged: ${escapeHtml(flagReason)}</span>` : "",
+        ...healthIssues.map((h) => `<span class="adm-health-chip">${escapeHtml(h)}</span>`)
+      ].join("");
+
+      return `
+        <div class="adm-monitor-row">
+          <div class="adm-monitor-left">
+            <div class="adm-monitor-meta">
+              <strong>${escapeHtml(shop.shop_name)} <span class="qty-tag">(${escapeHtml(shop.mc_username || "Unknown")})</span></strong>
+              <span>Loc: ${escapeHtml(shop.coordinates || "Unknown")}${shop.plot_number ? ` · ${escapeHtml(shop.plot_number)}` : ""}</span>
+              <div class="adm-health-tags">${chipsHtml}</div>
+            </div>
+          </div>
+          <div class="adm-monitor-edit-group">
+            <button type="button" class="btn btn-sm btn-ghost" data-admin-edit-shop="${escapeHtml(shop.id)}">Edit Shop</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-admin-pin-shop="${escapeHtml(shop.id)}">Move Pin</button>
+            ${flagReason ? `<button type="button" class="btn btn-sm btn-ghost" data-clear-shop-flag="${escapeHtml(shop.id)}">Clear Flag</button>` : ""}
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
 function renderAdminPage() {
   if (!currentUser || !isAdmin()) {
     adminDeniedBox.classList.remove("hidden");
@@ -1951,6 +2054,7 @@ function renderAdminPage() {
   }
 
   renderAdminTextureMonitor();
+  renderAdminStaffQueue();
 
   if (selectedAdminShopId) {
     const activeShop = allShops.find((s) => s.id === selectedAdminShopId);
@@ -2937,27 +3041,22 @@ function showProfileDupPrompt(state) {
 async function commitProfileSinglePayload(payload, wasEditing, existingId) {
   let error;
   let savedRow = null;
+  const { custom_icon: _ci, ...basePayload } = payload;
   if (wasEditing && existingId) {
-    const updRes = await sb.from("items").update(payload).eq("id", existingId).select().single();
+    let updRes = await sb.from("items").update(payload).eq("id", existingId).select().single();
+    if (updRes.error) {
+      updRes = await sb.from("items").update(basePayload).eq("id", existingId).select().single();
+    }
     error = updRes.error;
     savedRow = updRes.data;
-    if (error && String(error.message || "").includes("custom_icon")) {
-      const { custom_icon, ...fallbackPayload } = payload;
-      const retry = await sb.from("items").update(fallbackPayload).eq("id", existingId).select().single();
-      error = retry.error;
-      savedRow = retry.data;
-    }
     setLocalItemCustomIcon(existingId, payload.custom_icon || "");
   } else {
-    const insRes = await sb.from("items").insert(payload).select().single();
+    let insRes = await sb.from("items").insert(payload).select().single();
+    if (insRes.error) {
+      insRes = await sb.from("items").insert(basePayload).select().single();
+    }
     error = insRes.error;
     savedRow = insRes.data;
-    if (error && String(error.message || "").includes("custom_icon")) {
-      const { custom_icon, ...fallbackPayload } = payload;
-      const retry = await sb.from("items").insert(fallbackPayload).select().single();
-      error = retry.error;
-      savedRow = retry.data;
-    }
     if (savedRow?.id) {
       setLocalItemCustomIcon(savedRow.id, payload.custom_icon || "");
     }
@@ -3072,11 +3171,17 @@ myItemsListEl.addEventListener("change", (e) => {
 });
 
 myItemsListEl.addEventListener("click", async (e) => {
-  const copyId = e.target.dataset.copyItem;
-  const cycleId = e.target.dataset.cycleStock;
-  const setIconId = e.target.dataset.setIconItem;
-  const editId = setIconId || e.target.dataset.editItem;
-  const deleteId = e.target.dataset.deleteItem;
+  const copyEl = e.target.closest("[data-copy-item]");
+  const cycleEl = e.target.closest("[data-cycle-stock]");
+  const setIconEl = e.target.closest("[data-set-icon-item]");
+  const editEl = setIconEl || e.target.closest("[data-edit-item]");
+  const deleteEl = e.target.closest("[data-delete-item]");
+
+  const copyId = copyEl?.dataset.copyItem;
+  const cycleId = cycleEl?.dataset.cycleStock;
+  const setIconId = setIconEl?.dataset.setIconItem;
+  const editId = editEl?.dataset.setIconItem || editEl?.dataset.editItem;
+  const deleteId = deleteEl?.dataset.deleteItem;
 
   if (copyId) {
     if (isCurrentUserBlocked()) return showToast("Your account is blocked from posting items.");
@@ -4826,27 +4931,22 @@ function showAdminDupPrompt(state) {
 async function commitAdminSinglePayload(payload, wasEditing, existingId) {
   let error;
   let savedRow = null;
+  const { custom_icon: _aci, ...fbPayload } = payload;
   if (wasEditing && existingId) {
-    const upd = await sb.from("items").update(payload).eq("id", existingId).select().single();
+    let upd = await sb.from("items").update(payload).eq("id", existingId).select().single();
+    if (upd.error) {
+      upd = await sb.from("items").update(fbPayload).eq("id", existingId).select().single();
+    }
     error = upd.error;
     savedRow = upd.data;
-    if (error && String(error.message || "").includes("custom_icon")) {
-      const { custom_icon, ...fbPayload } = payload;
-      const retry = await sb.from("items").update(fbPayload).eq("id", existingId).select().single();
-      error = retry.error;
-      savedRow = retry.data;
-    }
     setLocalItemCustomIcon(existingId, payload.custom_icon || "");
   } else {
-    const ins = await sb.from("items").insert(payload).select().single();
+    let ins = await sb.from("items").insert(payload).select().single();
+    if (ins.error) {
+      ins = await sb.from("items").insert(fbPayload).select().single();
+    }
     error = ins.error;
     savedRow = ins.data;
-    if (error && String(error.message || "").includes("custom_icon")) {
-      const { custom_icon, ...fbPayload } = payload;
-      const retry = await sb.from("items").insert(fbPayload).select().single();
-      error = retry.error;
-      savedRow = retry.data;
-    }
     if (savedRow?.id) setLocalItemCustomIcon(savedRow.id, payload.custom_icon || "");
   }
   if (error) return showToast("Failed to save item: " + error.message);
@@ -5073,12 +5173,18 @@ if (adminShopItemsList) {
     }
   });
 
-  adminShopItemsList.addEventListener("click", async (e) => {
-    const deleteItemIdBtn = e.target.dataset.adminDeleteItem;
-    const copyId = e.target.dataset.adminCopyItem;
-    const cycleId = e.target.dataset.adminCycleStock;
-    const adminSetIconId = e.target.dataset.adminSetIconItem;
-    const editId = adminSetIconId || e.target.dataset.adminEditItem;
+    adminShopItemsList.addEventListener("click", async (e) => {
+    const deleteEl = e.target.closest("[data-admin-delete-item]");
+    const copyEl = e.target.closest("[data-admin-copy-item]");
+    const cycleEl = e.target.closest("[data-admin-cycle-stock]");
+    const setIconEl = e.target.closest("[data-admin-set-icon-item]");
+    const editEl = setIconEl || e.target.closest("[data-admin-edit-item]");
+
+    const deleteItemIdBtn = deleteEl?.dataset.adminDeleteItem;
+    const copyId = copyEl?.dataset.adminCopyItem;
+    const cycleId = cycleEl?.dataset.adminCycleStock;
+    const adminSetIconId = setIconEl?.dataset.adminSetIconItem;
+    const editId = editEl?.dataset.adminSetIconItem || editEl?.dataset.adminEditItem;
 
     if (copyId) {
       const item = allItems.find((i) => i.id === copyId);
@@ -5156,6 +5262,10 @@ if (adminShopItemsList) {
       const stockSel = document.getElementById("adminInputItemStock");
       if (stockSel) stockSel.value = item.stock_status;
       if (adminInputItemNotesEl) adminInputItemNotesEl.value = item.notes || "";
+      const adminCustomIconEl = document.getElementById("adminInputItemCustomIcon");
+      const adminIconPrevEl = document.getElementById("adminInputItemIconPreview");
+      if (adminCustomIconEl) adminCustomIconEl.value = getItemCustomIcon(item);
+      updateItemIconPreview(adminItemNameEl, adminCustomIconEl, adminIconPrevEl, adminItemCatEl);
       adminTabSingleBtn?.click();
       const headingEl = document.getElementById("adminItemFormHeading");
       const saveBtnEl = document.getElementById("adminSaveItemBtn");
@@ -5167,7 +5277,6 @@ if (adminShopItemsList) {
       if (cancelBtnEl) cancelBtnEl.classList.remove("hidden");
       adminItemFormEl?.scrollIntoView({ behavior: "smooth" });
       if (adminSetIconId) {
-        const adminCustomIconEl = document.getElementById("adminInputItemCustomIcon");
         setTimeout(() => {
           adminCustomIconEl?.focus();
           adminCustomIconEl?.select();
@@ -5265,6 +5374,28 @@ if (adminShopItemsList) {
     renderBrowsePage();
   });
 }
+
+
+document.getElementById("admFlagShopForm")?.addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (!isAdmin()) return;
+  const shopId = document.getElementById("admFlagShopSelect")?.value || "";
+  const reasonInput = document.getElementById("admFlagReasonInput");
+  const reason = (reasonInput?.value || "").trim() || "Needs staff review";
+  if (!shopId) return showToast("Select a shop to flag.");
+  setShopStaffFlag(shopId, reason);
+  if (reasonInput) reasonInput.value = "";
+  renderAdminStaffQueue();
+  showToast("Shop added to staff queue.");
+});
+
+document.getElementById("admStaffQueueList")?.addEventListener("click", (e) => {
+  const clearBtn = e.target.closest("[data-clear-shop-flag]");
+  if (!clearBtn) return;
+  setShopStaffFlag(clearBtn.dataset.clearShopFlag, "");
+  renderAdminStaffQueue();
+  showToast("Staff flag cleared.");
+});
 
 initItemAutocomplete();
 init();

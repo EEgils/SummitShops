@@ -690,6 +690,10 @@
               <span class="adm-rail-ico">&#9888;</span>
               <span class="adm-rail-txt">Icons</span>
             </button>
+            <button type="button" class="adm-rail-btn" data-adm-tab="health" title="Shop Health & Staff Flags Queue">
+              <span class="adm-rail-ico">&#9873;</span>
+              <span class="adm-rail-txt">Queue</span>
+            </button>
             <button type="button" class="adm-rail-btn" data-adm-tab="access" title="Admin Roles & Blocked Players">
               <span class="adm-rail-ico">&#9881;</span>
               <span class="adm-rail-txt">Access</span>
@@ -753,6 +757,38 @@
                   </span>
                 </div>
                 <div id="admMissingIconList" class="adm-monitor-list"></div>
+              </div>
+            </div>
+
+            <!-- Dedicated Shop Health & Staff Flags Queue Section -->
+            <div class="adm-queue-panel" data-adm-section="health">
+              <div class="adm-card">
+                <div class="adm-card-head">
+                  <div>
+                    <h2>Staff Flags &amp; Needs-Attention Queue</h2>
+                    <p class="adm-card-sub">Shops flagged by staff, or shops missing a 3D map pin, cover image, or stock items.</p>
+                  </div>
+                  <span class="adm-kpi-pill is-accent">
+                    <strong id="admQueueCount">0</strong>
+                    <span>flagged / checks</span>
+                  </span>
+                </div>
+
+                <form id="admFlagShopForm" class="adm-flag-bar">
+                  <select id="admFlagShopSelect" aria-label="Select shop to flag">
+                    <option value="">Select shop to flag...</option>
+                  </select>
+                  <input
+                    type="text"
+                    id="admFlagReasonInput"
+                    maxlength="120"
+                    placeholder="Flag reason (e.g., broken image, check coords, stale stock)..."
+                    autocomplete="off"
+                  />
+                  <button type="submit" class="btn btn-sm btn-primary">Flag Shop</button>
+                </form>
+
+                <div id="admStaffQueueList" class="adm-monitor-list"></div>
               </div>
             </div>
 

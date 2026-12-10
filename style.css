@@ -3684,3 +3684,54 @@ textarea:focus {
   font-family: var(--mono);
   background: var(--surface) !important;
 }
+
+/* Shop Health & Staff Flags Queue (#page-admin) */
+#page-admin .adm-queue-panel {
+  display: none;
+}
+
+#page-admin[data-adm-view="health"] .adm-queue-panel {
+  display: block;
+}
+
+#page-admin[data-adm-view="health"] .adm-grid,
+#page-admin[data-adm-view="health"] .adm-monitor-panel {
+  display: none;
+}
+
+#page-admin .adm-flag-bar {
+  display: grid;
+  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+#page-admin .adm-health-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+#page-admin .adm-health-chip {
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid rgba(234, 179, 8, 0.35);
+  background: rgba(234, 179, 8, 0.1);
+  color: #fde047;
+}
+
+#page-admin .adm-health-chip.is-flag {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.12);
+  color: #fca5a5;
+}
+
+@media (max-width: 768px) {
+  #page-admin .adm-flag-bar {
+    grid-template-columns: 1fr;
+  }
+}
