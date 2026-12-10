@@ -3302,7 +3302,7 @@ function inferCategoryFromName(name) {
   if (isEnchantedBookItem(lower, "")) {
     return "Enchanted Books";
   }
-  if (lower.includes("sword") || lower.includes("pickaxe") || lower.includes("axe") || lower.includes("shovel") || lower.includes("helmet") || lower.includes("chestplate") || lower.includes("leggings") || lower.includes("boots") || lower.includes("elytra") || lower.includes("trident") || lower.includes("mace") || lower.includes("netherite")) {
+  if (lower.includes("nautilus armor") || lower.includes("spear") || lower.includes("sword") || lower.includes("pickaxe") || lower.includes("axe") || lower.includes("shovel") || lower.includes("helmet") || lower.includes("chestplate") || lower.includes("leggings") || lower.includes("boots") || lower.includes("elytra") || lower.includes("trident") || lower.includes("mace") || lower.includes("netherite")) {
     return "Tools & Armor";
   }
   if (lower.includes("redstone") || lower.includes("piston") || lower.includes("observer") || lower.includes("repeater") || lower.includes("comparator") || lower.includes("hopper") || lower.includes("rocket")) {
@@ -3620,10 +3620,28 @@ function renderRecentPriceChips() {
     .join("");
 }
 
-const VANILLA_CATALOG_CACHE_KEY = "summitshops_vanilla_icon_catalog_v26_3";
+const VANILLA_CATALOG_CACHE_KEY = "summitshops_vanilla_icon_catalog_v26_4";
 const MC_ASSETS_26_3_BASE = "https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@26.3/assets/minecraft/textures";
+const MC_ASSETS_26_4_BASE = "https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@26.4-pre-3/assets/minecraft/textures";
 let vanillaIconCatalog = [];
 let vanillaCatalogPromise = null;
+
+const RECENT_MC_ITEMS = [
+  { slug: "copper_nautilus_armor", label: "Copper Nautilus Armor" },
+  { slug: "iron_nautilus_armor", label: "Iron Nautilus Armor" },
+  { slug: "golden_nautilus_armor", label: "Golden Nautilus Armor" },
+  { slug: "diamond_nautilus_armor", label: "Diamond Nautilus Armor" },
+  { slug: "netherite_nautilus_armor", label: "Netherite Nautilus Armor" },
+  { slug: "nautilus_spawn_egg", label: "Nautilus Spawn Egg" },
+  { slug: "zombie_nautilus_spawn_egg", label: "Zombie Nautilus Spawn Egg" },
+  { slug: "copper_spear", label: "Copper Spear" },
+  { slug: "iron_spear", label: "Iron Spear" },
+  { slug: "golden_spear", label: "Golden Spear" },
+  { slug: "diamond_spear", label: "Diamond Spear" },
+  { slug: "netherite_spear", label: "Netherite Spear" },
+  { slug: "wooden_spear", label: "Wooden Spear" },
+  { slug: "stone_spear", label: "Stone Spear" }
+];
 
 function formatCatalogLabel(slug) {
   return String(slug || "")
@@ -3648,7 +3666,12 @@ async function ensureVanillaIconCatalog() {
 
     const slugMap = new Map();
 
-    // Load readable display names where available
+    // Seed with newer 26.x / Nautilus Armor items first so they are always available
+    for (const rItem of RECENT_MC_ITEMS) {
+      slugMap.set(rItem.slug, { slug: rItem.slug, label: rItem.label });
+    }
+
+    // Load readable display names from minecraft-data
     try {
       const dispRes = await fetch("https://raw.githubusercontent.com/PrismarineJS/minecraft-data/master/data/pc/1.21.4/items.json");
       if (dispRes.ok) {
@@ -3657,19 +3680,23 @@ async function ensureVanillaIconCatalog() {
           for (const it of itemsJson) {
             const slug = String(it?.name || "").trim();
             if (!slug || slug === "air") continue;
-            slugMap.set(slug, {
-              slug,
-              label: String(it?.displayName || formatCatalogLabel(slug)).trim()
-            });
+            if (!slugMap.has(slug)) {
+              slugMap.set(slug, {
+                slug,
+                label: String(it?.displayName || formatCatalogLabel(slug)).trim()
+              });
+            }
           }
         }
       }
     } catch {}
 
-    // 1. 26.3 item texture list from InventivetalentDev/minecraft-assets (26.3 branch)
+    // Load item texture lists from 26.3 / 26.4 / 1.21.5
     const itemListUrls = [
-      "https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@26.3/assets/minecraft/textures/item/_list.json",
-      "https://raw.githubusercontent.com/InventivetalentDev/minecraft-assets@26.3/assets/minecraft/textures/item/_list.json"
+      `${MC_ASSETS_26_4_BASE}/item/_list.json`,
+      `${MC_ASSETS_26_3_BASE}/item/_list.json`,
+      "https://raw.githubusercontent.com/InventivetalentDev/minecraft-assets/26.3/assets/minecraft/textures/item/_list.json",
+      "https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@1.21.5/assets/minecraft/textures/item/_list.json"
     ];
     for (const url of itemListUrls) {
       try {
@@ -3685,15 +3712,20 @@ async function ensureVanillaIconCatalog() {
               slugMap.set(slug, { slug, label: formatCatalogLabel(slug) });
             }
           }
-          if (slugMap.size > 500) break;
+          if (slugMap.size > 600) break;
         }
       } catch {}
     }
 
-    // 2. 26.3 block texture list so block items are searchable too
-    try {
-      const blkRes = await fetch("https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@26.3/assets/minecraft/textures/block/_list.json");
-      if (blkRes.ok) {
+    // Load block texture list so block items are searchable too
+    const blockListUrls = [
+      `${MC_ASSETS_26_4_BASE}/block/_list.json`,
+      `${MC_ASSETS_26_3_BASE}/block/_list.json`
+    ];
+    for (const bUrl of blockListUrls) {
+      try {
+        const blkRes = await fetch(bUrl);
+        if (!blkRes.ok) continue;
         const blkData = await blkRes.json();
         if (Array.isArray(blkData)) {
           for (const f of blkData) {
@@ -3708,12 +3740,13 @@ async function ensureVanillaIconCatalog() {
               slugMap.set(cleanSlug, { slug: cleanSlug, label: formatCatalogLabel(cleanSlug) });
             }
           }
+          break;
         }
-      }
-    } catch {}
+      } catch {}
+    }
 
-    // 3. Fallback to mc-icons if 26.3 asset lists were unreachable
-    if (slugMap.size === 0) {
+    // Fallback to mc-icons if asset lists were unreachable
+    if (slugMap.size <= RECENT_MC_ITEMS.length) {
       try {
         const res2 = await fetch("https://data.jsdelivr.com/v1/packages/gh/Krutoy242/mc-icons@master/flat");
         if (res2.ok) {
