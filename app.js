@@ -1674,17 +1674,31 @@ function renderAdminPage() {
   }
 
   const searchQ = (adminUserSearch?.value || "").trim().toLowerCase();
-  const filteredUsers = allUsersSorted.filter((u) => {
-    if (!searchQ) return true;
-    const shopText = u.shops
-      .map((s) => [s.shop_name, s.mc_username, s.plot_number, s.coordinates].filter(Boolean).join(" "))
-      .join(" ");
-    return [u.display, u.mcName, u.handle, u.id, shopText]
-      .filter(Boolean)
-      .join(" ")
-      .toLowerCase()
-      .includes(searchQ);
-  });
+  const shopMatchesQuery = (s) =>
+    [s.shop_name, s.plot_number, s.coordinates].filter(Boolean).join(" ").toLowerCase().includes(searchQ);
+
+  const playerDirectMatches = searchQ
+    ? allUsersSorted.filter((u) =>
+        [u.display, u.mcName, u.handle, u.id].filter(Boolean).join(" ").toLowerCase().includes(searchQ)
+      )
+    : [];
+
+  const filteredUsers = allUsersSorted
+    .filter((u) => {
+      if (!searchQ) return true;
+      if (playerDirectMatches.length > 0) {
+        return [u.display, u.mcName, u.handle, u.id].filter(Boolean).join(" ").toLowerCase().includes(searchQ);
+      }
+      return u.shops.some(shopMatchesQuery);
+    })
+    .map((u) => {
+      if (!searchQ || playerDirectMatches.length > 0) return u;
+      return {
+        ...u,
+        shops: u.shops.filter(shopMatchesQuery),
+        _filteredByShop: true
+      };
+    });
 
   if (adminProfilesCount) {
     adminProfilesCount.textContent = `${filteredUsers.length}`;
@@ -1712,10 +1726,11 @@ function renderAdminPage() {
           const blocked = isUserBlockedById(u.id);
 
           const matchedShopDirectly =
-            searchQ &&
-            u.shops.some((s) =>
-              [s.shop_name, s.plot_number, s.coordinates].filter(Boolean).join(" ").toLowerCase().includes(searchQ)
-            );
+            Boolean(searchQ) &&
+            (Boolean(u._filteredByShop) ||
+              u.shops.some((s) =>
+                [s.shop_name, s.plot_number, s.coordinates].filter(Boolean).join(" ").toLowerCase().includes(searchQ)
+              ));
           const isExpanded = expandedAdminPlayerIds.has(u.id) || Boolean(matchedShopDirectly);
 
           const subParts = [];
@@ -2214,6 +2229,120 @@ async function setUserAdmin(userId, makeAdmin, labelName = "") {
   }
 
   await loadData();
+}
+
+const adminGrantSearchInput = document.getElementById("adminGrantSearchInput");
+const adminGrantSearchResults = document.getElementById("adminGrantSearchResults");
+const adminBlockSearchInput = document.getElementById("adminBlockSearchInput");
+const adminBlockSearchResults = document.getElementById("adminBlockSearchResults");
+
+function renderAdminUserSearchPicker(inputEl, resultsEl, idInputEl, selectEl, labelInputEl = null) {
+  if (!inputEl || !resultsEl) return;
+  const q = inputEl.value.trim().toLowerCase();
+  if (!q) {
+    resultsEl.innerHTML = "";
+    resultsEl.classList.add("hidden");
+    return;
+  }
+
+  const allOpts = Array.from(selectEl?.options || []).filter((o) => o.value);
+  const matches = allOpts.filter((o) => {
+    const txt = (o.textContent || "").toLowerCase();
+    const uid = (o.value || "").toLowerCase();
+    return txt.includes(q) || uid.includes(q);
+  });
+
+  if (!matches.length) {
+    resultsEl.innerHTML = `<div class="adm-picker-empty">No matching players</div>`;
+    resultsEl.classList.remove("hidden");
+    return;
+  }
+
+  resultsEl.innerHTML = matches
+    .slice(0, 6)
+    .map(
+      (o) => `<button type="button" class="adm-picker-item" data-pick-uid="${escapeHtml(o.value)}" data-pick-label="${escapeHtml(o.textContent || "")}">
+        <strong>${escapeHtml((o.textContent || "").split(" — ")[0])}</strong>
+        <span>${escapeHtml(o.value.slice(0, 8))}...</span>
+      </button>`
+    )
+    .join("");
+  resultsEl.classList.remove("hidden");
+}
+
+if (adminGrantSearchInput && adminGrantSearchResults) {
+  adminGrantSearchInput.addEventListener("input", () => {
+    renderAdminUserSearchPicker(
+      adminGrantSearchInput,
+      adminGrantSearchResults,
+      adminGrantUserIdInput,
+      adminGrantUserSelect,
+      adminGrantLabelInput
+    );
+  });
+  adminGrantSearchInput.addEventListener("focus", () => {
+    renderAdminUserSearchPicker(
+      adminGrantSearchInput,
+      adminGrantSearchResults,
+      adminGrantUserIdInput,
+      adminGrantUserSelect,
+      adminGrantLabelInput
+    );
+  });
+  adminGrantSearchInput.addEventListener("blur", () => {
+    setTimeout(() => adminGrantSearchResults.classList.add("hidden"), 130);
+  });
+  adminGrantSearchResults.addEventListener("mousedown", (e) => {
+    const item = e.target.closest("[data-pick-uid]");
+    if (!item) return;
+    e.preventDefault();
+    const uid = item.dataset.pickUid;
+    const fullText = item.dataset.pickLabel || "";
+    const shortName = fullText.split(" — ")[0].trim();
+    adminGrantUserIdInput.value = uid;
+    adminGrantUserSelect.value = uid;
+    adminGrantSearchInput.value = shortName;
+    if (adminGrantLabelInput && !adminGrantLabelInput.value) {
+      adminGrantLabelInput.value = shortName;
+    }
+    adminGrantSearchResults.classList.add("hidden");
+  });
+}
+
+if (adminBlockSearchInput && adminBlockSearchResults) {
+  adminBlockSearchInput.addEventListener("input", () => {
+    renderAdminUserSearchPicker(
+      adminBlockSearchInput,
+      adminBlockSearchResults,
+      adminBlockUserIdInput,
+      adminBlockUserSelect,
+      null
+    );
+  });
+  adminBlockSearchInput.addEventListener("focus", () => {
+    renderAdminUserSearchPicker(
+      adminBlockSearchInput,
+      adminBlockSearchResults,
+      adminBlockUserIdInput,
+      adminBlockUserSelect,
+      null
+    );
+  });
+  adminBlockSearchInput.addEventListener("blur", () => {
+    setTimeout(() => adminBlockSearchResults.classList.add("hidden"), 130);
+  });
+  adminBlockSearchResults.addEventListener("mousedown", (e) => {
+    const item = e.target.closest("[data-pick-uid]");
+    if (!item) return;
+    e.preventDefault();
+    const uid = item.dataset.pickUid;
+    const fullText = item.dataset.pickLabel || "";
+    const shortName = fullText.split(" — ")[0].trim();
+    adminBlockUserIdInput.value = uid;
+    adminBlockUserSelect.value = uid;
+    adminBlockSearchInput.value = shortName;
+    adminBlockSearchResults.classList.add("hidden");
+  });
 }
 
 adminGrantUserSelect.addEventListener("change", () => {

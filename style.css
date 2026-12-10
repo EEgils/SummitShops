@@ -3460,3 +3460,108 @@ textarea:focus {
     grid-template-columns: 1fr;
   }
 }
+
+/* Searchable User Picker for Grant Admin & Block Player */
+#page-admin .adm-user-picker-wrap {
+  position: relative;
+}
+
+#page-admin .adm-picker-dropdown {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  max-height: 180px;
+  overflow-y: auto;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55);
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+}
+
+#page-admin .adm-picker-item {
+  width: 100%;
+  padding: 8px 11px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.84rem;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+#page-admin .adm-picker-item:last-child {
+  border-bottom: none;
+}
+
+#page-admin .adm-picker-item:hover {
+  background: var(--surface);
+  color: var(--accent);
+}
+
+#page-admin .adm-picker-item span {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  color: var(--dim);
+}
+
+#page-admin .adm-picker-empty {
+  padding: 9px 11px;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+/* Redesigned Admin Shop & Items Editor Modal (Dashboard Aesthetic) */
+.admin-modal-window.adm-editor-modal {
+  max-width: 1120px;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+}
+
+.adm-editor-topbar {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 16px 20px;
+}
+
+.adm-editor-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.25fr);
+  gap: 16px;
+  padding: 18px 20px 24px;
+  align-items: start;
+  background: var(--bg);
+}
+
+.adm-editor-col {
+  min-width: 0;
+}
+
+.adm-editor-modal .sub-form {
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+}
+
+.adm-editor-modal .manage-item-row {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+@media (max-width: 900px) {
+  .adm-editor-grid {
+    grid-template-columns: 1fr;
+    padding: 14px;
+  }
+}
