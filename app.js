@@ -3390,7 +3390,7 @@ function renderRecentPriceChips() {
     .join("");
 }
 
-const VANILLA_CATALOG_CACHE_KEY = "summitshops_vanilla_icon_catalog_v1";
+const VANILLA_CATALOG_CACHE_KEY = "summitshops_vanilla_icon_catalog_v2";
 let vanillaIconCatalog = [];
 let vanillaCatalogPromise = null;
 
@@ -3415,25 +3415,50 @@ async function ensureVanillaIconCatalog() {
       }
     } catch {}
 
-    try {
-      const res = await fetch("https://cdn.jsdelivr.net/npm/minecraft-data@latest/minecraft-data/data/pc/1.21.4/items.json");
-      if (res.ok) {
-        const itemsJson = await res.json();
-        if (Array.isArray(itemsJson) && itemsJson.length > 0) {
-          vanillaIconCatalog = itemsJson
-            .map((it) => ({
-              slug: String(it.name || "").trim(),
-              label: String(it.displayName || formatCatalogLabel(it.name)).trim()
-            }))
-            .filter((x) => x.slug && x.slug !== "air");
-          try {
-            localStorage.setItem(VANILLA_CATALOG_CACHE_KEY, JSON.stringify(vanillaIconCatalog));
-          } catch {}
-          return vanillaIconCatalog;
-        }
-      }
-    } catch {}
+    const catalogSources = [
+      // 1. PrismarineJS minecraft-data (raw GitHub & jsDelivr) — includes displayName + slug for every item
+      "https://raw.githubusercontent.com/PrismarineJS/minecraft-data/master/data/pc/1.21.4/items.json",
+      "https://raw.githubusercontent.com/PrismarineJS/minecraft-data/master/data/pc/1.21.1/items.json",
+      "https://cdn.jsdelivr.net/gh/PrismarineJS/minecraft-data@master/data/pc/1.21.4/items.json",
+      // 2. InventivetalentDev minecraft-assets item texture list
+      "https://raw.githubusercontent.com/InventivetalentDev/minecraft-assets/1.21.5/assets/minecraft/textures/item/_list.json",
+      "https://raw.githubusercontent.com/InventivetalentDev/minecraft-assets/1.21.4/assets/minecraft/textures/item/_list.json"
+    ];
 
+    for (const url of catalogSources) {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) continue;
+        const data = await res.json();
+
+        if (Array.isArray(data) && data.length > 0) {
+          if (typeof data[0] === "string") {
+            // _list.json array of filenames like "steak.png" or "cooked_beef.png"
+            vanillaIconCatalog = data
+              .filter((f) => typeof f === "string" && f.endsWith(".png"))
+              .map((f) => f.slice(0, -4))
+              .filter((slug) => slug && slug !== "air")
+              .map((slug) => ({ slug, label: formatCatalogLabel(slug) }));
+          } else if (data[0] && typeof data[0] === "object") {
+            vanillaIconCatalog = data
+              .map((it) => ({
+                slug: String(it.name || "").trim(),
+                label: String(it.displayName || formatCatalogLabel(it.name)).trim()
+              }))
+              .filter((x) => x.slug && x.slug !== "air");
+          }
+
+          if (vanillaIconCatalog.length > 500) {
+            try {
+              localStorage.setItem(VANILLA_CATALOG_CACHE_KEY, JSON.stringify(vanillaIconCatalog));
+            } catch {}
+            return vanillaIconCatalog;
+          }
+        }
+      } catch {}
+    }
+
+    // 3. Fallback: jsDelivr directory listing of Krutoy242/mc-icons
     try {
       const res2 = await fetch("https://data.jsdelivr.com/v1/packages/gh/Krutoy242/mc-icons@master/flat");
       if (res2.ok) {
@@ -3457,6 +3482,10 @@ async function ensureVanillaIconCatalog() {
       }
     } catch {}
 
+    // Reset promise so a transient network error can retry on next keystroke
+    if (vanillaIconCatalog.length === 0) {
+      vanillaCatalogPromise = null;
+    }
     return vanillaIconCatalog;
   })();
 
