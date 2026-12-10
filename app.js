@@ -3257,51 +3257,31 @@ function externalItemIconHtml(itemName, className = "item-row-icon", category = 
   return `<img class="${finalClass}" src="${escapeHtml(urls[0])}" data-fallbacks="${fallbackList}" alt="" loading="lazy" onload="handleItemIconLoad(this)" onerror="const fb=JSON.parse(this.dataset.fallbacks||'[]');if(fb.length){this.src=fb.shift();this.dataset.fallbacks=JSON.stringify(fb);}else{this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline-flex';${revealSetBtnJs}}" /><span class="${badgeClass}" style="display:none;" aria-hidden="true">${badgeChar}</span>`;
 }
 
-function getItemSuggestionCandidates() {
-  const shopById = new Map((allShops || []).map((s) => [s.id, s]));
-  const candidates = [];
-  const seenExact = new Set();
+function searchVanillaRegistryItems(rawQuery, limit = 6) {
+  const q = String(rawQuery || "").trim().toLowerCase();
+  if (!q || !vanillaIconCatalog.length) return [];
+  const qSlug = q.replace(/\s+/g, "_");
 
-  const myShopIds = new Set(getMyShops().map((s) => s.id));
-  const sortedItems = [...(allItems || [])].sort((a, b) => {
-    const aOther = myShopIds.has(a.shop_id) ? 1 : 0;
-    const bOther = myShopIds.has(b.shop_id) ? 1 : 0;
-    if (aOther !== bOther) return aOther - bOther;
-    return new Date(b.created_at || 0) - new Date(a.created_at || 0);
+  const matches = [];
+  for (const entry of vanillaIconCatalog) {
+    const labelLower = entry.label.toLowerCase();
+    const slugLower = entry.slug.toLowerCase();
+    if (labelLower.includes(q) || slugLower.includes(qSlug)) {
+      let rank = 3;
+      if (labelLower === q || slugLower === qSlug) rank = 0;
+      else if (labelLower.startsWith(q) || slugLower.startsWith(qSlug)) rank = 1;
+      else if (labelLower.split(/\s+/).some((w) => w.startsWith(q))) rank = 2;
+      matches.push({ entry, rank });
+    }
+  }
+
+  matches.sort((a, b) => {
+    if (a.rank !== b.rank) return a.rank - b.rank;
+    if (a.entry.label.length !== b.entry.label.length) return a.entry.label.length - b.entry.label.length;
+    return a.entry.label.localeCompare(b.entry.label);
   });
 
-  sortedItems.forEach((item) => {
-    const rawName = String(item?.item_name || "").trim();
-    if (!rawName) return;
-    const shop = shopById.get(item.shop_id) || {};
-    const sellerLabel = shop.shop_name || shop.mc_username || "Other Shop";
-    const priceLabel =
-      item.price !== undefined && item.price !== null && item.price !== ""
-        ? `${item.price} ${item.currency || DEFAULT_CURRENCY}`
-        : "";
-    const qtyVal = Math.max(1, parseInt(item.quantity, 10) || 1);
-    const catVal = item.category || inferCategoryFromName(rawName) || "Other";
-    const curVal = item.currency || DEFAULT_CURRENCY;
-    const notesVal = item.notes || "";
-
-    const dedupeKey = `${rawName.toLowerCase()}::${catVal.toLowerCase()}::${priceLabel.toLowerCase()}::${notesVal.toLowerCase()}`;
-    if (seenExact.has(dedupeKey)) return;
-    seenExact.add(dedupeKey);
-
-    candidates.push({
-      name: rawName,
-      category: catVal,
-      quantity: qtyVal,
-      price: item.price ?? "",
-      currency: curVal,
-      stock_status: item.stock_status || "in_stock",
-      notes: notesVal,
-      sourceLabel: priceLabel ? `${sellerLabel} · ${priceLabel}` : `${sellerLabel} · ${catVal}`,
-      isLiveListing: true
-    });
-  });
-
-  return candidates;
+  return matches.slice(0, limit).map((m) => m.entry);
 }
 
 function hideItemSuggestions() {
@@ -3312,44 +3292,34 @@ function hideItemSuggestions() {
   }
 }
 
-function renderItemSuggestions() {
+async function renderItemSuggestions() {
   if (!itemSuggestDropdown || !inputItemName) return;
-  if (editItemId.value) {
+  const rawQuery = inputItemName.value.trim();
+  if (!rawQuery) {
     hideItemSuggestions();
     return;
   }
 
-  const query = inputItemName.value.trim().toLowerCase();
-  if (!query) {
-    hideItemSuggestions();
-    return;
-  }
+  await ensureVanillaIconCatalog();
+  if (inputItemName.value.trim() !== rawQuery) return;
 
-  const matches = getItemSuggestionCandidates().filter((entry) =>
-    entry.name.toLowerCase().includes(query) ||
-    entry.category.toLowerCase().includes(query) ||
-    entry.sourceLabel.toLowerCase().includes(query)
-  );
-
+  const matches = searchVanillaRegistryItems(rawQuery, 6);
   if (!matches.length) {
+    // Custom item name that doesn't match any real vanilla item -> show nothing
     hideItemSuggestions();
     return;
   }
-
-  matches.sort((a, b) => {
-    const aStarts = a.name.toLowerCase().startsWith(query) ? 0 : 1;
-    const bStarts = b.name.toLowerCase().startsWith(query) ? 0 : 1;
-    if (aStarts !== bStarts) return aStarts - bStarts;
-    return a.name.localeCompare(b.name);
-  });
 
   suggestActiveIdx = -1;
   itemSuggestDropdown.innerHTML = matches
-    .slice(0, 4)
     .map((m, idx) => {
-      return `<button type="button" class="item-suggest-option" data-suggest-idx="${idx}" data-suggest-name="${escapeHtml(m.name)}" data-suggest-cat="${escapeHtml(m.category)}" data-suggest-qty="${escapeHtml(m.quantity)}" data-suggest-price="${escapeHtml(m.price)}" data-suggest-currency="${escapeHtml(m.currency)}" data-suggest-stock="${escapeHtml(m.stock_status)}" data-suggest-notes="${escapeHtml(m.notes)}">
-        <span>${escapeHtml(m.name)}</span>
-        <span class="item-suggest-meta">${escapeHtml(m.sourceLabel)}</span>
+      const cat = inferCategoryFromName(m.label) || inferCategoryFromName(m.slug) || "Other";
+      return `<button type="button" class="item-suggest-option" data-suggest-idx="${idx}" data-suggest-name="${escapeHtml(m.label)}" data-suggest-slug="${escapeHtml(m.slug)}" data-suggest-cat="${escapeHtml(cat)}">
+        <span class="custom-icon-opt-left">
+          ${externalItemIconHtml(m.slug, "item-row-icon", cat, m.slug, false)}
+          <span>${escapeHtml(m.label)}</span>
+        </span>
+        <span class="item-suggest-meta">${escapeHtml(m.slug)}</span>
       </button>`;
     })
     .join("");
@@ -3638,40 +3608,25 @@ if (recentPriceBar) {
   });
 }
 
+function applyVanillaItemSuggestion(opt) {
+  if (!opt) return;
+  const chosenName = opt.dataset.suggestName;
+  const chosenCat = opt.dataset.suggestCat;
+  inputItemName.value = chosenName;
+  if (!editItemId.value) {
+    inputItemCategory.value = chosenCat || inferCategoryFromName(chosenName) || inputItemCategory.value;
+  }
+  updateItemIconPreview(inputItemName, inputItemCustomIcon, inputItemIconPreview, inputItemCategory);
+  hideItemSuggestions();
+  inputItemPrice.focus();
+}
+
 if (itemSuggestDropdown) {
   itemSuggestDropdown.addEventListener("mousedown", (e) => {
     const opt = e.target.closest("[data-suggest-name]");
     if (!opt) return;
     e.preventDefault();
-    const chosenName = opt.dataset.suggestName;
-    const chosenCat = opt.dataset.suggestCat;
-    const chosenQty = opt.dataset.suggestQty;
-    const chosenPrice = opt.dataset.suggestPrice;
-    const chosenCurrency = opt.dataset.suggestCurrency;
-    const chosenStock = opt.dataset.suggestStock;
-    const chosenNotes = opt.dataset.suggestNotes;
-
-    inputItemName.value = chosenName;
-    if (!editItemId.value) {
-      inputItemCategory.value = chosenCat || inferCategoryFromName(chosenName) || inputItemCategory.value;
-      if (chosenQty !== undefined && chosenQty !== "") {
-        inputItemQty.value = chosenQty;
-      }
-      if (chosenPrice !== undefined && chosenPrice !== "") {
-        inputItemPrice.value = chosenPrice;
-      }
-      if (chosenCurrency) {
-        setCurrencyFormValue(chosenCurrency);
-      }
-      if (chosenStock && inputItemStock) {
-        inputItemStock.value = chosenStock;
-      }
-      if (chosenNotes !== undefined && inputItemNotes) {
-        inputItemNotes.value = chosenNotes;
-      }
-    }
-    hideItemSuggestions();
-    inputItemPrice.focus();
+    applyVanillaItemSuggestion(opt);
   });
 }
 
@@ -3717,6 +3672,9 @@ if (inputItemName) {
       suggestActiveIdx = (suggestActiveIdx - 1 + opts.length) % opts.length;
       opts.forEach((o, i) => o.classList.toggle("active", i === suggestActiveIdx));
       opts[suggestActiveIdx].scrollIntoView({ block: "nearest" });
+    } else if (e.key === "Enter" && suggestActiveIdx >= 0 && opts[suggestActiveIdx]) {
+      e.preventDefault();
+      applyVanillaItemSuggestion(opts[suggestActiveIdx]);
     } else if (e.key === "Escape") {
       hideItemSuggestions();
     }
@@ -4015,32 +3973,57 @@ if (adminItemCatEl) {
 }
 
 if (adminItemNameEl && adminItemCatEl && adminItemSuggestEl) {
-  adminItemNameEl.addEventListener("input", () => {
+  let adminSuggestIdx = -1;
+
+  const hideAdminSug = () => {
+    adminSuggestIdx = -1;
+    adminItemSuggestEl.innerHTML = "";
+    adminItemSuggestEl.classList.add("hidden");
+  };
+
+  const applyAdminSug = (opt) => {
+    if (!opt) return;
+    const chosenName = opt.dataset.suggestName;
+    const chosenCat = opt.dataset.suggestCat;
+    adminItemNameEl.value = chosenName;
+    if (!adminEditItemIdEl?.value) {
+      adminItemCatEl.value = chosenCat || inferCategoryFromName(chosenName) || adminItemCatEl.value;
+    }
+    updateItemIconPreview(adminItemNameEl, adminCustomIconInputEl, adminIconPreviewBoxEl, adminItemCatEl);
+    hideAdminSug();
+    adminInputItemPriceEl.focus();
+  };
+
+  adminItemNameEl.addEventListener("input", async () => {
     if (!adminEditItemIdEl?.value) {
       const inferred = inferCategoryFromName(adminItemNameEl.value);
       if (inferred) adminItemCatEl.value = inferred;
     }
-    const q = adminItemNameEl.value.trim().toLowerCase();
-    if (!q || adminEditItemIdEl?.value) {
-      adminItemSuggestEl.innerHTML = "";
-      adminItemSuggestEl.classList.add("hidden");
+    const rawQuery = adminItemNameEl.value.trim();
+    if (!rawQuery) {
+      hideAdminSug();
       return;
     }
-    const matches = getItemSuggestionCandidates()
-      .filter((entry) => entry.name.toLowerCase().includes(q) || entry.category.toLowerCase().includes(q) || entry.sourceLabel.toLowerCase().includes(q))
-      .slice(0, 4);
+    await ensureVanillaIconCatalog();
+    if (adminItemNameEl.value.trim() !== rawQuery) return;
+
+    const matches = searchVanillaRegistryItems(rawQuery, 6);
     if (!matches.length) {
-      adminItemSuggestEl.innerHTML = "";
-      adminItemSuggestEl.classList.add("hidden");
+      hideAdminSug();
       return;
     }
+    adminSuggestIdx = -1;
     adminItemSuggestEl.innerHTML = matches
-      .map(
-        (m, idx) => `<button type="button" class="item-suggest-option" data-admin-suggest-idx="${idx}" data-suggest-name="${escapeHtml(m.name)}" data-suggest-cat="${escapeHtml(m.category)}" data-suggest-qty="${escapeHtml(m.quantity)}" data-suggest-price="${escapeHtml(m.price)}" data-suggest-currency="${escapeHtml(m.currency)}" data-suggest-stock="${escapeHtml(m.stock_status)}" data-suggest-notes="${escapeHtml(m.notes)}">
-          <span>${escapeHtml(m.name)}</span>
-          <span class="item-suggest-meta">${escapeHtml(m.sourceLabel)}</span>
-        </button>`
-      )
+      .map((m, idx) => {
+        const cat = inferCategoryFromName(m.label) || inferCategoryFromName(m.slug) || "Other";
+        return `<button type="button" class="item-suggest-option" data-admin-suggest-idx="${idx}" data-suggest-name="${escapeHtml(m.label)}" data-suggest-cat="${escapeHtml(cat)}">
+          <span class="custom-icon-opt-left">
+            ${externalItemIconHtml(m.slug, "item-row-icon", cat, m.slug, false)}
+            <span>${escapeHtml(m.label)}</span>
+          </span>
+          <span class="item-suggest-meta">${escapeHtml(m.slug)}</span>
+        </button>`;
+      })
       .join("");
     adminItemSuggestEl.classList.remove("hidden");
   });
@@ -4049,37 +4032,33 @@ if (adminItemNameEl && adminItemCatEl && adminItemSuggestEl) {
     const opt = e.target.closest("[data-suggest-name]");
     if (!opt) return;
     e.preventDefault();
-    adminItemNameEl.value = opt.dataset.suggestName;
-    if (!adminEditItemIdEl?.value) {
-      adminItemCatEl.value = opt.dataset.suggestCat || inferCategoryFromName(opt.dataset.suggestName) || adminItemCatEl.value;
-      if (opt.dataset.suggestQty) adminInputItemQtyEl.value = opt.dataset.suggestQty;
-      if (opt.dataset.suggestPrice) adminInputItemPriceEl.value = opt.dataset.suggestPrice;
-      if (opt.dataset.suggestCurrency && adminCurTypeEl && adminCurCustomEl && adminCurRowEl) {
-        const cur = opt.dataset.suggestCurrency;
-        if (!cur || cur.toLowerCase() === DEFAULT_CURRENCY.toLowerCase() || cur.toLowerCase() === "au") {
-          adminCurTypeEl.value = DEFAULT_CURRENCY.toLowerCase() === "au" ? "au" : DEFAULT_CURRENCY;
-          adminCurCustomEl.value = "";
-          adminCurRowEl.classList.add("hidden");
-        } else {
-          adminCurTypeEl.value = "other";
-          adminCurCustomEl.value = cur;
-          adminCurRowEl.classList.remove("hidden");
-        }
-      }
-      const stockSel = document.getElementById("adminInputItemStock");
-      if (opt.dataset.suggestStock && stockSel) stockSel.value = opt.dataset.suggestStock;
-      if (opt.dataset.suggestNotes !== undefined && adminInputItemNotesEl) adminInputItemNotesEl.value = opt.dataset.suggestNotes;
+    applyAdminSug(opt);
+  });
+
+  adminItemNameEl.addEventListener("keydown", (e) => {
+    if (adminItemSuggestEl.classList.contains("hidden")) return;
+    const opts = Array.from(adminItemSuggestEl.querySelectorAll("[data-suggest-name]"));
+    if (!opts.length) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      adminSuggestIdx = (adminSuggestIdx + 1) % opts.length;
+      opts.forEach((o, i) => o.classList.toggle("active", i === adminSuggestIdx));
+      opts[adminSuggestIdx].scrollIntoView({ block: "nearest" });
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      adminSuggestIdx = (adminSuggestIdx - 1 + opts.length) % opts.length;
+      opts.forEach((o, i) => o.classList.toggle("active", i === adminSuggestIdx));
+      opts[adminSuggestIdx].scrollIntoView({ block: "nearest" });
+    } else if (e.key === "Enter" && adminSuggestIdx >= 0 && opts[adminSuggestIdx]) {
+      e.preventDefault();
+      applyAdminSug(opts[adminSuggestIdx]);
+    } else if (e.key === "Escape") {
+      hideAdminSug();
     }
-    adminItemSuggestEl.innerHTML = "";
-    adminItemSuggestEl.classList.add("hidden");
-    adminInputItemPriceEl.focus();
   });
 
   adminItemNameEl.addEventListener("blur", () => {
-    setTimeout(() => {
-      adminItemSuggestEl.innerHTML = "";
-      adminItemSuggestEl.classList.add("hidden");
-    }, 120);
+    setTimeout(hideAdminSug, 120);
   });
 }
 
