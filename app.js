@@ -556,6 +556,18 @@ function renderRoute(route) {
   window.scrollTo({ top: 0, behavior: "instant" });
 }
 
+
+window.addEventListener("pagehide", () => {
+  if (!sb || !currentUser || pendingSessionUploadedUrls.size === 0) return;
+  for (const url of Array.from(pendingSessionUploadedUrls)) {
+    if (isUrlSavedInAnyShop(url)) continue;
+    const storagePath = extractSupabaseStoragePath(url);
+    if (!storagePath) continue;
+    pendingSessionUploadedUrls.delete(url);
+    deleteShopImageFromStorage(url);
+  }
+});
+
 window.addEventListener("hashchange", () => {
   cleanupUnusedSessionUploads();
   const route = window.location.hash.replace("#", "") || "home";
@@ -2208,6 +2220,15 @@ adminUsersList.addEventListener("click", async (e) => {
 
 [inputShopName, inputMcUsername, inputCoordX, inputCoordY, inputCoordZ, inputPlotNumber, inputImageUrl, inputDescription].forEach((el) => {
   el.addEventListener("input", () => {
+    if (el === inputImageUrl && !editShopId.value) {
+      const currentVal = String(inputImageUrl.value || "").trim();
+      for (const sessUrl of Array.from(pendingSessionUploadedUrls)) {
+        if (sessUrl !== currentVal && !isUrlSavedInAnyShop(sessUrl)) {
+          pendingSessionUploadedUrls.delete(sessUrl);
+          deleteShopImageFromStorage(sessUrl);
+        }
+      }
+    }
     saveNewShopDraft();
     renderShopPreview();
   });
@@ -3066,22 +3087,21 @@ async function deleteShopImageFromStorage(publicUrl) {
   }
 }
 
+function isUrlSavedInAnyShop(url) {
+  const target = String(url || "").trim();
+  if (!target) return false;
+  return (allShops || []).some((s) => String(s?.image_url || "").trim() === target);
+}
+
 async function cleanupUnusedSessionUploads(keepUrl = "") {
   if (!sb || !currentUser || pendingSessionUploadedUrls.size === 0) return;
   const keepTrimmed = String(keepUrl || "").trim();
-  const activeInputs = [
-    String(inputImageUrl?.value || "").trim(),
-    String(adminInputImageUrl?.value || "").trim()
-  ].filter(Boolean);
 
   const urlsToCheck = Array.from(pendingSessionUploadedUrls);
   for (const url of urlsToCheck) {
-    if (url === keepTrimmed || activeInputs.includes(url)) continue;
-    const isSavedInShop = allShops.some(
-      (s) => String(s.image_url || "").trim() === url
-    );
+    if (keepTrimmed && url === keepTrimmed) continue;
     pendingSessionUploadedUrls.delete(url);
-    if (!isSavedInShop) {
+    if (!isUrlSavedInAnyShop(url)) {
       await deleteShopImageFromStorage(url);
     }
   }
@@ -3105,8 +3125,12 @@ async function sweepOrphanedUserStorageFiles() {
       const p = extractSupabaseStoragePath(u);
       if (p) referencedPaths.add(p);
     }
-    for (const val of [inputImageUrl?.value, adminInputImageUrl?.value]) {
-      const p = extractSupabaseStoragePath(val);
+    if (editShopId?.value && inputImageUrl?.value) {
+      const p = extractSupabaseStoragePath(inputImageUrl.value);
+      if (p) referencedPaths.add(p);
+    }
+    if (adminEditShopId?.value && adminInputImageUrl?.value) {
+      const p = extractSupabaseStoragePath(adminInputImageUrl.value);
       if (p) referencedPaths.add(p);
     }
 
