@@ -557,6 +557,7 @@ function renderRoute(route) {
 }
 
 window.addEventListener("hashchange", () => {
+  cleanupUnusedSessionUploads();
   const route = window.location.hash.replace("#", "") || "home";
   renderRoute(route);
 });
@@ -2338,14 +2339,16 @@ if (adminAllUsersList) {
   });
 }
 
-adminCloseEditorBtn.addEventListener("click", () => {
+adminCloseEditorBtn.addEventListener("click", async () => {
+  await cleanupUnusedSessionUploads();
   selectedAdminShopId = null;
   setAdminEditorModalOpen(false);
   renderAdminPage();
 });
 
-document.getElementById("adminShopEditorBackdrop")?.addEventListener("mousedown", (e) => {
+document.getElementById("adminShopEditorBackdrop")?.addEventListener("mousedown", async (e) => {
   if (e.target.id === "adminShopEditorBackdrop") {
+    await cleanupUnusedSessionUploads();
     selectedAdminShopId = null;
     setAdminEditorModalOpen(false);
     renderAdminPage();
@@ -2496,6 +2499,7 @@ adminShopItemsList.addEventListener("click", async (e) => {
 
 newShopBtn.addEventListener("click", () => {
   if (isCurrentUserBlocked()) return showToast("Your account is blocked from adding shops.");
+  cleanupUnusedSessionUploads();
   clearNewShopDraft();
   selectedProfileShopId = null;
   resetItemForm();
@@ -2503,9 +2507,10 @@ newShopBtn.addEventListener("click", () => {
   inputShopName.focus();
 });
 
-function handleProfileShopSelect(e) {
+async function handleProfileShopSelect(e) {
   const btn = e.target.closest("[data-select-shop]");
   if (!btn) return;
+  await cleanupUnusedSessionUploads();
   selectedProfileShopId = btn.dataset.selectShop;
   resetItemForm();
   renderProfilePage();
@@ -2601,6 +2606,7 @@ shopProfileForm.addEventListener("submit", async (e) => {
   if (prevSavedImageUrl && prevSavedImageUrl !== nextImageUrl) {
     await deleteShopImageFromStorage(prevSavedImageUrl);
   }
+  await sweepOrphanedUserStorageFiles();
   showToast(editShopId.value ? "Shop updated." : "Shop created!");
 });
 
@@ -2622,6 +2628,7 @@ deleteShopBtn.addEventListener("click", async () => {
   if (deletedShopImageUrl) {
     await deleteShopImageFromStorage(deletedShopImageUrl);
   }
+  await sweepOrphanedUserStorageFiles();
   showToast("Shop deleted.");
 });
 
@@ -3047,7 +3054,6 @@ async function deleteShopImageFromStorage(publicUrl) {
   const storagePath = extractSupabaseStoragePath(publicUrl);
   if (!storagePath) return;
 
-  // Avoid deleting if another shop still references the exact same URL
   const stillReferenced = allShops.some(
     (s) => String(s.image_url || "").trim() === String(publicUrl).trim()
   );
@@ -3057,6 +3063,67 @@ async function deleteShopImageFromStorage(publicUrl) {
     await sb.storage.from(SHOP_IMAGES_BUCKET).remove([storagePath]);
   } catch {
     // Non-blocking best-effort storage cleanup
+  }
+}
+
+async function cleanupUnusedSessionUploads(keepUrl = "") {
+  if (!sb || !currentUser || pendingSessionUploadedUrls.size === 0) return;
+  const keepTrimmed = String(keepUrl || "").trim();
+  const activeInputs = [
+    String(inputImageUrl?.value || "").trim(),
+    String(adminInputImageUrl?.value || "").trim()
+  ].filter(Boolean);
+
+  const urlsToCheck = Array.from(pendingSessionUploadedUrls);
+  for (const url of urlsToCheck) {
+    if (url === keepTrimmed || activeInputs.includes(url)) continue;
+    const isSavedInShop = allShops.some(
+      (s) => String(s.image_url || "").trim() === url
+    );
+    pendingSessionUploadedUrls.delete(url);
+    if (!isSavedInShop) {
+      await deleteShopImageFromStorage(url);
+    }
+  }
+}
+
+
+async function sweepOrphanedUserStorageFiles() {
+  if (!sb || !currentUser) return;
+  try {
+    const { data: files, error } = await sb.storage
+      .from(SHOP_IMAGES_BUCKET)
+      .list(currentUser.id, { limit: 200 });
+    if (error || !Array.isArray(files) || !files.length) return;
+
+    const referencedPaths = new Set();
+    for (const s of allShops || []) {
+      const p = extractSupabaseStoragePath(s.image_url);
+      if (p) referencedPaths.add(p);
+    }
+    for (const u of pendingSessionUploadedUrls) {
+      const p = extractSupabaseStoragePath(u);
+      if (p) referencedPaths.add(p);
+    }
+    for (const val of [inputImageUrl?.value, adminInputImageUrl?.value]) {
+      const p = extractSupabaseStoragePath(val);
+      if (p) referencedPaths.add(p);
+    }
+
+    const orphanPaths = [];
+    for (const f of files) {
+      if (!f?.name || f.name.endsWith("/")) continue;
+      const fullPath = `${currentUser.id}/${f.name}`;
+      if (!referencedPaths.has(fullPath)) {
+        orphanPaths.push(fullPath);
+      }
+    }
+
+    if (orphanPaths.length > 0) {
+      await sb.storage.from(SHOP_IMAGES_BUCKET).remove(orphanPaths);
+    }
+  } catch {
+    // Non-blocking
   }
 }
 
