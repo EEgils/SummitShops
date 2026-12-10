@@ -373,17 +373,21 @@
 
                 <div class="field-with-info">
                   <div class="field-label-row">
-                    <span>Shop Image URL (optional)</span>
+                    <span>Shop Image (upload or paste URL, optional)</span>
                     <button
                       type="button"
                       class="info-icon-btn"
                       id="imageLinkInfoBtn"
                       aria-expanded="false"
                       aria-controls="imageLinkInfoBox"
-                      title="How to paste image links"
+                      title="How to upload or paste image links"
                     >i</button>
                   </div>
-                  <input type="url" id="inputImageUrl" maxlength="300" placeholder="https://i.redd.it/... or https://i.imgur.com/..." />
+                  <div class="image-upload-row">
+                    <input type="url" id="inputImageUrl" maxlength="300" placeholder="https://i.redd.it/... or upload an image file" />
+                    <input type="file" id="inputImageFile" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" />
+                    <button type="button" class="btn btn-sm btn-ghost" id="uploadShopImageBtn">Upload Image</button>
+                  </div>
                   <div id="imageLinkInfoBox" class="info-callout hidden">
                     <p><strong>How to paste a working image link:</strong></p>
                     <p>Right-click the actual image (not the webpage or album) and choose <strong>Copy image link</strong> / <strong>Copy image address</strong> so the URL points directly to an image file (like <code>i.redd.it</code> or <code>i.imgur.com</code>).</p>
@@ -829,17 +833,21 @@
 
               <div class="field-with-info">
                 <div class="field-label-row">
-                  <span>Shop Image URL (optional)</span>
+                  <span>Shop Image (upload or paste URL, optional)</span>
                   <button
                     type="button"
                     class="info-icon-btn"
                     id="adminImageLinkInfoBtn"
                     aria-expanded="false"
                     aria-controls="adminImageLinkInfoBox"
-                    title="How to paste image links"
+                    title="How to upload or paste image links"
                   >i</button>
                 </div>
-                <input type="url" id="adminInputImageUrl" maxlength="300" placeholder="https://i.redd.it/... or https://i.imgur.com/..." />
+                <div class="image-upload-row">
+                  <input type="url" id="adminInputImageUrl" maxlength="300" placeholder="https://i.redd.it/... or upload an image file" />
+                  <input type="file" id="adminInputImageFile" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" />
+                  <button type="button" class="btn btn-sm btn-ghost" id="adminUploadShopImageBtn">Upload Image</button>
+                </div>
                 <div id="adminImageLinkInfoBox" class="info-callout hidden">
                   <p><strong>How to paste a working image link:</strong></p>
                   <p>Right-click the actual image (not the webpage or album) and choose <strong>Copy image link</strong> / <strong>Copy image address</strong> so the URL points directly to an image file (like <code>i.redd.it</code> or <code>i.imgur.com</code>).</p>

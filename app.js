@@ -2988,6 +2988,146 @@ if (profileIgnForm) {
 
 cancelEditItemBtn.addEventListener("click", resetItemForm);
 
+
+const SHOP_IMAGES_BUCKET = (typeof APP_CONFIG !== "undefined" && APP_CONFIG.SHOP_IMAGES_BUCKET) || "shop-images";
+
+async function compressShopImageFile(file) {
+  if (!file) throw new Error("No file selected.");
+  if (!file.type.startsWith("image/")) {
+    throw new Error("Please choose an image file (PNG, JPG, WebP, or GIF).");
+  }
+  if (file.size > 12 * 1024 * 1024) {
+    throw new Error("Image must be under 12 MB.");
+  }
+
+  // Keep animated GIFs intact if <= 4 MB
+  if (file.type === "image/gif" && file.size <= 4 * 1024 * 1024) {
+    return { blob: file, ext: "gif", contentType: "image/gif" };
+  }
+
+  const dataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error("Could not read image file."));
+    reader.readAsDataURL(file);
+  });
+
+  const img = await new Promise((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error("Invalid image file."));
+    el.src = dataUrl;
+  });
+
+  const maxDim = 960;
+  let w = img.naturalWidth || img.width;
+  let h = img.naturalHeight || img.height;
+  if (w > maxDim || h > maxDim) {
+    if (w >= h) {
+      h = Math.round((h * maxDim) / w);
+      w = maxDim;
+    } else {
+      w = Math.round((w * maxDim) / h);
+      h = maxDim;
+    }
+  }
+
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, w);
+  canvas.height = Math.max(1, h);
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+  const webpBlob = await new Promise((resolve) => canvas.toBlob(resolve, "image/webp", 0.84));
+  if (webpBlob && webpBlob.size > 0) {
+    return { blob: webpBlob, ext: "webp", contentType: "image/webp" };
+  }
+
+  const jpgBlob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.86));
+  if (!jpgBlob) throw new Error("Failed to process image.");
+  return { blob: jpgBlob, ext: "jpg", contentType: "image/jpeg" };
+}
+
+async function uploadShopImageToSupabase(file, targetFolder = "shops") {
+  if (!sb || !currentUser) {
+    throw new Error("Sign in with Discord before uploading images.");
+  }
+  const { blob, ext, contentType } = await compressShopImageFile(file);
+  const rand = Math.random().toString(36).slice(2, 9);
+  const filePath = `${currentUser.id}/${targetFolder}-${Date.now()}-${rand}.${ext}`;
+
+  const { error: uploadError } = await sb.storage
+    .from(SHOP_IMAGES_BUCKET)
+    .upload(filePath, blob, {
+      cacheControl: "31536000",
+      contentType,
+      upsert: false
+    });
+
+  if (uploadError) {
+    throw new Error(uploadError.message);
+  }
+
+  const { data } = sb.storage.from(SHOP_IMAGES_BUCKET).getPublicUrl(filePath);
+  if (!data?.publicUrl) {
+    throw new Error("Upload succeeded, but could not get public URL.");
+  }
+  return data.publicUrl;
+}
+
+function bindShopImageUpload(buttonEl, fileInputEl, urlInputEl, onPreviewUpdate) {
+  if (!buttonEl || !fileInputEl || !urlInputEl) return;
+
+  buttonEl.addEventListener("click", () => {
+    if (isCurrentUserBlocked()) {
+      return showToast("Your account is blocked from modifying shops.");
+    }
+    if (!sb || !currentUser) {
+      return showToast("Sign in with Discord first to upload an image.");
+    }
+    fileInputEl.value = "";
+    fileInputEl.click();
+  });
+
+  fileInputEl.addEventListener("change", async () => {
+    const file = fileInputEl.files?.[0];
+    if (!file) return;
+
+    const origText = buttonEl.textContent;
+    buttonEl.disabled = true;
+    buttonEl.textContent = "Uploading...";
+
+    try {
+      const publicUrl = await uploadShopImageToSupabase(file, "shop");
+      urlInputEl.value = publicUrl;
+      saveNewShopDraft();
+      if (typeof onPreviewUpdate === "function") {
+        onPreviewUpdate();
+      }
+      showToast("Shop image uploaded! Remember to click Save Shop.");
+    } catch (err) {
+      showToast("Image upload failed: " + (err?.message || "Unknown error"));
+    } finally {
+      buttonEl.disabled = false;
+      buttonEl.textContent = origText;
+      fileInputEl.value = "";
+    }
+  });
+}
+
+bindShopImageUpload(
+  document.getElementById("uploadShopImageBtn"),
+  document.getElementById("inputImageFile"),
+  inputImageUrl,
+  renderShopPreview
+);
+bindShopImageUpload(
+  document.getElementById("adminUploadShopImageBtn"),
+  document.getElementById("adminInputImageFile"),
+  adminInputImageUrl,
+  renderAdminShopLivePreview
+);
+
 const imageLinkInfoBtn = document.getElementById("imageLinkInfoBtn");
 const imageLinkInfoBox = document.getElementById("imageLinkInfoBox");
 
