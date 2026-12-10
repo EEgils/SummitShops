@@ -3370,7 +3370,7 @@ function getExternalItemIconUrls(itemName, category = "") {
   const catLower = String(category || "").trim().toLowerCase();
   const renderApiBase = "https://api.minecraftitems.xyz/api/item";
   const mcIconsBase = "https://cdn.jsdelivr.net/gh/Krutoy242/mc-icons@master/i";
-  const mcAssetsBase = "https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@1.21.5/assets/minecraft/textures";
+  const mcAssetsBase = MC_ASSETS_26_3_BASE;
 
   const normalizeGrammar = (raw) => {
     let s = raw
@@ -3620,7 +3620,8 @@ function renderRecentPriceChips() {
     .join("");
 }
 
-const VANILLA_CATALOG_CACHE_KEY = "summitshops_vanilla_icon_catalog_v2";
+const VANILLA_CATALOG_CACHE_KEY = "summitshops_vanilla_icon_catalog_v26_3";
+const MC_ASSETS_26_3_BASE = "https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@26.3/assets/minecraft/textures";
 let vanillaIconCatalog = [];
 let vanillaCatalogPromise = null;
 
@@ -3645,77 +3646,103 @@ async function ensureVanillaIconCatalog() {
       }
     } catch {}
 
-    const catalogSources = [
-      // 1. PrismarineJS minecraft-data (raw GitHub & jsDelivr) — includes displayName + slug for every item
-      "https://raw.githubusercontent.com/PrismarineJS/minecraft-data/master/data/pc/1.21.4/items.json",
-      "https://raw.githubusercontent.com/PrismarineJS/minecraft-data/master/data/pc/1.21.1/items.json",
-      "https://cdn.jsdelivr.net/gh/PrismarineJS/minecraft-data@master/data/pc/1.21.4/items.json",
-      // 2. InventivetalentDev minecraft-assets item texture list
-      "https://raw.githubusercontent.com/InventivetalentDev/minecraft-assets/1.21.5/assets/minecraft/textures/item/_list.json",
-      "https://raw.githubusercontent.com/InventivetalentDev/minecraft-assets/1.21.4/assets/minecraft/textures/item/_list.json"
-    ];
+    const slugMap = new Map();
 
-    for (const url of catalogSources) {
+    // Load readable display names where available
+    try {
+      const dispRes = await fetch("https://raw.githubusercontent.com/PrismarineJS/minecraft-data/master/data/pc/1.21.4/items.json");
+      if (dispRes.ok) {
+        const itemsJson = await dispRes.json();
+        if (Array.isArray(itemsJson)) {
+          for (const it of itemsJson) {
+            const slug = String(it?.name || "").trim();
+            if (!slug || slug === "air") continue;
+            slugMap.set(slug, {
+              slug,
+              label: String(it?.displayName || formatCatalogLabel(slug)).trim()
+            });
+          }
+        }
+      }
+    } catch {}
+
+    // 1. 26.3 item texture list from InventivetalentDev/minecraft-assets (26.3 branch)
+    const itemListUrls = [
+      "https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@26.3/assets/minecraft/textures/item/_list.json",
+      "https://raw.githubusercontent.com/InventivetalentDev/minecraft-assets@26.3/assets/minecraft/textures/item/_list.json"
+    ];
+    for (const url of itemListUrls) {
       try {
         const res = await fetch(url);
         if (!res.ok) continue;
         const data = await res.json();
-
         if (Array.isArray(data) && data.length > 0) {
-          if (typeof data[0] === "string") {
-            // _list.json array of filenames like "steak.png" or "cooked_beef.png"
-            vanillaIconCatalog = data
-              .filter((f) => typeof f === "string" && f.endsWith(".png"))
-              .map((f) => f.slice(0, -4))
-              .filter((slug) => slug && slug !== "air")
-              .map((slug) => ({ slug, label: formatCatalogLabel(slug) }));
-          } else if (data[0] && typeof data[0] === "object") {
-            vanillaIconCatalog = data
-              .map((it) => ({
-                slug: String(it.name || "").trim(),
-                label: String(it.displayName || formatCatalogLabel(it.name)).trim()
-              }))
-              .filter((x) => x.slug && x.slug !== "air");
-          }
-
-          if (vanillaIconCatalog.length > 500) {
-            try {
-              localStorage.setItem(VANILLA_CATALOG_CACHE_KEY, JSON.stringify(vanillaIconCatalog));
-            } catch {}
-            if (typeof renderAll === "function" && allItems.length > 0) {
-              setTimeout(() => renderAll(), 0);
+          for (const f of data) {
+            if (typeof f !== "string" || !f.endsWith(".png")) continue;
+            const slug = f.slice(0, -4).trim();
+            if (!slug || slug === "air") continue;
+            if (!slugMap.has(slug)) {
+              slugMap.set(slug, { slug, label: formatCatalogLabel(slug) });
             }
-            return vanillaIconCatalog;
+          }
+          if (slugMap.size > 500) break;
+        }
+      } catch {}
+    }
+
+    // 2. 26.3 block texture list so block items are searchable too
+    try {
+      const blkRes = await fetch("https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@26.3/assets/minecraft/textures/block/_list.json");
+      if (blkRes.ok) {
+        const blkData = await blkRes.json();
+        if (Array.isArray(blkData)) {
+          for (const f of blkData) {
+            if (typeof f !== "string" || !f.endsWith(".png")) continue;
+            const rawSlug = f.slice(0, -4).trim();
+            if (!rawSlug || rawSlug === "air") continue;
+            const cleanSlug = rawSlug.replace(/_(top|bottom|side|front|back|end)$/, "");
+            if (!slugMap.has(rawSlug)) {
+              slugMap.set(rawSlug, { slug: rawSlug, label: formatCatalogLabel(rawSlug) });
+            }
+            if (cleanSlug !== rawSlug && !slugMap.has(cleanSlug)) {
+              slugMap.set(cleanSlug, { slug: cleanSlug, label: formatCatalogLabel(cleanSlug) });
+            }
+          }
+        }
+      }
+    } catch {}
+
+    // 3. Fallback to mc-icons if 26.3 asset lists were unreachable
+    if (slugMap.size === 0) {
+      try {
+        const res2 = await fetch("https://data.jsdelivr.com/v1/packages/gh/Krutoy242/mc-icons@master/flat");
+        if (res2.ok) {
+          const pkg = await res2.json();
+          const files = Array.isArray(pkg?.files) ? pkg.files : [];
+          for (const f of files) {
+            const n = String(f.name || "");
+            if (n.startsWith("/i/") && n.endsWith(".png")) {
+              const slug = n.slice(3, -4);
+              if (slug && !slugMap.has(slug)) {
+                slugMap.set(slug, { slug, label: formatCatalogLabel(slug) });
+              }
+            }
           }
         }
       } catch {}
     }
 
-    // 3. Fallback: jsDelivr directory listing of Krutoy242/mc-icons
-    try {
-      const res2 = await fetch("https://data.jsdelivr.com/v1/packages/gh/Krutoy242/mc-icons@master/flat");
-      if (res2.ok) {
-        const pkg = await res2.json();
-        const files = Array.isArray(pkg?.files) ? pkg.files : [];
-        const slugs = files
-          .map((f) => String(f.name || ""))
-          .filter((n) => n.startsWith("/i/") && n.endsWith(".png"))
-          .map((n) => n.slice(3, -4))
-          .filter(Boolean);
-        if (slugs.length > 0) {
-          vanillaIconCatalog = Array.from(new Set(slugs)).map((slug) => ({
-            slug,
-            label: formatCatalogLabel(slug)
-          }));
-          try {
-            localStorage.setItem(VANILLA_CATALOG_CACHE_KEY, JSON.stringify(vanillaIconCatalog));
-          } catch {}
-          return vanillaIconCatalog;
-        }
+    if (slugMap.size > 0) {
+      vanillaIconCatalog = Array.from(slugMap.values());
+      try {
+        localStorage.setItem(VANILLA_CATALOG_CACHE_KEY, JSON.stringify(vanillaIconCatalog));
+      } catch {}
+      if (typeof renderAll === "function" && allItems.length > 0) {
+        setTimeout(() => renderAll(), 0);
       }
-    } catch {}
+      return vanillaIconCatalog;
+    }
 
-    // Reset promise so a transient network error can retry on next keystroke
     if (vanillaIconCatalog.length === 0) {
       vanillaCatalogPromise = null;
     }
