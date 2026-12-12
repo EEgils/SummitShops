@@ -3735,3 +3735,372 @@ textarea:focus {
     grid-template-columns: 1fr;
   }
 }
+
+#page-admin .adm-monitor-preview-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+
+/* ============================================================
+   UNIFIED DASHBOARD DESIGN SYSTEM & TACTILE MOTION
+   Matches the Admin Panel aesthetic across the entire site
+   ============================================================ */
+
+:root {
+  --radius-card: 12px;
+  --radius-control: 8px;
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out-smooth: cubic-bezier(0.4, 0, 0.2, 1);
+  --dur-dropdown-in: 180ms;
+  --dur-dropdown-out: 140ms;
+  --dur-enter: 240ms;
+}
+
+/* Tabular numbers across all numeric readouts to prevent layout shift */
+.price-val,
+.qty-tag,
+.coords-btn,
+.dash-kpi-pill strong,
+.adm-kpi-pill strong,
+.inline-qty-input,
+.inline-price-input,
+#browseCount,
+#shopsCount,
+#heroStats {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Top Navigation Polish */
+.topbar {
+  background: rgba(17, 17, 19, 0.94);
+  backdrop-filter: blur(10px);
+}
+
+.nav-link {
+  border-radius: var(--radius-control);
+  border: 1px solid transparent;
+  transition: color 150ms var(--ease-in-out-smooth),
+              background-color 150ms var(--ease-in-out-smooth),
+              border-color 150ms var(--ease-in-out-smooth),
+              transform 120ms var(--ease-out-expo);
+}
+
+.nav-link.active {
+  background: var(--surface-2);
+  border-color: rgba(234, 179, 8, 0.45);
+  color: var(--text);
+}
+
+/* Tactile Press Scale (0.97) — No bounce on everyday UI */
+.btn,
+.pill,
+.qty-chip,
+.coords-btn,
+.locate-btn,
+.shop-select-btn,
+.other-listing-chip,
+.nav-link,
+.map-pin,
+.walk-pad-btn,
+.adm-rail-btn {
+  transition: background-color 150ms var(--ease-in-out-smooth),
+              border-color 150ms var(--ease-in-out-smooth),
+              color 150ms var(--ease-in-out-smooth),
+              box-shadow 160ms var(--ease-out-expo),
+              transform 120ms var(--ease-out-expo);
+}
+
+.btn:active:not(:disabled),
+.pill:active,
+.qty-chip:active,
+.coords-btn:active,
+.locate-btn:active,
+.shop-select-btn:active,
+.other-listing-chip:active,
+.nav-link:active,
+.walk-pad-btn:active,
+.adm-rail-btn:active {
+  transform: scale(0.97);
+}
+
+/* Unified Dashboard Header Bars & KPI Pills (Home, Market, Shops, 3D Map) */
+.dash-page-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 15px 18px;
+  margin-bottom: 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+
+.dash-title-cluster {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.dash-title-cluster h1,
+.dash-page-topbar h1 {
+  font-size: 1.45rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.dash-kpi-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dash-kpi-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.dash-kpi-pill strong {
+  font-family: var(--mono);
+  color: var(--text);
+  font-size: 0.85rem;
+}
+
+.dash-kpi-pill.is-accent {
+  border-color: rgba(234, 179, 8, 0.35);
+}
+
+.dash-kpi-pill.is-accent strong {
+  color: var(--accent);
+}
+
+/* Home Hero Dashboard Card */
+.hero.dash-hero-card {
+  padding: 24px 26px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  margin-bottom: 28px;
+}
+
+.dash-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.dash-hero-top .hero-kicker {
+  margin-bottom: 0;
+}
+
+.hero.dash-hero-card .hero-search input {
+  background: var(--bg);
+  border-color: var(--border-strong);
+  border-radius: var(--radius-control);
+}
+
+.hero.dash-hero-card .pill {
+  background: var(--bg);
+  border-radius: var(--radius-control);
+}
+
+/* Market Toolbar Card Container */
+#page-browse .toolbar {
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  margin-bottom: 18px;
+}
+
+#page-browse .toolbar input[type="text"],
+#page-browse .toolbar select,
+#page-shops .inline-search,
+#page-map .map-search-input {
+  background: var(--bg);
+  border-color: var(--border-strong);
+  border-radius: var(--radius-control);
+}
+
+/* Unified 12px Card Radius & Surface Depth Across All Pages */
+.card,
+.panel,
+.shop-detail-banner,
+.map-stage-wrap,
+.empty-box {
+  border-radius: var(--radius-card);
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  transition: border-color 160ms var(--ease-in-out-smooth),
+              background-color 160ms var(--ease-in-out-smooth),
+              transform 160ms var(--ease-out-expo);
+}
+
+.card:hover {
+  border-color: var(--border-strong);
+}
+
+.sub-form,
+.manage-item-row,
+.pin-status-row,
+.shop-select-btn {
+  border-radius: 10px;
+}
+
+/* Ease-Out Page & Card Entrances + 30ms Row Stagger */
+@keyframes uiFadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.page-view:not(.hidden) {
+  animation: uiFadeSlideUp var(--dur-enter) var(--ease-out-expo) both;
+}
+
+.item-grid > .card,
+.shop-grid > .card,
+.manage-items-list > .manage-item-row,
+.adm-player-list > .admin-player-card,
+.adm-monitor-list > .adm-monitor-row {
+  animation: uiFadeSlideUp 220ms var(--ease-out-expo) both;
+  animation-delay: calc(min(var(--stagger-idx, 0), 10) * 30ms);
+}
+
+/* Dropdown & Combobox Origin-Aware Entrance (180ms) */
+@keyframes dropdownEnter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.item-suggest-dropdown:not(.hidden),
+#page-admin .adm-picker-dropdown:not(.hidden) {
+  transform-origin: top center;
+  animation: dropdownEnter var(--dur-dropdown-in) var(--ease-out-expo) both;
+  border-radius: 10px;
+}
+
+/* Popover / Floating Shop Card starting at scale(0.95) */
+@keyframes popoverEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.map-shop-popup:not(.hidden) {
+  transform-origin: bottom left;
+  border-radius: var(--radius-card);
+  animation: popoverEnter 200ms var(--ease-out-expo) both;
+}
+
+/* Toast Entrance */
+.toast:not(.hidden) {
+  border-radius: 10px;
+  animation: popoverEnter 180ms var(--ease-out-expo) both;
+}
+
+/* Pulse to Confirm Success */
+@keyframes successConfirmPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.45);
+    border-color: rgba(34, 197, 94, 0.75);
+  }
+  70% {
+    box-shadow: 0 0 0 6px rgba(34, 197, 94, 0);
+    border-color: rgba(34, 197, 94, 0.45);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0);
+  }
+}
+
+.is-saved-pulse {
+  animation: successConfirmPulse 520ms var(--ease-out-expo);
+}
+
+/* Profile Banner Dashboard Alignment */
+.profile-banner {
+  padding: 16px 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  margin-bottom: 20px;
+}
+
+.profile-ign-bar {
+  background: var(--bg);
+}
+
+/* Accessibility: Respect Reduced Motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (max-width: 768px) {
+  .hero.dash-hero-card {
+    padding: 16px 14px;
+    margin-bottom: 18px;
+  }
+
+  .dash-page-topbar {
+    padding: 12px 14px;
+    margin-bottom: 14px;
+  }
+
+  /* Bigger hit areas / touch targets on mobile */
+  .btn,
+  .pill,
+  .mode-tab {
+    min-height: 36px;
+  }
+
+  .qty-chip,
+  .coords-btn,
+  .locate-btn {
+    min-height: 30px;
+    display: inline-flex;
+    align-items: center;
+  }
+}
