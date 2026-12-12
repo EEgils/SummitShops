@@ -5774,5 +5774,16 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
+
+document.getElementById("emptyResetFiltersBtn")?.addEventListener("click", () => {
+  searchInput.value = "";
+  categoryFilter.value = "all";
+  stockFilter.value = "all";
+  sortFilter.value = "newest";
+  activeShopFilterId = null;
+  activeShopFilterBar.classList.add("hidden");
+  renderBrowsePage();
+});
+
 initItemAutocomplete();
 init();

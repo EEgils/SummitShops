@@ -4234,3 +4234,136 @@ textarea:focus-visible {
   padding-bottom: 8px;
   border-bottom: 1px solid rgba(42, 42, 48, 0.65);
 }
+
+
+/* ============================================================
+   20 PRACTICAL DESIGN TIPS REFINEMENTS
+   ============================================================ */
+
+/* Keep body text regular weight & left-align long copy */
+body {
+  font-weight: 400;
+}
+
+.card-note,
+.hero-sub,
+.empty-box p,
+.adm-card-sub {
+  font-weight: 400;
+  text-align: left;
+}
+
+/* Tight headline line height & more space above headings */
+.hero-title {
+  line-height: 1.12;
+}
+
+.section-block {
+  margin-top: 28px;
+}
+
+.section-header {
+  margin-top: 8px;
+  align-items: baseline;
+}
+
+/* More horizontal padding on buttons & cards + balanced side breathing room */
+.btn {
+  padding-left: 18px;
+  padding-right: 18px;
+  font-weight: 500;
+}
+
+.btn-sm {
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+.card {
+  padding-left: 18px;
+  padding-right: 18px;
+}
+
+.shop-cover-img {
+  width: calc(100% + 36px);
+  margin-left: -18px;
+  margin-right: -18px;
+}
+
+.card-foot {
+  margin-left: -18px;
+  margin-right: -18px;
+  padding-left: 18px;
+  padding-right: 18px;
+}
+
+/* Align inline label/price elements on the baseline */
+.price-strip,
+.foot-row,
+.field-label-row {
+  align-items: baseline;
+}
+
+/* Gap roughly matching small text height (~12px / 0.75rem–0.8rem) */
+.toolbar,
+.category-pills,
+.section-header,
+.adm-kpi-pills,
+.dash-kpi-row {
+  gap: 12px;
+}
+
+/* Layer shadows for depth without harshness, and mute bright accents slightly in dark mode */
+.card {
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.35),
+    0 8px 20px -6px rgba(0, 0, 0, 0.45);
+}
+
+.card:hover {
+  box-shadow:
+    0 2px 4px rgba(0, 0, 0, 0.4),
+    0 14px 28px -8px rgba(0, 0, 0, 0.58);
+}
+
+.map-shop-popup,
+.admin-modal-window {
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.45),
+    0 24px 60px -12px rgba(0, 0, 0, 0.75);
+}
+
+/* Muted dark-mode accent tones so highlights feel comfortable at night */
+.price-val {
+  color: #eab308;
+  filter: saturate(0.84);
+}
+
+.status-in_stock,
+.status-open {
+  filter: saturate(0.82);
+}
+
+.status-out_of_stock,
+.status-closed {
+  filter: saturate(0.82);
+}
+
+/* Keep Delete / destructive actions clearly separated from Save */
+.form-footer {
+  gap: 16px;
+}
+
+#deleteShopBtn {
+  margin-right: auto;
+}
+
+/* Empty-state CTA row */
+.empty-cta-row {
+  margin-top: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
