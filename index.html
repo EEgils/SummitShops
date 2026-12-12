@@ -47,8 +47,24 @@
 
     <!-- ==================== HOME PAGE ==================== -->
     <section id="page-home" class="page-view">
-      <div class="hero">
-        <p class="hero-kicker" id="heroStats">Loading server market...</p>
+      <div class="hero dash-hero-card">
+        <div class="dash-hero-top">
+          <p class="hero-kicker" id="heroStats">Loading server market...</p>
+          <div class="dash-kpi-row" aria-label="Live server summary">
+            <span class="dash-kpi-pill">
+              <strong id="homeKpiItems">0</strong>
+              <span>items</span>
+            </span>
+            <span class="dash-kpi-pill is-accent">
+              <strong id="homeKpiOpenShops">0</strong>
+              <span>open shops</span>
+            </span>
+            <span class="dash-kpi-pill">
+              <strong id="homeKpiPinnedShops">0</strong>
+              <span>3D pinned</span>
+            </span>
+          </div>
+        </div>
         <h1 class="hero-title">Find items across the server.</h1>
         <p class="hero-sub">Search live player stock, compare prices, and locate shops on the 3D spawn map.</p>
 
@@ -96,11 +112,14 @@
 
     <!-- ==================== BROWSE / MARKET PAGE ==================== -->
     <section id="page-browse" class="page-view hidden">
-      <div class="page-header">
-        <div>
+      <div class="dash-page-topbar">
+        <div class="dash-title-cluster">
           <h1>Market</h1>
-          <p class="muted" id="browseCount">0 items</p>
+          <span class="dash-kpi-pill is-accent">
+            <strong id="browseCount">0 items</strong>
+          </span>
         </div>
+        <p class="muted" style="font-size:0.84rem;">Live player listings with instant filtering &amp; coordinate copy</p>
       </div>
 
       <div class="toolbar">
@@ -171,10 +190,12 @@
 
     <!-- ==================== SHOPS DIRECTORY PAGE ==================== -->
     <section id="page-shops" class="page-view hidden">
-      <div class="page-header">
-        <div>
+      <div class="dash-page-topbar">
+        <div class="dash-title-cluster">
           <h1>Shops</h1>
-          <p class="muted" id="shopsCount">0 shops</p>
+          <span class="dash-kpi-pill is-accent">
+            <strong id="shopsCount">0 shops</strong>
+          </span>
         </div>
         <input
           type="text"
@@ -193,7 +214,7 @@
 
     <!-- ==================== 3D MAP PAGE ==================== -->
     <section id="page-map" class="page-view hidden">
-      <div class="map-header">
+      <div class="map-header dash-page-topbar">
         <div>
           <h1>3D Spawn Map</h1>
           <p class="muted" id="mapStats">Drag to orbit &middot; Scroll to zoom &middot; WASD / Arrows to move &middot; Shift / Ctrl to sprint</p>

@@ -1000,17 +1000,46 @@ function shopCardHtml(shop, includeY = false) {
   `;
 }
 
+
+function applyStaggerIndices() {
+  const selectors = [
+    "#homeRecentItems > .card",
+    "#homeOpenShops > .card",
+    "#itemsGrid > .card",
+    "#shopsGrid > .card",
+    "#myItemsList > .manage-item-row",
+    "#adminShopItemsList > .manage-item-row",
+    "#adminAllUsersList > .admin-player-card",
+    "#admMissingIconList > .adm-monitor-row",
+    "#admStaffQueueList > .adm-monitor-row"
+  ];
+  for (const sel of selectors) {
+    const nodes = document.querySelectorAll(sel);
+    nodes.forEach((node, idx) => {
+      node.style.setProperty("--stagger-idx", String(Math.min(idx, 10)));
+    });
+  }
+}
+
 function renderAll() {
   renderHomePage();
   renderBrowsePage();
   renderShopsPage();
   renderProfilePage();
   renderAdminPage();
+  applyStaggerIndices();
 }
 
 function renderHomePage() {
   const openShops = allShops.filter((s) => s.is_open);
+  const pinnedShops = allShops.filter((s) => hasMapPin(s));
   heroStatsEl.textContent = `${allItems.length} listings across ${openShops.length} open shop${openShops.length === 1 ? "" : "s"}`;
+  const kpiItemsEl = document.getElementById("homeKpiItems");
+  const kpiOpenEl = document.getElementById("homeKpiOpenShops");
+  const kpiPinnedEl = document.getElementById("homeKpiPinnedShops");
+  if (kpiItemsEl) kpiItemsEl.textContent = `${allItems.length}`;
+  if (kpiOpenEl) kpiOpenEl.textContent = `${openShops.length}`;
+  if (kpiPinnedEl) kpiPinnedEl.textContent = `${pinnedShops.length}`;
 
   const shopMap = new Map(allShops.map((s) => [s.id, s]));
   const recent = allItems.slice(0, 6);
@@ -5397,7 +5426,7 @@ if (adminShopItemsList) {
       const badgeEl = rowEl?.querySelector(`[data-admin-inline-status-id="${CSS.escape(itemId)}"]`);
       if (badgeEl) {
         badgeEl.textContent = "✓";
-        badgeEl.classList.add("is-saved");
+        badgeEl.classList.add("is-saved"); const pulseRow = badgeEl.closest(".manage-item-row"); if (pulseRow) { pulseRow.classList.remove("is-saved-pulse"); void pulseRow.offsetWidth; pulseRow.classList.add("is-saved-pulse"); }
         setTimeout(() => { badgeEl.textContent = ""; badgeEl.classList.remove("is-saved"); }, 1200);
       }
       renderHomePage();
@@ -5445,7 +5474,7 @@ if (adminShopItemsList) {
     const badgeEl = rowEl?.querySelector(`[data-admin-inline-status-id="${CSS.escape(itemId)}"]`);
     if (badgeEl) {
       badgeEl.textContent = "✓";
-      badgeEl.classList.add("is-saved");
+      badgeEl.classList.add("is-saved"); const pulseRow = badgeEl.closest(".manage-item-row"); if (pulseRow) { pulseRow.classList.remove("is-saved-pulse"); void pulseRow.offsetWidth; pulseRow.classList.add("is-saved-pulse"); }
       setTimeout(() => { badgeEl.textContent = ""; badgeEl.classList.remove("is-saved"); }, 1200);
     }
     renderHomePage();
