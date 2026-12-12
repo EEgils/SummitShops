@@ -1115,12 +1115,12 @@ function renderHomePage() {
   if (kpiPinnedEl) kpiPinnedEl.textContent = `${pinnedShops.length}`;
 
   const shopMap = new Map(allShops.map((s) => [s.id, s]));
-  const recent = allItems.slice(0, 6);
+  const recent = allItems.slice(0, 8);
   homeRecentItemsEl.innerHTML = recent.length
     ? recent.map((item) => itemCardHtml(item, shopMap)).join("")
     : `<div class="empty-box" style="grid-column:1/-1;">No items listed yet.</div>`;
 
-  const featuredShops = openShops.slice(0, 6);
+  const featuredShops = openShops.slice(0, 8);
   homeOpenShopsEl.innerHTML = featuredShops.length
     ? featuredShops.map((s) => shopCardHtml(s, false)).join("")
     : `<div class="empty-box" style="grid-column:1/-1;">No open shops yet.</div>`;
