@@ -4587,3 +4587,20 @@ input:-webkit-autofill:focus {
   border: 1px solid var(--accent);
   border-radius: 10px;
 }
+
+
+@media (max-width: 900px) {
+  #page-admin .adm-grid,
+  #page-admin[data-adm-view="players"] .adm-grid,
+  #page-admin[data-adm-view="all"] .adm-grid,
+  #page-admin[data-adm-view="access"] .adm-grid,
+  #page-admin[data-adm-view="access"] .adm-col-side {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  #page-admin .adm-col-primary,
+  #page-admin .adm-col-side {
+    width: 100%;
+    min-width: 0;
+  }
+}

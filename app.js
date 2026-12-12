@@ -2478,6 +2478,29 @@ function renderAdminPage() {
     }
   });
 
+  getAllExceptionAccountsMerged().forEach((acc) => {
+    if (!acc || !acc.id) return;
+    const playerShops = allShops.filter((s) => s.owner_id === acc.id);
+    const mcName = String(acc.mc_username || "").trim() || resolvePlayerMcName(acc.id, null);
+    if (!userDirectory.has(acc.id)) {
+      userDirectory.set(acc.id, {
+        id: acc.id,
+        mcName,
+        handle: acc.username || "",
+        display: mcName || acc.username || acc.id,
+        shops: playerShops,
+        shopCount: playerShops.length,
+        isPrimaryAdmin: false,
+        isException: true
+      });
+    } else {
+      const existingEntry = userDirectory.get(acc.id);
+      existingEntry.isException = true;
+      if (!existingEntry.mcName && mcName) existingEntry.mcName = mcName;
+      if (!existingEntry.handle && acc.username) existingEntry.handle = acc.username;
+    }
+  });
+
   const allUsersSorted = Array.from(userDirectory.values()).sort((a, b) => {
     if ((b.shopCount > 0) !== (a.shopCount > 0)) return b.shopCount > 0 ? 1 : -1;
     return a.display.localeCompare(b.display);
@@ -2574,6 +2597,7 @@ function renderAdminPage() {
           const badges = [
             u.isPrimaryAdmin ? `<span class="status-tag status-open">Primary Admin</span>` : "",
             !u.isPrimaryAdmin && granted ? `<span class="status-tag status-open">Admin</span>` : "",
+            u.isException ? `<span class="status-tag status-hall">Exception</span>` : "",
             blocked ? `<span class="status-tag status-closed">Blocked</span>` : ""
           ]
             .filter(Boolean)
