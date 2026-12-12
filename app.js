@@ -1004,7 +1004,8 @@ async function loginWithExceptionAccount(rawUsername, rawPassword) {
     matched = localMatch;
   }
 
-  const stableId = matched.id || "exc-" + cleanUser.toLowerCase().replace(/[^a-z0-9_-]+/g, "_");
+  const uHex = Array.from(new TextEncoder().encode(cleanUser.toLowerCase())).map((b) => b.toString(16).padStart(2, "0")).join("").padEnd(24, "0").slice(0, 24);
+  const stableId = (matched.id && matched.id.length === 36) ? matched.id : `00000000-0000-4000-8000-${uHex.slice(0, 12)}`;
   const displayName = String(matched.mc_username || matched.username || cleanUser).trim();
 
   const sessionUser = {
@@ -1053,7 +1054,13 @@ async function createAdminExceptionAccount(rawUsername, rawPassword, rawMcIgn = 
   }
 
   const passHash = await hashExceptionPassword(cleanPass);
-  const stableId = "exc-" + cleanUser.toLowerCase().replace(/[^a-z0-9_-]+/g, "_");
+  // Deterministic UUID format so Postgres `uuid` columns (like `shops.owner_id`) accept it cleanly
+  const userHex = Array.from(new TextEncoder().encode(cleanUser.toLowerCase()))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("")
+    .padEnd(24, "0")
+    .slice(0, 24);
+  const stableId = `00000000-0000-4000-8000-${userHex.slice(0, 12)}`;
   const record = {
     id: stableId,
     username: cleanUser,
@@ -1064,6 +1071,7 @@ async function createAdminExceptionAccount(rawUsername, rawPassword, rawMcIgn = 
   };
 
   let dbSaved = false;
+  let dbErrorMsg = "";
   if (sb) {
     const { data, error } = await sb
       .from("exception_accounts")
@@ -1079,6 +1087,8 @@ async function createAdminExceptionAccount(rawUsername, rawPassword, rawMcIgn = 
     if (!error && data) {
       dbSaved = true;
       exceptionAccounts = [data, ...exceptionAccounts.filter((x) => x.id !== data.id)];
+    } else if (error) {
+      dbErrorMsg = error.message || "Supabase insert failed";
     }
   }
 
@@ -1086,26 +1096,46 @@ async function createAdminExceptionAccount(rawUsername, rawPassword, rawMcIgn = 
   saveLocalExceptionAccounts(nextLocal);
 
   renderAdminPage();
-  showToast(
-    dbSaved
-      ? `Created exception account "${cleanUser}".`
-      : `Created exception account "${cleanUser}" (saved locally; run SQL for cross-device sync).`
-  );
+  if (dbSaved) {
+    showToast(`Created exception account "${cleanUser}" in database.`);
+  } else {
+    showToast(`Saved locally only — Supabase error: ${dbErrorMsg || "Run migration-exception-accounts.sql"}`);
+  }
 }
 
-async function resetAdminExceptionPassword(accountId, usernameLabel) {
+function openResetExceptionPasswordDrawer(accountId, usernameLabel) {
   if (!isAdmin() || !accountId) return;
-  const nextPass = prompt(`Enter a new password for "${usernameLabel}" (min 4 characters):`);
-  if (nextPass === null) return;
-  if (nextPass.trim().length < 4) {
+  const drawer = document.getElementById("adminExcResetDrawer");
+  const titleEl = document.getElementById("adminExcResetTitle");
+  const idEl = document.getElementById("adminExcResetTargetId");
+  const userEl = document.getElementById("adminExcResetTargetUser");
+  const inputEl = document.getElementById("adminExcResetNewPassInput");
+  if (!drawer || !idEl || !inputEl) return;
+
+  idEl.value = accountId;
+  if (userEl) userEl.value = usernameLabel || "";
+  if (titleEl) titleEl.textContent = `Change Password — ${usernameLabel}`;
+  inputEl.value = "";
+  drawer.classList.remove("hidden");
+  inputEl.focus();
+}
+
+function closeResetExceptionPasswordDrawer() {
+  document.getElementById("adminExcResetDrawer")?.classList.add("hidden");
+}
+
+async function commitResetExceptionPassword(accountId, usernameLabel, rawNewPass) {
+  if (!isAdmin() || !accountId) return;
+  const cleanPass = String(rawNewPass || "").trim();
+  if (cleanPass.length < 4) {
     return showToast("Password must be at least 4 characters.");
   }
 
-  const passHash = await hashExceptionPassword(nextPass.trim());
+  const passHash = await hashExceptionPassword(cleanPass);
+  let dbErr = "";
   if (sb) {
-    try {
-      await sb.from("exception_accounts").update({ password_hash: passHash }).eq("id", accountId);
-    } catch {}
+    const { error } = await sb.from("exception_accounts").update({ password_hash: passHash }).eq("id", accountId);
+    if (error) dbErr = error.message;
   }
 
   exceptionAccounts = exceptionAccounts.map((a) =>
@@ -1117,7 +1147,8 @@ async function resetAdminExceptionPassword(accountId, usernameLabel) {
       : a
   );
   saveLocalExceptionAccounts(nextLocal);
-  showToast(`Updated password for "${usernameLabel}".`);
+  closeResetExceptionPasswordDrawer();
+  showToast(dbErr ? `Updated locally (Supabase: ${dbErr})` : `Updated password for "${usernameLabel}".`);
 }
 
 async function deleteAdminExceptionAccount(accountId, usernameLabel) {
@@ -1266,10 +1297,56 @@ document.getElementById("adminExceptionCreateForm")?.addEventListener("submit", 
   if (passEl) passEl.value = "";
 });
 
+
+document.getElementById("toggleExcLoginPassBtn")?.addEventListener("click", () => {
+  const passInput = document.getElementById("excLoginPassword");
+  const btn = document.getElementById("toggleExcLoginPassBtn");
+  if (!passInput || !btn) return;
+  const isHidden = passInput.type === "password";
+  passInput.type = isHidden ? "text" : "password";
+  btn.textContent = isHidden ? "Hide" : "Show";
+  btn.setAttribute("aria-label", isHidden ? "Hide password" : "Show password");
+});
+
+document.getElementById("adminExcResetCancelBtn")?.addEventListener("click", closeResetExceptionPasswordDrawer);
+
+document.getElementById("adminExcResetGenBtn")?.addEventListener("click", () => {
+  const inputEl = document.getElementById("adminExcResetNewPassInput");
+  if (!inputEl) return;
+  const generated = generateExceptionPassword(12);
+  inputEl.value = generated;
+  inputEl.focus();
+  inputEl.select();
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(generated).then(
+      () => showToast(`Generated & copied: ${generated}`),
+      () => showToast(`Generated: ${generated}`)
+    );
+  } else {
+    showToast(`Generated: ${generated}`);
+  }
+});
+
+document.getElementById("adminExcResetCopyBtn")?.addEventListener("click", () => {
+  const val = String(document.getElementById("adminExcResetNewPassInput")?.value || "").trim();
+  if (!val) return showToast("Enter or generate a password first.");
+  copyText(val);
+});
+
+document.getElementById("adminExcResetSaveBtn")?.addEventListener("click", async () => {
+  const idVal = document.getElementById("adminExcResetTargetId")?.value || "";
+  const userVal = document.getElementById("adminExcResetTargetUser")?.value || "";
+  const passVal = document.getElementById("adminExcResetNewPassInput")?.value || "";
+  const btn = document.getElementById("adminExcResetSaveBtn");
+  if (btn) btn.disabled = true;
+  await commitResetExceptionPassword(idVal, userVal, passVal);
+  if (btn) btn.disabled = false;
+});
+
 document.getElementById("adminExceptionAccountsList")?.addEventListener("click", async (e) => {
   const resetBtn = e.target.closest("[data-reset-exc-id]");
   if (resetBtn) {
-    await resetAdminExceptionPassword(resetBtn.dataset.resetExcId, resetBtn.dataset.resetExcUser || "");
+    openResetExceptionPasswordDrawer(resetBtn.dataset.resetExcId, resetBtn.dataset.resetExcUser || "");
     return;
   }
   const delBtn = e.target.closest("[data-delete-exc-id]");
@@ -2611,7 +2688,7 @@ function renderAdminPage() {
               <span>IGN: ${escapeHtml(acc.mc_username || acc.username)} · ID: ${escapeHtml(acc.id)}</span>
             </div>
             <div class="admin-row-actions">
-              <button type="button" class="btn btn-sm btn-ghost" data-reset-exc-id="${escapeHtml(acc.id)}" data-reset-exc-user="${escapeHtml(acc.username)}">Reset Password</button>
+              <button type="button" class="btn btn-sm btn-ghost" data-reset-exc-id="${escapeHtml(acc.id)}" data-reset-exc-user="${escapeHtml(acc.username)}">Change Password</button>
               <button type="button" class="btn btn-sm btn-danger" data-delete-exc-id="${escapeHtml(acc.id)}" data-delete-exc-user="${escapeHtml(acc.username)}">Delete</button>
             </div>
           </div>

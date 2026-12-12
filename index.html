@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SummitShops</title>
-  <link rel="stylesheet" href="style.css?v=20261212" />
+  <link rel="stylesheet" href="style.css?v=20261213" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script type="importmap">
     {
@@ -936,6 +936,30 @@
                     <button type="submit" class="btn btn-sm btn-primary adm-full-btn" id="adminExcCreateBtn">Create Exception Account</button>
                   </form>
 
+                  <div id="adminExcResetDrawer" class="exc-reset-drawer hidden" role="region" aria-live="polite">
+                    <div class="form-header-row">
+                      <strong id="adminExcResetTitle" style="font-size:0.86rem; color:#fde047;">Reset Password</strong>
+                      <button type="button" class="btn btn-sm btn-ghost" id="adminExcResetCancelBtn">Cancel</button>
+                    </div>
+                    <input type="hidden" id="adminExcResetTargetId" value="" />
+                    <input type="hidden" id="adminExcResetTargetUser" value="" />
+                    <div class="exc-password-row" style="margin-top:8px;">
+                      <input
+                        type="text"
+                        id="adminExcResetNewPassInput"
+                        minlength="4"
+                        maxlength="80"
+                        placeholder="New password..."
+                        autocomplete="off"
+                      />
+                      <button type="button" class="btn btn-sm btn-ghost" id="adminExcResetGenBtn">Generate</button>
+                      <button type="button" class="btn btn-sm btn-ghost" id="adminExcResetCopyBtn">Copy</button>
+                    </div>
+                    <div class="form-footer end" style="margin-top:8px;">
+                      <button type="button" class="btn btn-sm btn-primary" id="adminExcResetSaveBtn">Save New Password</button>
+                    </div>
+                  </div>
+
                   <div class="adm-sublist-wrap">
                     <div class="adm-sublist-label">Active Exception Accounts</div>
                     <div id="adminExceptionAccountsList" class="admin-list"></div>
@@ -1391,14 +1415,17 @@
               </label>
               <label>
                 Password
-                <input
-                  type="password"
-                  id="excLoginPassword"
-                  required
-                  maxlength="80"
-                  placeholder="Enter password..."
-                  autocomplete="current-password"
-                />
+                <div class="exc-password-row">
+                  <input
+                    type="password"
+                    id="excLoginPassword"
+                    required
+                    maxlength="80"
+                    placeholder="Enter password..."
+                    autocomplete="current-password"
+                  />
+                  <button type="button" class="btn btn-sm btn-ghost" id="toggleExcLoginPassBtn" aria-label="Show password">Show</button>
+                </div>
               </label>
               <p id="excLoginErrorMsg" class="login-error-text hidden" role="alert"></p>
               <button type="submit" class="btn btn-primary" id="excLoginSubmitBtn">Sign In with Exception Account</button>
@@ -1413,6 +1440,6 @@
 
   <script src="config.js"></script>
   <script type="module" src="map3d.js"></script>
-  <script src="app.js?v=20261212"></script>
+  <script src="app.js?v=20261213"></script>
 </body>
 </html>

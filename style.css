@@ -4579,3 +4579,11 @@ input:-webkit-autofill:focus {
   flex-shrink: 0;
   height: 38px;
 }
+
+
+.exc-reset-drawer {
+  padding: 12px;
+  background: #272009;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+}
