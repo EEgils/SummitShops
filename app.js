@@ -725,38 +725,63 @@ function openShopStock(shopId) {
 }
 
 let pendingMapFocusShopId = null;
+let pendingMapFocusTimer = null;
 
-function applyPendingMapFocus() {
+function flushPendingMapFocus(clearAfter = true) {
   if (!pendingMapFocusShopId || !window.SummitMap) return;
   const targetId = pendingMapFocusShopId;
-  const overlay = document.getElementById("mapLoadingOverlay");
-  const isStillLoading = overlay && !overlay.classList.contains("hidden");
   syncMapData();
   window.SummitMap.focusShop(targetId);
-  if (!isStillLoading) {
+  if (clearAfter) {
     pendingMapFocusShopId = null;
   }
 }
 
 function locateShopOnMap(shopId) {
+  if (!shopId) return;
   pendingMapFocusShopId = shopId;
+  clearTimeout(pendingMapFocusTimer);
+
   navigate("map");
+
+  const overlay = document.getElementById("mapLoadingOverlay");
+  const isMapReady = overlay && overlay.classList.contains("hidden");
+
+  if (window.SummitMap && isMapReady) {
+    flushPendingMapFocus(true);
+    return;
+  }
+
+  // While map.glb is still loading, keep pendingMapFocusShopId active until the overlay hides
   if (window.SummitMap) {
     syncMapData();
     window.SummitMap.focusShop(shopId);
-    const overlay = document.getElementById("mapLoadingOverlay");
-    const isStillLoading = overlay && !overlay.classList.contains("hidden");
-    if (!isStillLoading) {
-      pendingMapFocusShopId = null;
-    } else {
-      setTimeout(() => applyPendingMapFocus(), 250);
-      setTimeout(() => applyPendingMapFocus(), 800);
-      setTimeout(() => {
-        applyPendingMapFocus();
-        pendingMapFocusShopId = null;
-      }, 1800);
-    }
   }
+
+  // Fallback poll in case MutationObserver misses an attribute transition, up to 20s
+  let attempts = 0;
+  const pollUntilReady = () => {
+    attempts += 1;
+    if (!pendingMapFocusShopId) return;
+    const ov = document.getElementById("mapLoadingOverlay");
+    const readyNow = ov && ov.classList.contains("hidden");
+    if (readyNow && window.SummitMap) {
+      setTimeout(() => flushPendingMapFocus(true), 60);
+      setTimeout(() => {
+        if (window.SummitMap) {
+          syncMapData();
+          window.SummitMap.focusShop(shopId);
+        }
+      }, 260);
+      return;
+    }
+    if (attempts < 80) {
+      pendingMapFocusTimer = setTimeout(pollUntilReady, 250);
+    } else {
+      pendingMapFocusShopId = null;
+    }
+  };
+  pendingMapFocusTimer = setTimeout(pollUntilReady, 250);
 }
 
 (function initMapLoadFocusObserver() {
@@ -764,16 +789,20 @@ function locateShopOnMap(shopId) {
   if (!overlay || typeof MutationObserver === "undefined") return;
   const observer = new MutationObserver(() => {
     if (overlay.classList.contains("hidden") && pendingMapFocusShopId) {
+      const targetId = pendingMapFocusShopId;
+      clearTimeout(pendingMapFocusTimer);
       setTimeout(() => {
-        if (pendingMapFocusShopId && window.SummitMap) {
+        flushPendingMapFocus(true);
+      }, 60);
+      setTimeout(() => {
+        if (window.SummitMap) {
           syncMapData();
-          window.SummitMap.focusShop(pendingMapFocusShopId);
-          pendingMapFocusShopId = null;
+          window.SummitMap.focusShop(targetId);
         }
-      }, 80);
+      }, 260);
     }
   });
-  observer.observe(overlay, { attributes: true, attributeFilter: ["class"] });
+  observer.observe(overlay, { attributes: true, attributeFilter: ["class", "style"] });
 })();
 
 async function syncCurrentUserProfile() {
@@ -949,7 +978,7 @@ function itemCardHtml(item, shopMap) {
   const coords = shop.coordinates || "Unknown";
   const plotLabel = shop.plot_number ? ` · ${shop.plot_number}` : "";
   const mapBtn = hasMapPin(shop)
-    ? `<button class="locate-btn" data-locate-shop="${escapeHtml(shop.id)}" title="Show on 3D Map">Map</button>`
+    ? `<button class="locate-btn" data-locate-shop="${escapeHtml(shop.id || item.shop_id)}" title="Show on 3D Map">Map</button>`
     : "";
   const isEnchBook = isEnchantedBookItem(item.item_name, item.category);
   const cardClass = isEnchBook ? "card is-enchanted-book" : "card";
