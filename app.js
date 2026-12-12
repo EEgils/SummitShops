@@ -1220,28 +1220,36 @@ function generateExceptionPassword(length = 12) {
   return chars.join("");
 }
 
-document.getElementById("adminExcGenPassBtn")?.addEventListener("click", () => {
-  const passEl = document.getElementById("adminExcPasswordInput");
-  if (!passEl) return;
-  const generated = generateExceptionPassword(12);
-  passEl.value = generated;
-  passEl.focus();
-  passEl.select();
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(generated).then(
-      () => showToast(`Generated & copied password: ${generated}`),
-      () => showToast(`Generated password: ${generated}`)
-    );
-  } else {
-    showToast(`Generated password: ${generated}`);
+document.addEventListener("click", (e) => {
+  const genBtn = e.target.closest("#adminExcGenPassBtn");
+  if (genBtn) {
+    e.preventDefault();
+    const passEl = document.getElementById("adminExcPasswordInput");
+    if (!passEl) return;
+    const generated = generateExceptionPassword(12);
+    passEl.value = generated;
+    passEl.dispatchEvent(new Event("input", { bubbles: true }));
+    passEl.focus();
+    passEl.select();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(generated).then(
+        () => showToast(`Generated & copied password: ${generated}`),
+        () => showToast(`Generated password: ${generated}`)
+      );
+    } else {
+      showToast(`Generated password: ${generated}`);
+    }
+    return;
   }
-});
 
-document.getElementById("adminExcCopyPassBtn")?.addEventListener("click", () => {
-  const passEl = document.getElementById("adminExcPasswordInput");
-  const val = String(passEl?.value || "").trim();
-  if (!val) return showToast("Nothing to copy — enter or generate a password first.");
-  copyText(val);
+  const copyPassBtn = e.target.closest("#adminExcCopyPassBtn");
+  if (copyPassBtn) {
+    e.preventDefault();
+    const passEl = document.getElementById("adminExcPasswordInput");
+    const val = String(passEl?.value || "").trim();
+    if (!val) return showToast("Nothing to copy — enter or generate a password first.");
+    copyText(val);
+  }
 });
 
 document.getElementById("adminExceptionCreateForm")?.addEventListener("submit", async (e) => {
