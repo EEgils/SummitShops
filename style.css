@@ -4438,3 +4438,98 @@ body {
 .card {
   will-change: auto;
 }
+
+
+/* ============================================================
+   UNIFIED LOGIN SCREEN & ADMIN EXCEPTION ACCOUNTS
+   ============================================================ */
+
+input[type="password"] {
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 9px 12px;
+  border-radius: var(--radius-control);
+  font-size: 0.9rem;
+  font-family: inherit;
+}
+
+input[type="password"]:focus {
+  outline: none;
+  border-color: var(--border-strong);
+}
+
+.login-screen-window {
+  max-width: 440px;
+}
+
+.login-primary-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.login-discord-btn {
+  width: 100%;
+  padding: 11px 18px;
+  font-size: 0.94rem;
+}
+
+.login-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.login-divider::before,
+.login-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.login-exception-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.login-exception-toggle {
+  width: 100%;
+  justify-content: space-between;
+}
+
+.login-exc-chevron {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  transition: transform 150ms var(--ease-out-expo);
+}
+
+.login-exception-toggle[aria-expanded="true"] .login-exc-chevron {
+  transform: rotate(180deg);
+}
+
+.login-exception-panel {
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.login-error-text {
+  font-size: 0.82rem;
+  color: #f87171;
+}
+
+@media (max-width: 768px) {
+  input[type="password"] {
+    font-size: 16px;
+  }
+}

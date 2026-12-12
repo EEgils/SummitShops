@@ -309,8 +309,8 @@
     <section id="page-profile" class="page-view hidden">
       <div id="profileSignedOut" class="empty-box hidden">
         <h2>Sign in to manage your shops</h2>
-        <p class="muted" style="margin: 8px 0 18px;">Connect your Discord account to create shops, drop 3D map pins, and list your stock.</p>
-        <button class="btn btn-discord" id="profileLoginBtn">Sign in with Discord</button>
+        <p class="muted" style="margin: 8px 0 18px;">Sign in with Discord or an admin-issued exception account to create shops, drop 3D map pins, and list your stock.</p>
+        <button class="btn btn-primary" id="profileLoginBtn">Open Login Screen</button>
       </div>
 
       <div id="profileSignedIn" class="hidden">
@@ -893,6 +893,51 @@
                   </div>
                 </div>
 
+                <!-- Admin-Created Login Exception Accounts -->
+                <div class="adm-card">
+                  <div class="adm-card-head">
+                    <div>
+                      <h2>Exception Accounts</h2>
+                      <p class="adm-card-sub">Create username &amp; password logins for players without Discord.</p>
+                    </div>
+                  </div>
+
+                  <form id="adminExceptionCreateForm" class="adm-quick-form">
+                    <div class="adm-mini-grid">
+                      <input
+                        type="text"
+                        id="adminExcUsernameInput"
+                        required
+                        maxlength="32"
+                        placeholder="Username (login)..."
+                        autocomplete="off"
+                      />
+                      <input
+                        type="text"
+                        id="adminExcMcIgnInput"
+                        maxlength="32"
+                        placeholder="Minecraft IGN (optional)"
+                        autocomplete="off"
+                      />
+                    </div>
+                    <input
+                      type="password"
+                      id="adminExcPasswordInput"
+                      required
+                      minlength="4"
+                      maxlength="80"
+                      placeholder="Set account password..."
+                      autocomplete="new-password"
+                    />
+                    <button type="submit" class="btn btn-sm btn-primary adm-full-btn" id="adminExcCreateBtn">Create Exception Account</button>
+                  </form>
+
+                  <div class="adm-sublist-wrap">
+                    <div class="adm-sublist-label">Active Exception Accounts</div>
+                    <div id="adminExceptionAccountsList" class="admin-list"></div>
+                  </div>
+                </div>
+
                 <!-- Quick Block Player Card -->
                 <div class="adm-card">
                   <div class="adm-card-head">
@@ -1288,6 +1333,77 @@
     </section>
 
   </main>
+
+  
+  <!-- Unified Login Screen Modal -->
+  <div id="loginScreenBackdrop" class="admin-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="loginScreenTitle">
+    <div class="admin-modal-window login-screen-window">
+      <div class="admin-modal-topbar">
+        <div>
+          <h2 id="loginScreenTitle">Sign in to SummitShops</h2>
+          <p class="muted" style="font-size:0.8rem;">Choose your sign-in method to manage shops and listings</p>
+        </div>
+        <button type="button" class="btn btn-sm btn-ghost" id="closeLoginScreenBtn" aria-label="Close login screen">&times; Close</button>
+      </div>
+      <div class="admin-modal-body">
+        <div class="login-primary-block">
+          <button type="button" class="btn btn-discord login-discord-btn" id="loginModalDiscordBtn">
+            Sign in with Discord
+          </button>
+          <p class="field-hint" style="text-align:center;">Recommended for all server members with Discord.</p>
+        </div>
+
+        <div class="login-divider">
+          <span>or</span>
+        </div>
+
+        <div class="login-exception-section">
+          <button
+            type="button"
+            class="btn btn-sm btn-ghost login-exception-toggle"
+            id="toggleLoginExceptionBtn"
+            aria-expanded="false"
+            aria-controls="loginExceptionPanel"
+          >
+            <span>Login exception (Username &amp; Password)</span>
+            <span id="loginExceptionChevron" class="login-exc-chevron">&#9662;</span>
+          </button>
+
+          <div id="loginExceptionPanel" class="login-exception-panel hidden">
+            <p class="field-hint" style="margin-bottom:10px;">
+              For approved players without Discord using credentials created by a server admin.
+            </p>
+            <form id="exceptionLoginForm" class="form-stack">
+              <label>
+                Username
+                <input
+                  type="text"
+                  id="excLoginUsername"
+                  required
+                  maxlength="32"
+                  placeholder="Enter admin-issued username..."
+                  autocomplete="username"
+                />
+              </label>
+              <label>
+                Password
+                <input
+                  type="password"
+                  id="excLoginPassword"
+                  required
+                  maxlength="80"
+                  placeholder="Enter password..."
+                  autocomplete="current-password"
+                />
+              </label>
+              <p id="excLoginErrorMsg" class="login-error-text hidden" role="alert"></p>
+              <button type="submit" class="btn btn-primary" id="excLoginSubmitBtn">Sign In with Exception Account</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 

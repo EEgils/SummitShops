@@ -855,14 +855,14 @@ async function init() {
   }
 
   const { data: { session } } = await sb.auth.getSession();
-  currentUser = session?.user || null;
-  if (currentUser) {
+  currentUser = session?.user || getSavedExceptionSession() || null;
+  if (currentUser && !currentUser.is_exception_account) {
     await syncCurrentUserProfile();
   }
 
   sb.auth.onAuthStateChange(async (_event, session) => {
     const prevUserId = currentUser?.id || null;
-    const nextUser = session?.user || null;
+    const nextUser = session?.user || getSavedExceptionSession() || null;
     const nextUserId = nextUser?.id || null;
     currentUser = nextUser;
 
@@ -883,6 +883,330 @@ async function init() {
   await loadData();
 }
 
+
+const EXCEPTION_SESSION_STORAGE_KEY = "summitshops_exception_session_v1";
+const EXCEPTION_ACCOUNTS_LOCAL_KEY = "summitshops_exception_accounts_v1";
+let exceptionAccounts = [];
+
+async function hashExceptionPassword(rawPassword) {
+  const text = String(rawPassword || "");
+  if (window.crypto && window.crypto.subtle && typeof TextEncoder !== "undefined") {
+    const data = new TextEncoder().encode("summitshops_exc_v1:" + text);
+    const digest = await window.crypto.subtle.digest("SHA-256", data);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  }
+  return "plain:" + text;
+}
+
+function loadLocalExceptionAccounts() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(EXCEPTION_ACCOUNTS_LOCAL_KEY) || "[]");
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalExceptionAccounts(list) {
+  try {
+    localStorage.setItem(EXCEPTION_ACCOUNTS_LOCAL_KEY, JSON.stringify(list));
+  } catch {}
+}
+
+function getAllExceptionAccountsMerged() {
+  const byUser = new Map();
+  for (const row of loadLocalExceptionAccounts()) {
+    if (row && row.username) {
+      byUser.set(row.username.toLowerCase(), row);
+    }
+  }
+  for (const row of exceptionAccounts) {
+    if (row && row.username) {
+      byUser.set(row.username.toLowerCase(), row);
+    }
+  }
+  return Array.from(byUser.values());
+}
+
+function getSavedExceptionSession() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(EXCEPTION_SESSION_STORAGE_KEY) || "null");
+    if (raw && raw.id && raw.is_exception_account) return raw;
+  } catch {}
+  return null;
+}
+
+function openLoginScreen(expandException = false) {
+  const backdrop = document.getElementById("loginScreenBackdrop");
+  const errEl = document.getElementById("excLoginErrorMsg");
+  if (!backdrop) return;
+  if (errEl) {
+    errEl.textContent = "";
+    errEl.classList.add("hidden");
+  }
+  backdrop.classList.remove("hidden");
+  if (expandException) {
+    setLoginExceptionExpanded(true);
+    setTimeout(() => document.getElementById("excLoginUsername")?.focus(), 40);
+  }
+}
+
+function closeLoginScreen() {
+  document.getElementById("loginScreenBackdrop")?.classList.add("hidden");
+}
+
+function setLoginExceptionExpanded(expanded) {
+  const toggleBtn = document.getElementById("toggleLoginExceptionBtn");
+  const panel = document.getElementById("loginExceptionPanel");
+  if (!toggleBtn || !panel) return;
+  toggleBtn.setAttribute("aria-expanded", String(Boolean(expanded)));
+  panel.classList.toggle("hidden", !expanded);
+}
+
+async function loginWithExceptionAccount(rawUsername, rawPassword) {
+  const cleanUser = String(rawUsername || "").trim();
+  const cleanPass = String(rawPassword || "");
+  if (!cleanUser || !cleanPass) {
+    throw new Error("Enter both username and password.");
+  }
+
+  const passHash = await hashExceptionPassword(cleanPass);
+  let matched = null;
+
+  if (sb) {
+    try {
+      const { data, error } = await sb
+        .from("exception_accounts")
+        .select("*")
+        .ilike("username", cleanUser)
+        .limit(1);
+      if (!error && Array.isArray(data) && data.length > 0) {
+        if (data[0].password_hash === passHash) {
+          matched = data[0];
+        } else {
+          throw new Error("Invalid username or password.");
+        }
+      }
+    } catch (err) {
+      if (err && err.message === "Invalid username or password.") throw err;
+    }
+  }
+
+  if (!matched) {
+    const localMatch = getAllExceptionAccountsMerged().find(
+      (a) => String(a.username || "").toLowerCase() === cleanUser.toLowerCase()
+    );
+    if (!localMatch || localMatch.password_hash !== passHash) {
+      throw new Error("Invalid username or password.");
+    }
+    matched = localMatch;
+  }
+
+  const stableId = matched.id || "exc-" + cleanUser.toLowerCase().replace(/[^a-z0-9_-]+/g, "_");
+  const displayName = String(matched.mc_username || matched.username || cleanUser).trim();
+
+  const sessionUser = {
+    id: stableId,
+    is_exception_account: true,
+    exception_username: matched.username || cleanUser,
+    mc_username: displayName,
+    user_metadata: {
+      full_name: displayName,
+      name: displayName,
+      user_name: matched.username || cleanUser,
+      avatar_url: "https://cdn.discordapp.com/embed/avatars/2.png"
+    }
+  };
+
+  try {
+    localStorage.setItem(EXCEPTION_SESSION_STORAGE_KEY, JSON.stringify(sessionUser));
+    if (matched.mc_username) {
+      localStorage.setItem(`summitshops_mc_ign_${stableId}`, matched.mc_username);
+    }
+  } catch {}
+
+  currentUser = sessionUser;
+  closeLoginScreen();
+  renderAuthControls();
+  renderProfilePage();
+  renderAdminPage();
+  syncMapData();
+  showToast(`Signed in as ${displayName}`);
+}
+
+async function createAdminExceptionAccount(rawUsername, rawPassword, rawMcIgn = "") {
+  if (!isAdmin()) return;
+  const cleanUser = String(rawUsername || "").trim();
+  const cleanPass = String(rawPassword || "");
+  const cleanIgn = String(rawMcIgn || "").trim();
+
+  if (!cleanUser) return showToast("Enter a username for the exception account.");
+  if (cleanPass.length < 4) return showToast("Password must be at least 4 characters.");
+
+  const existing = getAllExceptionAccountsMerged().some(
+    (a) => String(a.username || "").toLowerCase() === cleanUser.toLowerCase()
+  );
+  if (existing) {
+    return showToast(`Username "${cleanUser}" already exists.`);
+  }
+
+  const passHash = await hashExceptionPassword(cleanPass);
+  const stableId = "exc-" + cleanUser.toLowerCase().replace(/[^a-z0-9_-]+/g, "_");
+  const record = {
+    id: stableId,
+    username: cleanUser,
+    password_hash: passHash,
+    mc_username: cleanIgn || cleanUser,
+    created_by: getDiscordHandles()[0] || currentUser?.id || "admin",
+    created_at: new Date().toISOString()
+  };
+
+  let dbSaved = false;
+  if (sb) {
+    const { data, error } = await sb
+      .from("exception_accounts")
+      .insert({
+        id: record.id,
+        username: record.username,
+        password_hash: record.password_hash,
+        mc_username: record.mc_username,
+        created_by: record.created_by
+      })
+      .select()
+      .single();
+    if (!error && data) {
+      dbSaved = true;
+      exceptionAccounts = [data, ...exceptionAccounts.filter((x) => x.id !== data.id)];
+    }
+  }
+
+  const nextLocal = [record, ...loadLocalExceptionAccounts().filter((x) => x.username.toLowerCase() !== cleanUser.toLowerCase())];
+  saveLocalExceptionAccounts(nextLocal);
+
+  renderAdminPage();
+  showToast(
+    dbSaved
+      ? `Created exception account "${cleanUser}".`
+      : `Created exception account "${cleanUser}" (saved locally; run SQL for cross-device sync).`
+  );
+}
+
+async function resetAdminExceptionPassword(accountId, usernameLabel) {
+  if (!isAdmin() || !accountId) return;
+  const nextPass = prompt(`Enter a new password for "${usernameLabel}" (min 4 characters):`);
+  if (nextPass === null) return;
+  if (nextPass.trim().length < 4) {
+    return showToast("Password must be at least 4 characters.");
+  }
+
+  const passHash = await hashExceptionPassword(nextPass.trim());
+  if (sb) {
+    try {
+      await sb.from("exception_accounts").update({ password_hash: passHash }).eq("id", accountId);
+    } catch {}
+  }
+
+  exceptionAccounts = exceptionAccounts.map((a) =>
+    a.id === accountId ? { ...a, password_hash: passHash } : a
+  );
+  const nextLocal = loadLocalExceptionAccounts().map((a) =>
+    a.id === accountId || a.username.toLowerCase() === String(usernameLabel).toLowerCase()
+      ? { ...a, password_hash: passHash }
+      : a
+  );
+  saveLocalExceptionAccounts(nextLocal);
+  showToast(`Updated password for "${usernameLabel}".`);
+}
+
+async function deleteAdminExceptionAccount(accountId, usernameLabel) {
+  if (!isAdmin() || !accountId) return;
+  if (!confirm(`Delete exception account "${usernameLabel}"? They will no longer be able to sign in.`)) return;
+
+  if (sb) {
+    try {
+      await sb.from("exception_accounts").delete().eq("id", accountId);
+    } catch {}
+  }
+
+  exceptionAccounts = exceptionAccounts.filter((a) => a.id !== accountId);
+  const nextLocal = loadLocalExceptionAccounts().filter(
+    (a) => a.id !== accountId && a.username.toLowerCase() !== String(usernameLabel).toLowerCase()
+  );
+  saveLocalExceptionAccounts(nextLocal);
+  renderAdminPage();
+  showToast(`Deleted exception account "${usernameLabel}".`);
+}
+
+document.getElementById("closeLoginScreenBtn")?.addEventListener("click", closeLoginScreen);
+document.getElementById("loginScreenBackdrop")?.addEventListener("mousedown", (e) => {
+  if (e.target.id === "loginScreenBackdrop") closeLoginScreen();
+});
+document.getElementById("loginModalDiscordBtn")?.addEventListener("click", () => {
+  closeLoginScreen();
+  signInWithDiscord();
+});
+document.getElementById("toggleLoginExceptionBtn")?.addEventListener("click", () => {
+  const toggleBtn = document.getElementById("toggleLoginExceptionBtn");
+  const isExpanded = toggleBtn?.getAttribute("aria-expanded") === "true";
+  setLoginExceptionExpanded(!isExpanded);
+  if (!isExpanded) {
+    setTimeout(() => document.getElementById("excLoginUsername")?.focus(), 40);
+  }
+});
+document.getElementById("exceptionLoginForm")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const errEl = document.getElementById("excLoginErrorMsg");
+  const submitBtn = document.getElementById("excLoginSubmitBtn");
+  if (errEl) {
+    errEl.textContent = "";
+    errEl.classList.add("hidden");
+  }
+  if (submitBtn) submitBtn.disabled = true;
+  try {
+    await loginWithExceptionAccount(
+      document.getElementById("excLoginUsername")?.value,
+      document.getElementById("excLoginPassword")?.value
+    );
+    const passInput = document.getElementById("excLoginPassword");
+    if (passInput) passInput.value = "";
+  } catch (err) {
+    if (errEl) {
+      errEl.textContent = err?.message || "Invalid credentials.";
+      errEl.classList.remove("hidden");
+    }
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
+  }
+});
+
+document.getElementById("adminExceptionCreateForm")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const userEl = document.getElementById("adminExcUsernameInput");
+  const ignEl = document.getElementById("adminExcMcIgnInput");
+  const passEl = document.getElementById("adminExcPasswordInput");
+  const btnEl = document.getElementById("adminExcCreateBtn");
+  if (btnEl) btnEl.disabled = true;
+  await createAdminExceptionAccount(userEl?.value, passEl?.value, ignEl?.value);
+  if (btnEl) btnEl.disabled = false;
+  if (userEl) userEl.value = "";
+  if (ignEl) ignEl.value = "";
+  if (passEl) passEl.value = "";
+});
+
+document.getElementById("adminExceptionAccountsList")?.addEventListener("click", async (e) => {
+  const resetBtn = e.target.closest("[data-reset-exc-id]");
+  if (resetBtn) {
+    await resetAdminExceptionPassword(resetBtn.dataset.resetExcId, resetBtn.dataset.resetExcUser || "");
+    return;
+  }
+  const delBtn = e.target.closest("[data-delete-exc-id]");
+  if (delBtn) {
+    await deleteAdminExceptionAccount(delBtn.dataset.deleteExcId, delBtn.dataset.deleteExcUser || "");
+  }
+});
+
 async function signInWithDiscord() {
   if (!isConfigured) return showToast("Configure Supabase in config.js first.");
   const redirectUrl = window.location.origin + window.location.pathname;
@@ -894,8 +1218,10 @@ async function signInWithDiscord() {
 }
 
 async function signOut() {
-  if (!sb) return;
-  await sb.auth.signOut();
+  try { localStorage.removeItem(EXCEPTION_SESSION_STORAGE_KEY); } catch {}
+  if (sb && currentUser && !currentUser.is_exception_account) {
+    await sb.auth.signOut();
+  }
   currentUser = null;
   selectedProfileShopId = null;
   selectedAdminShopId = null;
@@ -911,9 +1237,9 @@ function renderAuthControls() {
     navProfileLink.classList.add("hidden");
     navAdminLink.classList.add("hidden");
     authControlsEl.innerHTML = `
-      <button class="btn btn-discord btn-sm" id="discordLoginBtn">Sign in with Discord</button>
+      <button class="btn btn-primary btn-sm" id="openLoginScreenBtn">Sign In</button>
     `;
-    document.getElementById("discordLoginBtn").addEventListener("click", signInWithDiscord);
+    document.getElementById("openLoginScreenBtn").addEventListener("click", () => openLoginScreen(false));
     return;
   }
 
@@ -940,9 +1266,10 @@ async function loadData() {
     queries.push(sb.from("blocked_users").select("*").order("created_at", { ascending: false }));
     queries.push(sb.from("admin_users").select("*").order("created_at", { ascending: false }));
     queries.push(sb.from("profiles").select("*").order("last_seen_at", { ascending: false }));
+    queries.push(sb.from("exception_accounts").select("*").order("created_at", { ascending: false }));
   }
 
-  const [shopsRes, itemsRes, blockedRes, adminsRes, profilesRes] = await Promise.all(queries);
+  const [shopsRes, itemsRes, blockedRes, adminsRes, profilesRes, excRes] = await Promise.all(queries);
 
   if (shopsRes.error) showToast("Error loading shops: " + shopsRes.error.message);
   else allShops = shopsRes.data || [];
@@ -966,6 +1293,12 @@ async function loadData() {
     allProfiles = profilesRes.data || [];
   } else if (!currentUser) {
     allProfiles = [];
+  }
+
+  if (excRes && !excRes.error) {
+    exceptionAccounts = excRes.data || [];
+  } else if (!currentUser) {
+    exceptionAccounts = [];
   }
 
   renderAuthControls();
@@ -2192,6 +2525,31 @@ function renderAdminPage() {
       .join("");
   }
 
+  const excListEl = document.getElementById("adminExceptionAccountsList");
+  if (excListEl) {
+    const mergedExc = getAllExceptionAccountsMerged();
+    if (!mergedExc.length) {
+      excListEl.innerHTML = `<p class="muted" style="font-size:0.82rem;">No exception accounts created yet.</p>`;
+    } else {
+      excListEl.innerHTML = mergedExc
+        .map(
+          (acc) => `
+          <div class="admin-row">
+            <div class="admin-row-meta">
+              <strong>${escapeHtml(acc.username)} <span class="status-tag status-open">Exception</span></strong>
+              <span>IGN: ${escapeHtml(acc.mc_username || acc.username)} · ID: ${escapeHtml(acc.id)}</span>
+            </div>
+            <div class="admin-row-actions">
+              <button type="button" class="btn btn-sm btn-ghost" data-reset-exc-id="${escapeHtml(acc.id)}" data-reset-exc-user="${escapeHtml(acc.username)}">Reset Password</button>
+              <button type="button" class="btn btn-sm btn-danger" data-delete-exc-id="${escapeHtml(acc.id)}" data-delete-exc-user="${escapeHtml(acc.username)}">Delete</button>
+            </div>
+          </div>
+        `
+        )
+        .join("");
+    }
+  }
+
   renderAdminTextureMonitor();
   renderAdminStaffQueue();
 
@@ -2867,6 +3225,7 @@ document.getElementById("adminShopEditorBackdrop")?.addEventListener("mousedown"
 });
 
 document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { closeLoginScreen(); }
   if (e.key === "Escape" && selectedAdminShopId) {
     const backdrop = document.getElementById("adminShopEditorBackdrop");
     if (backdrop && !backdrop.classList.contains("hidden")) {
@@ -3505,7 +3864,7 @@ document.addEventListener("click", (e) => {
   }
 });
 
-profileLoginBtn.addEventListener("click", signInWithDiscord);
+profileLoginBtn.addEventListener("click", () => openLoginScreen(false));
 profileSignOutBtn.addEventListener("click", signOut);
 
 if (profileIgnForm) {
