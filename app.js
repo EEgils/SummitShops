@@ -1089,7 +1089,7 @@ function applyStaggerIndices() {
   for (const sel of selectors) {
     const nodes = document.querySelectorAll(sel);
     nodes.forEach((node, idx) => {
-      node.style.setProperty("--stagger-idx", String(Math.min(idx, 10)));
+      node.style.setProperty("--stagger-idx", idx < 12 ? String(Math.min(idx, 8)) : "0");
     });
   }
 }

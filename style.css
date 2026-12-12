@@ -4115,7 +4115,7 @@ body {
     radial-gradient(rgba(255, 255, 255, 0.075) 1.25px, transparent 1.25px);
   background-size: 100% 100%, 100% 100%, 22px 22px;
   background-position: 0 0, 0 0, 11px 11px;
-  background-attachment: fixed;
+  background-attachment: scroll;
 }
 
 .page-shell {
@@ -4419,4 +4419,22 @@ body {
   .section-header:hover .text-link {
     transform: none;
   }
+}
+
+
+/* Performance optimization: keep scrolling & large item lists snappy */
+.page-view:not(.hidden) {
+  animation-duration: 140ms;
+}
+
+.item-grid > .card,
+.shop-grid > .card,
+.manage-items-list > .manage-item-row,
+.adm-player-list > .admin-player-card,
+.adm-monitor-list > .adm-monitor-row {
+  animation-duration: 150ms;
+}
+
+.card {
+  will-change: auto;
 }
