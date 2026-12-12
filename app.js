@@ -724,13 +724,57 @@ function openShopStock(shopId) {
   navigate("browse");
 }
 
+let pendingMapFocusShopId = null;
+
+function applyPendingMapFocus() {
+  if (!pendingMapFocusShopId || !window.SummitMap) return;
+  const targetId = pendingMapFocusShopId;
+  const overlay = document.getElementById("mapLoadingOverlay");
+  const isStillLoading = overlay && !overlay.classList.contains("hidden");
+  syncMapData();
+  window.SummitMap.focusShop(targetId);
+  if (!isStillLoading) {
+    pendingMapFocusShopId = null;
+  }
+}
+
 function locateShopOnMap(shopId) {
+  pendingMapFocusShopId = shopId;
   navigate("map");
   if (window.SummitMap) {
     syncMapData();
     window.SummitMap.focusShop(shopId);
+    const overlay = document.getElementById("mapLoadingOverlay");
+    const isStillLoading = overlay && !overlay.classList.contains("hidden");
+    if (!isStillLoading) {
+      pendingMapFocusShopId = null;
+    } else {
+      setTimeout(() => applyPendingMapFocus(), 250);
+      setTimeout(() => applyPendingMapFocus(), 800);
+      setTimeout(() => {
+        applyPendingMapFocus();
+        pendingMapFocusShopId = null;
+      }, 1800);
+    }
   }
 }
+
+(function initMapLoadFocusObserver() {
+  const overlay = document.getElementById("mapLoadingOverlay");
+  if (!overlay || typeof MutationObserver === "undefined") return;
+  const observer = new MutationObserver(() => {
+    if (overlay.classList.contains("hidden") && pendingMapFocusShopId) {
+      setTimeout(() => {
+        if (pendingMapFocusShopId && window.SummitMap) {
+          syncMapData();
+          window.SummitMap.focusShop(pendingMapFocusShopId);
+          pendingMapFocusShopId = null;
+        }
+      }, 80);
+    }
+  });
+  observer.observe(overlay, { attributes: true, attributeFilter: ["class"] });
+})();
 
 async function syncCurrentUserProfile() {
   if (!sb || !currentUser) return;
