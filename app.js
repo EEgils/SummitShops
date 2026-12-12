@@ -1181,6 +1181,69 @@ document.getElementById("exceptionLoginForm")?.addEventListener("submit", async 
   }
 });
 
+
+function generateExceptionPassword(length = 12) {
+  const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const lower = "abcdefghijkmnopqrstuvwxyz";
+  const digits = "23456789";
+  const symbols = "!@#$%&*-_";
+  const all = upper + lower + digits + symbols;
+
+  const pick = (charset, randVal) => charset[randVal % charset.length];
+  const bytes = new Uint32Array(Math.max(8, length));
+  if (window.crypto && window.crypto.getRandomValues) {
+    window.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = Math.floor(Math.random() * 0xffffffff);
+    }
+  }
+
+  // Guarantee at least 1 uppercase, 1 lowercase, 1 digit, and 1 symbol
+  const chars = [
+    pick(upper, bytes[0]),
+    pick(lower, bytes[1]),
+    pick(digits, bytes[2]),
+    pick(symbols, bytes[3])
+  ];
+  for (let i = 4; i < bytes.length; i++) {
+    chars.push(pick(all, bytes[i]));
+  }
+
+  // Fisher-Yates shuffle
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = bytes[i] % (i + 1);
+    const tmp = chars[i];
+    chars[i] = chars[j];
+    chars[j] = tmp;
+  }
+  return chars.join("");
+}
+
+document.getElementById("adminExcGenPassBtn")?.addEventListener("click", () => {
+  const passEl = document.getElementById("adminExcPasswordInput");
+  if (!passEl) return;
+  const generated = generateExceptionPassword(12);
+  passEl.value = generated;
+  passEl.focus();
+  passEl.select();
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(generated).then(
+      () => showToast(`Generated & copied password: ${generated}`),
+      () => showToast(`Generated password: ${generated}`)
+    );
+  } else {
+    showToast(`Generated password: ${generated}`);
+  }
+});
+
+document.getElementById("adminExcCopyPassBtn")?.addEventListener("click", () => {
+  const passEl = document.getElementById("adminExcPasswordInput");
+  const val = String(passEl?.value || "").trim();
+  if (!val) return showToast("Nothing to copy — enter or generate a password first.");
+  copyText(val);
+});
+
 document.getElementById("adminExceptionCreateForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   const userEl = document.getElementById("adminExcUsernameInput");

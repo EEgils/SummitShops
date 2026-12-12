@@ -4444,20 +4444,47 @@ body {
    UNIFIED LOGIN SCREEN & ADMIN EXCEPTION ACCOUNTS
    ============================================================ */
 
+html {
+  color-scheme: dark;
+}
+
 input[type="password"] {
   width: 100%;
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
   color: var(--text);
   padding: 9px 12px;
   border-radius: var(--radius-control);
   font-size: 0.9rem;
   font-family: inherit;
+  appearance: none;
+  -webkit-appearance: none;
 }
 
 input[type="password"]:focus {
   outline: none;
-  border-color: var(--border-strong);
+  border-color: var(--accent);
+}
+
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--text) !important;
+  -webkit-box-shadow: 0 0 0 1000px var(--bg) inset !important;
+  box-shadow: 0 0 0 1000px var(--bg) inset !important;
+  border-color: var(--border-strong) !important;
+  transition: background-color 9999s ease-out 0s;
+}
+
+#page-admin .adm-quick-form input[type="text"],
+#page-admin .adm-quick-form input[type="password"] {
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+#page-admin .adm-quick-form input[type="text"]:focus,
+#page-admin .adm-quick-form input[type="password"]:focus {
+  border-color: var(--accent);
 }
 
 .login-screen-window {
@@ -4532,4 +4559,23 @@ input[type="password"]:focus {
   input[type="password"] {
     font-size: 16px;
   }
+}
+
+
+.exc-password-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.exc-password-row input {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--mono);
+  font-size: 0.86rem;
+}
+
+.exc-password-row .btn {
+  flex-shrink: 0;
+  height: 38px;
 }

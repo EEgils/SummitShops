@@ -920,15 +920,19 @@
                         autocomplete="off"
                       />
                     </div>
-                    <input
-                      type="password"
-                      id="adminExcPasswordInput"
-                      required
-                      minlength="4"
-                      maxlength="80"
-                      placeholder="Set account password..."
-                      autocomplete="new-password"
-                    />
+                    <div class="exc-password-row">
+                      <input
+                        type="text"
+                        id="adminExcPasswordInput"
+                        required
+                        minlength="4"
+                        maxlength="80"
+                        placeholder="Set or generate password..."
+                        autocomplete="off"
+                      />
+                      <button type="button" class="btn btn-sm btn-ghost" id="adminExcGenPassBtn" title="Generate a strong password">Generate</button>
+                      <button type="button" class="btn btn-sm btn-ghost" id="adminExcCopyPassBtn" title="Copy password to clipboard">Copy</button>
+                    </div>
                     <button type="submit" class="btn btn-sm btn-primary adm-full-btn" id="adminExcCreateBtn">Create Exception Account</button>
                   </form>
 
