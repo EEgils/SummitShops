@@ -1213,15 +1213,37 @@ document.getElementById("exceptionLoginForm")?.addEventListener("submit", async 
 });
 
 
-function generateExceptionPassword(length = 12) {
-  const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-  const lower = "abcdefghijkmnopqrstuvwxyz";
-  const digits = "23456789";
-  const symbols = "!@#$%&*-_";
-  const all = upper + lower + digits + symbols;
+function generateExceptionPassword(wordCount = 3) {
+  const words = [
+    "amber", "anvil", "apple", "arrow", "atlas", "badge", "bailey", "baker", "balsa", "banjo",
+    "barge", "basalt", "beacon", "beech", "berry", "birch", "blade", "bluff", "boar", "boulder",
+    "bramble", "brass", "breeze", "brick", "brook", "brush", "buckle", "cabin", "cairn", "camel",
+    "candle", "canyon", "cape", "caravan", "cargo", "cedar", "chalk", "chimney", "cinder", "citadel",
+    "cliff", "clover", "cobalt", "cobble", "coin", "compass", "copper", "coral", "cottage", "crag",
+    "crane", "creek", "crest", "crimson", "crow", "crystal", "dagger", "dawn", "delta", "dew",
+    "dusk", "eagle", "ember", "falcon", "fern", "finch", "flint", "fjord", "flame", "flax",
+    "forge", "fox", "frost", "garnet", "gate", "glacier", "glen", "gold", "granite", "grove",
+    "harbor", "harvest", "hawk", "hazel", "hearth", "heather", "helm", "heron", "hill", "hollow",
+    "honey", "horizon", "horn", "hound", "iron", "island", "ivory", "jade", "jasper", "kelp",
+    "kettle", "king", "kite", "knoll", "lantern", "larch", "lark", " laurel", "ledge", "lichen",
+    "lighthouse", "lilac", "linen", "lynx", "maple", "marble", "marsh", "meadow", "mesa", "mill",
+    "mist", "monolith", "moon", "moss", "moth", "mount", "needle", "nest", "night", "oak",
+    "obsidian", "ochre", "olive", "onyx", "opal", "orchard", "ore", "osprey", "otter", "owl",
+    "oxbow", "palisade", "palm", "pebble", "pelican", "pendant", "pine", "plaza", "plum", "pond",
+    "poplar", "port", "prairie", "prism", "quartz", "quest", "quill", "quiver", "raven", "reed",
+    "reef", "ridge", "river", "robin", "rock", "rowan", "ruby", "ruin", "rust", "sage",
+    "sail", "salt", "sand", "sapphire", "scale", "scarp", "scout", "scroll", "sea", "seed",
+    "shade", "shale", "shard", "sheaf", "shell", "shield", "shore", "silver", "slate", "sleet",
+    "smoke", "snow", "solar", "sparrow", "spire", "spruce", "stag", "star", "steel", "steppe",
+    "stone", "storm", "stream", "summit", "sun", "swallow", "swan", "swift", "talon", "tamarack",
+    "terrace", "thistle", "thorn", "thrush", "tide", "timber", "torch", "torrent", "tower", "trail",
+    "tundra", "turret", "vale", "valley", "vault", "velvet", "vine", "viper", "walnut", "watch",
+    "water", "wave", "weir", "wheat", "wharf", "willow", "wind", "wolf", "wood", "wren",
+    "yard", "zenith", "zephyr", "zinc"
+  ].map((w) => w.trim()).filter(Boolean);
 
-  const pick = (charset, randVal) => charset[randVal % charset.length];
-  const bytes = new Uint32Array(Math.max(8, length));
+  const count = Math.max(2, Math.min(5, Number(wordCount) || 3));
+  const bytes = new Uint32Array(count + 1);
   if (window.crypto && window.crypto.getRandomValues) {
     window.crypto.getRandomValues(bytes);
   } else {
@@ -1230,25 +1252,21 @@ function generateExceptionPassword(length = 12) {
     }
   }
 
-  // Guarantee at least 1 uppercase, 1 lowercase, 1 digit, and 1 symbol
-  const chars = [
-    pick(upper, bytes[0]),
-    pick(lower, bytes[1]),
-    pick(digits, bytes[2]),
-    pick(symbols, bytes[3])
-  ];
-  for (let i = 4; i < bytes.length; i++) {
-    chars.push(pick(all, bytes[i]));
+  const picked = [];
+  const used = new Set();
+  for (let i = 0; i < count; i++) {
+    let idx = bytes[i] % words.length;
+    let guard = 0;
+    while (used.has(idx) && guard < words.length) {
+      idx = (idx + 1) % words.length;
+      guard += 1;
+    }
+    used.add(idx);
+    picked.push(words[idx]);
   }
 
-  // Fisher-Yates shuffle
-  for (let i = chars.length - 1; i > 0; i--) {
-    const j = bytes[i] % (i + 1);
-    const tmp = chars[i];
-    chars[i] = chars[j];
-    chars[j] = tmp;
-  }
-  return chars.join("");
+  const numSuffix = (bytes[count] % 90) + 10;
+  return `${picked.join("-")}-${numSuffix}`;
 }
 
 document.addEventListener("click", (e) => {
@@ -1257,7 +1275,7 @@ document.addEventListener("click", (e) => {
     e.preventDefault();
     const passEl = document.getElementById("adminExcPasswordInput");
     if (!passEl) return;
-    const generated = generateExceptionPassword(12);
+    const generated = generateExceptionPassword(3);
     passEl.value = generated;
     passEl.dispatchEvent(new Event("input", { bubbles: true }));
     passEl.focus();
@@ -1313,7 +1331,7 @@ document.getElementById("adminExcResetCancelBtn")?.addEventListener("click", clo
 document.getElementById("adminExcResetGenBtn")?.addEventListener("click", () => {
   const inputEl = document.getElementById("adminExcResetNewPassInput");
   if (!inputEl) return;
-  const generated = generateExceptionPassword(12);
+  const generated = generateExceptionPassword(3);
   inputEl.value = generated;
   inputEl.focus();
   inputEl.select();
