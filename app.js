@@ -1166,6 +1166,11 @@ function renderBrowsePage() {
   });
 
   browseCountEl.textContent = `${filtered.length} item${filtered.length === 1 ? "" : "s"}`;
+  const resetMarketBtn = document.getElementById("resetMarketFiltersBtn");
+  if (resetMarketBtn) {
+    const hasActiveFilters = Boolean(query || activeShopFilterId || cat !== "all" || stock !== "all" || sort !== "newest");
+    resetMarketBtn.classList.toggle("hidden", !hasActiveFilters);
+  }
 
   if (!filtered.length) {
     itemsGridEl.innerHTML = "";
@@ -1338,6 +1343,42 @@ function clearNewShopDraft() {
   }
 }
 
+
+function updateShopReadinessUI() {
+  const fillEl = document.getElementById("shopReadinessFill");
+  const textEl = document.getElementById("shopReadinessText");
+  if (!fillEl || !textEl) return;
+
+  const shopId = editShopId?.value || "";
+  const existingShop = shopId ? allShops.find((s) => s.id === shopId) : null;
+  const hasBasics = Boolean((inputShopName?.value || "").trim() && (inputMcUsername?.value || "").trim());
+  const hasCoords = Boolean((inputCoordX?.value || "").trim() !== "" && (inputCoordZ?.value || "").trim() !== "");
+  const hasPin = Boolean(existingShop && hasMapPin(existingShop));
+  const itemCount = shopId ? allItems.filter((i) => i.shop_id === shopId).length : 0;
+
+  let score = 0;
+  if (hasBasics) score += 1;
+  if (hasCoords) score += 1;
+  if (hasPin) score += 1;
+  if (itemCount > 0) score += 1;
+
+  const pct = Math.max(15, score * 25);
+  fillEl.style.width = `${pct}%`;
+  fillEl.classList.toggle("is-complete", score === 4);
+
+  if (!shopId) {
+    textEl.textContent = hasBasics && hasCoords ? "Ready to save shop" : "Step 1/4: Enter shop name & coordinates";
+  } else if (score === 4) {
+    textEl.textContent = `Complete · 3D pinned & ${itemCount} item${itemCount === 1 ? "" : "s"} live`;
+  } else if (!hasPin) {
+    textEl.textContent = `Step 3/4: Drop a 3D map pin (${score}/4)`;
+  } else if (itemCount === 0) {
+    textEl.textContent = `Step 4/4: Add your first item (${score}/4)`;
+  } else {
+    textEl.textContent = `Setup ${score}/4 complete`;
+  }
+}
+
 function renderShopPreview() {
   if (!shopLivePreviewEl) return;
   const existingShop = editShopId.value ? allShops.find((s) => s.id === editShopId.value) : null;
@@ -1356,6 +1397,7 @@ function renderShopPreview() {
     map_z: existingShop?.map_z ?? null
   };
   shopLivePreviewEl.innerHTML = shopCardHtml(draftShop, true);
+  updateShopReadinessUI();
 }
 
 function populateShopWorkspace(myShops, publicHalls = []) {
@@ -5699,6 +5741,36 @@ document.getElementById("admMissingIconList")?.addEventListener("click", async (
   renderBrowsePage();
   if (selectedAdminShopId) {
     renderAdminShopStockList(selectedAdminShopId);
+  }
+});
+
+
+document.getElementById("resetMarketFiltersBtn")?.addEventListener("click", () => {
+  searchInput.value = "";
+  categoryFilter.value = "all";
+  stockFilter.value = "all";
+  sortFilter.value = "newest";
+  activeShopFilterId = null;
+  activeShopFilterBar.classList.add("hidden");
+  renderBrowsePage();
+});
+
+// Active User Shortcut: Press `/` anywhere outside an input to focus the active page search
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+  const tag = (document.activeElement?.tagName || "").toLowerCase();
+  if (tag === "input" || tag === "textarea" || tag === "select" || document.activeElement?.isContentEditable) return;
+  const route = (window.location.hash.replace("#", "") || "home");
+  const targetInput =
+    route === "browse" ? searchInput :
+    route === "shops" ? shopSearchInput :
+    route === "map" ? document.getElementById("mapSearchInput") :
+    route === "admin" ? adminUserSearch :
+    homeSearchInput;
+  if (targetInput && !targetInput.closest(".hidden")) {
+    e.preventDefault();
+    targetInput.focus();
+    targetInput.select();
   }
 });
 

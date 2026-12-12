@@ -72,7 +72,7 @@
           <input
             type="text"
             id="homeSearchInput"
-            placeholder="Search for mending, shulker boxes, rockets, plot, or player..."
+            placeholder="Search mending, shulker boxes, rockets, plot, or player... (Press /)"
             autocomplete="off"
           />
           <button type="submit" class="btn btn-primary">Search</button>
@@ -160,6 +160,7 @@
             <option value="price_desc">Price: High to Low</option>
             <option value="name_asc">Name: A-Z</option>
           </select>
+          <button type="button" id="resetMarketFiltersBtn" class="btn btn-sm btn-ghost hidden" title="Clear search and filters">Reset</button>
         </div>
       </div>
 
@@ -355,7 +356,13 @@
             <!-- Create / Edit Shop Form -->
             <div id="shopEditorPanel" class="panel">
               <div class="panel-header">
-                <h2 id="shopFormTitle">Create a Shop</h2>
+                <div>
+                  <h2 id="shopFormTitle">Create a Shop</h2>
+                  <div id="shopReadinessBar" class="readiness-strip" aria-label="Shop setup progress">
+                    <div class="readiness-track"><div id="shopReadinessFill" class="readiness-fill" style="width: 25%;"></div></div>
+                    <span id="shopReadinessText" class="readiness-label">Step 1/4: Shop basics</span>
+                  </div>
+                </div>
                 <button type="button" id="deleteShopBtn" class="btn btn-sm btn-danger hidden">Delete Shop</button>
               </div>
 
