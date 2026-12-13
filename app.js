@@ -4995,47 +4995,52 @@ function handleItemIconLoad(img) {
 
 
 
+const POTION_EFFECT_TEXTURE_SLUGS = {
+  "fire resistance": "fire_resistance",
+  "healing": "instant_health",
+  "instant health": "instant_health",
+  "regeneration": "regeneration",
+  "swiftness": "speed",
+  "speed": "speed",
+  "strength": "strength",
+  "night vision": "night_vision",
+  "invisibility": "invisibility",
+  "water breathing": "water_breathing",
+  "leaping": "jump_boost",
+  "jump boost": "jump_boost",
+  "slow falling": "slow_falling",
+  "turtle master": "resistance",
+  "poison": "poison",
+  "harming": "instant_damage",
+  "instant damage": "instant_damage",
+  "weakness": "weakness",
+  "slowness": "slowness",
+  "luck": "luck",
+  "decay": "wither",
+  "wind charging": "wind_charged",
+  "weaving": "weaving",
+  "oozing": "oozing",
+  "infested": "infested"
+};
+
 function getSeparatePotionIconUrls(itemName, category = "", potionInfo = null) {
   const clean = String(itemName || "").trim().toLowerCase().replace(/\s+/g, " ");
   if (!clean && !potionInfo) return [];
 
-  const effSlug = potionInfo?.effect
-    ? String(potionInfo.effect).trim().toLowerCase().replace(/[^a-z0-9]+/g, "_")
-    : "";
-  const prefix = potionInfo?.isLingering
-    ? "lingering_potion_of"
-    : potionInfo?.isSplash
-      ? "splash_potion_of"
-      : "potion_of";
+  const rawEff = String(potionInfo?.effect || "").trim().toLowerCase();
+  const mappedEffectSlug =
+    POTION_EFFECT_TEXTURE_SLUGS[rawEff] ||
+    (rawEff ? rawEff.replace(/[^a-z0-9]+/g, "_") : "");
 
-  const slugs = Array.from(
-    new Set(
-      [
-        effSlug ? `${prefix}_${effSlug}` : "",
-        effSlug ? `potion_of_${effSlug}` : "",
-        effSlug ? `${effSlug}_potion` : "",
-        effSlug
-      ].filter(Boolean)
-    )
-  );
-
-  const potionApiBases = [
-    "https://api.minecraftitems.xyz/api/item",
-    "https://cdn.jsdelivr.net/gh/Krutoy242/mc-icons@master/i"
-  ];
   const effectSpriteBases = [
     `${MC_ASSETS_26_4_BASE}/mob_effect`,
     `${MC_ASSETS_26_3_BASE}/mob_effect`
   ];
 
   const urls = [];
-  for (const slg of slugs) {
-    urls.push(`${potionApiBases[0]}/${encodeURIComponent(slg)}`);
-    urls.push(`${potionApiBases[1]}/${encodeURIComponent(slg)}.png`);
-  }
-  if (effSlug) {
+  if (mappedEffectSlug) {
     for (const base of effectSpriteBases) {
-      urls.push(`${base}/${encodeURIComponent(effSlug)}.png`);
+      urls.push(`${base}/${encodeURIComponent(mappedEffectSlug)}.png`);
     }
   }
   return urls;
