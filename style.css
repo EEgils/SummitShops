@@ -4747,3 +4747,22 @@ input:-webkit-autofill:focus {
 .adm-editor-grid {
   padding-bottom: 48px !important;
 }
+
+
+@media (min-width: 901px) {
+  .admin-modal-window.adm-editor-modal .admin-modal-body.adm-editor-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.25fr);
+    gap: 16px;
+    padding: 18px 20px 24px;
+    overflow: hidden;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .admin-modal-window.adm-editor-modal .adm-editor-col {
+    max-height: 100%;
+    overflow-y: auto;
+    padding-bottom: 48px;
+  }
+}

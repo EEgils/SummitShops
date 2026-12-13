@@ -2518,6 +2518,16 @@ function itemHasKnownIconCandidate(item) {
     .replace(/^_+|_+$/g, "");
 
   const variants = new Set([normalizedSlug]);
+
+  const blockOfMatch = normalizedSlug.match(/^blocks?_of_(.+)$/);
+  if (blockOfMatch) {
+    let mat = blockOfMatch[1];
+    if (mat.endsWith("s") && mat.length > 3 && !mat.endsWith("glass") && !mat.endsWith("grass")) {
+      mat = mat.slice(0, -1);
+    }
+    variants.add(`${mat}_block`);
+  }
+
   if (normalizedSlug.endsWith("ches") || normalizedSlug.endsWith("shes") || normalizedSlug.endsWith("sses") || normalizedSlug.endsWith("xes") || normalizedSlug.endsWith("zes")) {
     variants.add(normalizedSlug.slice(0, -2));
   }
@@ -6310,8 +6320,11 @@ if (adminShopItemsList) {
       if (headingEl) headingEl.textContent = "Copy Item (Rename & Publish)";
       if (saveBtnEl) saveBtnEl.textContent = "Publish Copy";
       if (cancelBtnEl) cancelBtnEl.classList.remove("hidden");
+      const itemsColEl = document.getElementById("adminShopItemsPanel");
       const modalBody = document.querySelector("#adminShopEditorBackdrop .admin-modal-body");
-      if (modalBody && adminItemFormEl) {
+      if (itemsColEl && adminItemFormEl && window.innerWidth > 900) {
+        itemsColEl.scrollTo({ top: Math.max(0, adminItemFormEl.offsetTop - itemsColEl.offsetTop - 12), behavior: "smooth" });
+      } else if (modalBody && adminItemFormEl) {
         modalBody.scrollTo({ top: Math.max(0, adminItemFormEl.offsetTop - 16), behavior: "smooth" });
       } else {
         adminItemFormEl?.scrollIntoView({ behavior: "smooth" });
@@ -6376,8 +6389,11 @@ if (adminShopItemsList) {
       if (saveBtnEl) saveBtnEl.textContent = "Update Item";
       if (keepLblEl) keepLblEl.classList.add("hidden");
       if (cancelBtnEl) cancelBtnEl.classList.remove("hidden");
+      const itemsColEl = document.getElementById("adminShopItemsPanel");
       const modalBody = document.querySelector("#adminShopEditorBackdrop .admin-modal-body");
-      if (modalBody && adminItemFormEl) {
+      if (itemsColEl && adminItemFormEl && window.innerWidth > 900) {
+        itemsColEl.scrollTo({ top: Math.max(0, adminItemFormEl.offsetTop - itemsColEl.offsetTop - 12), behavior: "smooth" });
+      } else if (modalBody && adminItemFormEl) {
         modalBody.scrollTo({ top: Math.max(0, adminItemFormEl.offsetTop - 16), behavior: "smooth" });
       } else {
         adminItemFormEl?.scrollIntoView({ behavior: "smooth" });
@@ -6591,8 +6607,11 @@ document.getElementById("admMissingIconList")?.addEventListener("click", async (
       if (saveBtnEl) saveBtnEl.textContent = "Update Item";
       if (keepLblEl) keepLblEl.classList.add("hidden");
       if (cancelBtnEl) cancelBtnEl.classList.remove("hidden");
+      const itemsColEl = document.getElementById("adminShopItemsPanel");
       const modalBody = document.querySelector("#adminShopEditorBackdrop .admin-modal-body");
-      if (modalBody && adminItemFormEl) {
+      if (itemsColEl && adminItemFormEl && window.innerWidth > 900) {
+        itemsColEl.scrollTo({ top: Math.max(0, adminItemFormEl.offsetTop - itemsColEl.offsetTop - 12), behavior: "smooth" });
+      } else if (modalBody && adminItemFormEl) {
         modalBody.scrollTo({ top: Math.max(0, adminItemFormEl.offsetTop - 16), behavior: "smooth" });
       } else {
         adminItemFormEl?.scrollIntoView({ behavior: "smooth" });
