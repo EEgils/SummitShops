@@ -4750,19 +4750,30 @@ input:-webkit-autofill:focus {
 
 
 @media (min-width: 901px) {
+  .admin-modal-window.adm-editor-modal {
+    height: 90vh;
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
   .admin-modal-window.adm-editor-modal .admin-modal-body.adm-editor-grid {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: 100%;
     display: grid;
     grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.25fr);
     gap: 16px;
     padding: 18px 20px 24px;
     overflow: hidden;
-    flex: 1 1 auto;
-    min-height: 0;
   }
 
   .admin-modal-window.adm-editor-modal .adm-editor-col {
+    height: 100%;
     max-height: 100%;
+    min-height: 0;
     overflow-y: auto;
-    padding-bottom: 48px;
+    padding-bottom: 56px;
   }
 }
