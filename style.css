@@ -4777,3 +4777,38 @@ input:-webkit-autofill:focus {
     padding-bottom: 56px;
   }
 }
+
+
+@keyframes uiFadeSlideUp {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.admin-modal-backdrop {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  inset: 0 !important;
+  z-index: 9999 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 24px !important;
+}
+
+.admin-modal-backdrop.hidden {
+  display: none !important;
+}
+
+.admin-modal-window.adm-editor-modal {
+  margin: auto !important;
+  width: min(1120px, 100%) !important;
+  height: min(88vh, 860px) !important;
+  max-height: 88vh !important;
+}
