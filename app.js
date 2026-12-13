@@ -3373,6 +3373,13 @@ function openAdminShopEditor(shopId, focusForm = true) {
   resetAdminItemForm(false);
   renderAdminShopStockList(shop.id);
 
+  requestAnimationFrame(() => {
+    const gridEl = document.querySelector("#adminShopEditorBackdrop .adm-editor-grid");
+    if (gridEl) {
+      gridEl.querySelectorAll(".adm-editor-col").forEach((c) => { c.scrollTop = 0; });
+    }
+  });
+
   if (focusForm) {
     setAdminEditorModalOpen(true);
   }
@@ -6322,19 +6329,21 @@ if (adminShopItemsList) {
       if (cancelBtnEl) cancelBtnEl.classList.remove("hidden");
       const itemsColEl = document.getElementById("adminShopItemsPanel");
       const modalBody = document.querySelector("#adminShopEditorBackdrop .admin-modal-body");
-      if (itemsColEl && adminItemFormEl && window.innerWidth > 900) {
-        const colRect = itemsColEl.getBoundingClientRect();
-        const formRect = adminItemFormEl.getBoundingClientRect();
-        const targetTop = Math.max(0, (formRect.top - colRect.top) + itemsColEl.scrollTop - 12);
-        itemsColEl.scrollTo({ top: targetTop, behavior: "smooth" });
-      } else if (modalBody && adminItemFormEl) {
-        const bodyRect = modalBody.getBoundingClientRect();
-        const formRect = adminItemFormEl.getBoundingClientRect();
-        const targetTop = Math.max(0, (formRect.top - bodyRect.top) + modalBody.scrollTop - 16);
-        modalBody.scrollTo({ top: targetTop, behavior: "smooth" });
-      } else {
-        adminItemFormEl?.scrollIntoView({ behavior: "smooth" });
-      }
+      requestAnimationFrame(() => {
+        if (itemsColEl && adminItemFormEl && window.innerWidth > 900) {
+          const colRect = itemsColEl.getBoundingClientRect();
+          const formRect = adminItemFormEl.getBoundingClientRect();
+          const targetTop = Math.max(0, (formRect.top - colRect.top) + itemsColEl.scrollTop - 8);
+          itemsColEl.scrollTop = targetTop;
+        } else if (modalBody && adminItemFormEl) {
+          const bodyRect = modalBody.getBoundingClientRect();
+          const formRect = adminItemFormEl.getBoundingClientRect();
+          const targetTop = Math.max(0, (formRect.top - bodyRect.top) + modalBody.scrollTop - 12);
+          modalBody.scrollTop = targetTop;
+        } else {
+          adminItemFormEl?.scrollIntoView({ behavior: "instant" });
+        }
+      });
       adminItemNameEl?.focus();
       adminItemNameEl?.select();
       return;
@@ -6397,19 +6406,21 @@ if (adminShopItemsList) {
       if (cancelBtnEl) cancelBtnEl.classList.remove("hidden");
       const itemsColEl = document.getElementById("adminShopItemsPanel");
       const modalBody = document.querySelector("#adminShopEditorBackdrop .admin-modal-body");
-      if (itemsColEl && adminItemFormEl && window.innerWidth > 900) {
-        const colRect = itemsColEl.getBoundingClientRect();
-        const formRect = adminItemFormEl.getBoundingClientRect();
-        const targetTop = Math.max(0, (formRect.top - colRect.top) + itemsColEl.scrollTop - 12);
-        itemsColEl.scrollTo({ top: targetTop, behavior: "smooth" });
-      } else if (modalBody && adminItemFormEl) {
-        const bodyRect = modalBody.getBoundingClientRect();
-        const formRect = adminItemFormEl.getBoundingClientRect();
-        const targetTop = Math.max(0, (formRect.top - bodyRect.top) + modalBody.scrollTop - 16);
-        modalBody.scrollTo({ top: targetTop, behavior: "smooth" });
-      } else {
-        adminItemFormEl?.scrollIntoView({ behavior: "smooth" });
-      }
+      requestAnimationFrame(() => {
+        if (itemsColEl && adminItemFormEl && window.innerWidth > 900) {
+          const colRect = itemsColEl.getBoundingClientRect();
+          const formRect = adminItemFormEl.getBoundingClientRect();
+          const targetTop = Math.max(0, (formRect.top - colRect.top) + itemsColEl.scrollTop - 8);
+          itemsColEl.scrollTop = targetTop;
+        } else if (modalBody && adminItemFormEl) {
+          const bodyRect = modalBody.getBoundingClientRect();
+          const formRect = adminItemFormEl.getBoundingClientRect();
+          const targetTop = Math.max(0, (formRect.top - bodyRect.top) + modalBody.scrollTop - 12);
+          modalBody.scrollTop = targetTop;
+        } else {
+          adminItemFormEl?.scrollIntoView({ behavior: "instant" });
+        }
+      });
       if (adminSetIconId) {
         setTimeout(() => {
           adminCustomIconEl?.focus();
@@ -6621,19 +6632,21 @@ document.getElementById("admMissingIconList")?.addEventListener("click", async (
       if (cancelBtnEl) cancelBtnEl.classList.remove("hidden");
       const itemsColEl = document.getElementById("adminShopItemsPanel");
       const modalBody = document.querySelector("#adminShopEditorBackdrop .admin-modal-body");
-      if (itemsColEl && adminItemFormEl && window.innerWidth > 900) {
-        const colRect = itemsColEl.getBoundingClientRect();
-        const formRect = adminItemFormEl.getBoundingClientRect();
-        const targetTop = Math.max(0, (formRect.top - colRect.top) + itemsColEl.scrollTop - 12);
-        itemsColEl.scrollTo({ top: targetTop, behavior: "smooth" });
-      } else if (modalBody && adminItemFormEl) {
-        const bodyRect = modalBody.getBoundingClientRect();
-        const formRect = adminItemFormEl.getBoundingClientRect();
-        const targetTop = Math.max(0, (formRect.top - bodyRect.top) + modalBody.scrollTop - 16);
-        modalBody.scrollTo({ top: targetTop, behavior: "smooth" });
-      } else {
-        adminItemFormEl?.scrollIntoView({ behavior: "smooth" });
-      }
+      requestAnimationFrame(() => {
+        if (itemsColEl && adminItemFormEl && window.innerWidth > 900) {
+          const colRect = itemsColEl.getBoundingClientRect();
+          const formRect = adminItemFormEl.getBoundingClientRect();
+          const targetTop = Math.max(0, (formRect.top - colRect.top) + itemsColEl.scrollTop - 8);
+          itemsColEl.scrollTop = targetTop;
+        } else if (modalBody && adminItemFormEl) {
+          const bodyRect = modalBody.getBoundingClientRect();
+          const formRect = adminItemFormEl.getBoundingClientRect();
+          const targetTop = Math.max(0, (formRect.top - bodyRect.top) + modalBody.scrollTop - 12);
+          modalBody.scrollTop = targetTop;
+        } else {
+          adminItemFormEl?.scrollIntoView({ behavior: "instant" });
+        }
+      });
       adminItemNameEl?.focus();
     } else {
       showToast("Could not find the shop for this item.");
