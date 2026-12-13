@@ -4993,6 +4993,37 @@ function handleItemIconLoad(img) {
   }
 }
 
+
+function buildTintedPotionDataUrl(potionInfo) {
+  if (!potionInfo || !potionInfo.color) return "";
+  const hex = potionInfo.color;
+  const isSplash = Boolean(potionInfo.isSplash);
+  const isLingering = Boolean(potionInfo.isLingering);
+
+  const neckTop = isSplash ? 7 : 6;
+  const neckBottom = isSplash ? 13 : 12;
+  const bottleShape = isSplash
+    ? `<path d="M13 6h6v2l5 6c2 2.5 2 6.5 0 9-1.5 1.8-3.8 3-8 3s-6.5-1.2-8-3c-2-2.5-2-6.5 0-9l5-6V6z" fill="#18181b" stroke="#e4e4e7" stroke-width="1.5"/>
+       <path d="M9.5 15.5c2.2-1.8 10.8-1.8 13 0 1.4 1.2 1.8 3.6.6 5.5-1.1 1.6-3.2 2.5-7.1 2.5s-6-.9-7.1-2.5c-1.2-1.9-.8-4.3.6-5.5z" fill="${hex}"/>`
+    : `<path d="M13.5 5h5v5.5l4.5 5c2.2 2.4 2.2 6.8 0 9.2-1.6 1.7-4 2.8-7 2.8s-5.4-1.1-7-2.8c-2.2-2.4-2.2-6.8 0-9.2l4.5-5V5z" fill="#18181b" stroke="#e4e4e7" stroke-width="1.5"/>
+       <path d="M9.5 16.2c2.4-1.6 10.6-1.6 13 0 1.3 1.8 1.1 4.6-.4 6.3-1.4 1.5-3.4 2.3-6.1 2.3s-4.7-.8-6.1-2.3c-1.5-1.7-1.7-4.5-.4-6.3z" fill="${hex}"/>`;
+
+  const corkOrAura = isLingering
+    ? `<rect x="13.5" y="3.5" width="5" height="2.8" rx="1" fill="#d97706"/>
+       <circle cx="7" cy="24" r="2.2" fill="${hex}" opacity="0.55"/>
+       <circle cx="25" cy="23" r="2.5" fill="${hex}" opacity="0.5"/>`
+    : `<rect x="13.5" y="3.5" width="5" height="2.8" rx="1" fill="#d97706"/>`;
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+    ${corkOrAura}
+    ${bottleShape}
+    <path d="M11.5 17.5c1-.8 2.4-1.1 3.6-1.1" stroke="#ffffff" stroke-opacity="0.55" stroke-width="1.6" stroke-linecap="round" fill="none"/>
+    <circle cx="19.5" cy="19.5" r="1.4" fill="#ffffff" fill-opacity="0.45"/>
+  </svg>`;
+
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
 function externalItemIconHtml(itemName, className = "item-row-icon", category = "", customIcon = "", showSetIconBtn = false) {
   const effectiveName = String(customIcon || "").trim() || String(itemName || "").trim();
   const isEnchBook = !String(customIcon || "").trim() && isEnchantedBookItem(itemName, category);
@@ -5013,7 +5044,11 @@ function externalItemIconHtml(itemName, className = "item-row-icon", category = 
   const potionDotHtml = potionInfo
     ? `<span class="potion-effect-dot" style="background:${escapeHtml(potionInfo.color)};" title="${escapeHtml(potionInfo.effect)}"></span>`
     : "";
-  const imgTag = `<img class="${finalClass}" src="${escapeHtml(urls[0])}" data-fallbacks="${fallbackList}" alt="" loading="lazy"${potionTintStyle} onload="handleItemIconLoad(this)" onerror="const fb=JSON.parse(this.dataset.fallbacks||'[]');if(fb.length){this.src=fb.shift();this.dataset.fallbacks=JSON.stringify(fb);}else{this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline-flex';${revealSetBtnJs}}" /><span class="${badgeClass}" style="display:none;" aria-hidden="true">${badgeChar}</span>`;
+  const potionDataUrl = potionInfo ? buildTintedPotionDataUrl(potionInfo) : "";
+  const primarySrc = potionDataUrl || urls[0];
+  const allFallbacks = potionDataUrl ? urls : urls.slice(1);
+  const fbAttr = JSON.stringify(allFallbacks).replace(/"/g, "&quot;");
+  const imgTag = `<img class="${finalClass}" src="${escapeHtml(primarySrc)}" data-fallbacks="${fbAttr}" alt="" loading="lazy"${potionTintStyle} onload="handleItemIconLoad(this)" onerror="const fb=JSON.parse(this.dataset.fallbacks||'[]');if(fb.length){this.src=fb.shift();this.dataset.fallbacks=JSON.stringify(fb);}else{this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline-flex';${revealSetBtnJs}}" /><span class="${badgeClass}" style="display:none;" aria-hidden="true">${badgeChar}</span>`;
   return potionDotHtml ? `<span class="potion-icon-wrap">${imgTag}${potionDotHtml}</span>` : imgTag;
 }
 
