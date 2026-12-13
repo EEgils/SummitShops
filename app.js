@@ -3326,7 +3326,7 @@ function openAdminShopEditor(shopId, focusForm = true) {
   adminEditShopHeading.textContent = `Shop Details — ${shop.shop_name}`;
   const subEl = document.getElementById("adminEditShopSub");
   if (subEl) {
-    subEl.textContent = `Owner: ${shop.mc_username || shop.owner_discord || shop.owner_id || "Player"}`;
+    subEl.textContent = `Owner: ${shop.mc_username || shop.owner_discord || shop.owner_id || "Player"} · Build r10`;
   }
   adminEditShopId.value = shop.id;
   adminInputShopName.value = shop.shop_name || "";
@@ -6015,10 +6015,13 @@ async function commitAdminSinglePayload(payload, wasEditing, existingId) {
   let error = null;
   let savedRow = null;
   const { custom_icon: _aci, ...fbPayload } = payload;
+  const resolvedId = wasEditing && existingId
+    ? (allItems.find((it) => String(it.id) === String(existingId))?.id ?? existingId)
+    : null;
 
   if (!sb) {
     if (wasEditing && existingId) {
-      allItems = allItems.map((it) => (it.id === existingId ? { ...it, ...payload, id: existingId } : it));
+      allItems = allItems.map((it) => (String(it.id) === String(existingId) ? { ...it, ...payload, id: it.id } : it));
       setLocalItemCustomIcon(existingId, payload.custom_icon || "");
     } else {
       const newId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -6039,14 +6042,14 @@ async function commitAdminSinglePayload(payload, wasEditing, existingId) {
     return;
   }
 
-  if (wasEditing && existingId) {
-    let upd = await sb.from("items").update(payload).eq("id", existingId).select().single();
+  if (wasEditing && resolvedId !== null) {
+    let upd = await sb.from("items").update(payload).eq("id", resolvedId).select().single();
     if (upd.error) {
-      upd = await sb.from("items").update(fbPayload).eq("id", existingId).select().single();
+      upd = await sb.from("items").update(fbPayload).eq("id", resolvedId).select().single();
     }
     error = upd.error;
     savedRow = upd.data;
-    setLocalItemCustomIcon(existingId, payload.custom_icon || "");
+    setLocalItemCustomIcon(resolvedId, payload.custom_icon || "");
   } else {
     let ins = await sb.from("items").insert(payload).select().single();
     if (ins.error) {
@@ -6057,6 +6060,13 @@ async function commitAdminSinglePayload(payload, wasEditing, existingId) {
     if (savedRow?.id) setLocalItemCustomIcon(savedRow.id, payload.custom_icon || "");
   }
   if (error) return showToast("Failed to save item: " + error.message);
+
+  if (wasEditing && resolvedId !== null) {
+    allItems = allItems.map((it) =>
+      String(it.id) === String(resolvedId) ? { ...it, ...payload, ...(savedRow || {}), id: it.id } : it
+    );
+  }
+
   recordUsedPrice(payload.price);
   hideAdminDupPrompt();
   const keepSettings = !wasEditing && Boolean(document.getElementById("adminKeepItemSettingsCheck")?.checked);
@@ -6333,8 +6343,8 @@ if (adminShopItemsList) {
         if (itemsColEl && adminItemFormEl && window.innerWidth > 900) {
           const colRect = itemsColEl.getBoundingClientRect();
           const formRect = adminItemFormEl.getBoundingClientRect();
-          const targetTop = Math.max(0, (formRect.top - colRect.top) + itemsColEl.scrollTop - 8);
-          itemsColEl.scrollTop = targetTop;
+          const delta = (formRect.top - colRect.top) - 10;
+          itemsColEl.scrollTop = Math.max(0, itemsColEl.scrollTop + delta);
         } else if (modalBody && adminItemFormEl) {
           const bodyRect = modalBody.getBoundingClientRect();
           const formRect = adminItemFormEl.getBoundingClientRect();
@@ -6410,8 +6420,8 @@ if (adminShopItemsList) {
         if (itemsColEl && adminItemFormEl && window.innerWidth > 900) {
           const colRect = itemsColEl.getBoundingClientRect();
           const formRect = adminItemFormEl.getBoundingClientRect();
-          const targetTop = Math.max(0, (formRect.top - colRect.top) + itemsColEl.scrollTop - 8);
-          itemsColEl.scrollTop = targetTop;
+          const delta = (formRect.top - colRect.top) - 10;
+          itemsColEl.scrollTop = Math.max(0, itemsColEl.scrollTop + delta);
         } else if (modalBody && adminItemFormEl) {
           const bodyRect = modalBody.getBoundingClientRect();
           const formRect = adminItemFormEl.getBoundingClientRect();
@@ -6636,8 +6646,8 @@ document.getElementById("admMissingIconList")?.addEventListener("click", async (
         if (itemsColEl && adminItemFormEl && window.innerWidth > 900) {
           const colRect = itemsColEl.getBoundingClientRect();
           const formRect = adminItemFormEl.getBoundingClientRect();
-          const targetTop = Math.max(0, (formRect.top - colRect.top) + itemsColEl.scrollTop - 8);
-          itemsColEl.scrollTop = targetTop;
+          const delta = (formRect.top - colRect.top) - 10;
+          itemsColEl.scrollTop = Math.max(0, itemsColEl.scrollTop + delta);
         } else if (modalBody && adminItemFormEl) {
           const bodyRect = modalBody.getBoundingClientRect();
           const formRect = adminItemFormEl.getBoundingClientRect();
