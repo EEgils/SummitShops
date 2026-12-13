@@ -4822,13 +4822,11 @@ input:-webkit-autofill:focus {
   flex-shrink: 0;
 }
 
-.potion-effect-dot {
+.potion-liquid-tint {
   position: absolute;
-  right: -2px;
-  bottom: -2px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  border: 2px solid var(--surface);
+  inset: 3px;
+  border-radius: 4px;
+  opacity: 0.42;
+  mix-blend-mode: color;
   pointer-events: none;
 }
