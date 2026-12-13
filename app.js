@@ -2501,27 +2501,40 @@ function itemHasKnownIconCandidate(item) {
     return true;
   }
 
-  const rawName = String(item.item_name || "").trim().toLowerCase();
+  const rawName = String(item.item_name || "").trim().toLowerCase().replace(/\s+/g, " ");
   if (!rawName) return false;
   if (isEnchantedBookItem(rawName, item.category)) return true;
 
-  const slug = rawName
+  const hornCalls = new Set(["admire", "call", "seek", "sing", "ponder", "dream", "yearn", "feel"]);
+  if (hornCalls.has(rawName)) return true;
+
+  const normalizedSlug = rawName
     .replace(/^minecraft:/, "")
+    .replace(/sappling/g, "sapling")
+    .replace(/restone/g, "redstone")
+    .replace(/cinnebar/g, "cinnabar")
     .replace(/['’]/g, "")
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "");
+
+  const variants = new Set([normalizedSlug]);
+  if (normalizedSlug.endsWith("ches") || normalizedSlug.endsWith("shes") || normalizedSlug.endsWith("sses") || normalizedSlug.endsWith("xes") || normalizedSlug.endsWith("zes")) {
+    variants.add(normalizedSlug.slice(0, -2));
+  }
+  if (normalizedSlug.endsWith("s") && normalizedSlug.length > 3 && !normalizedSlug.endsWith("glass") && !normalizedSlug.endsWith("grass")) {
+    variants.add(normalizedSlug.slice(0, -1));
+  }
 
   if (typeof MC_ITEM_PRESETS !== "undefined") {
     if (MC_ITEM_PRESETS.some((p) => p.name.toLowerCase() === rawName)) return true;
   }
 
   if (vanillaIconCatalog.length > 0) {
-    const matched = vanillaIconCatalog.some(
-      (e) =>
-        e.label.toLowerCase() === rawName ||
-        e.slug.toLowerCase() === slug ||
-        (slug.endsWith("s") && slug.length > 3 && e.slug.toLowerCase() === slug.slice(0, -1))
-    );
+    const matched = vanillaIconCatalog.some((e) => {
+      const lbl = e.label.toLowerCase();
+      const slg = e.slug.toLowerCase();
+      return lbl === rawName || variants.has(slg);
+    });
     if (matched) return true;
   }
 

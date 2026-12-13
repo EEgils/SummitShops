@@ -4729,3 +4729,21 @@ input:-webkit-autofill:focus {
     width: 100%;
   }
 }
+
+
+.admin-modal-window {
+  display: flex;
+  flex-direction: column;
+  max-height: 90vh;
+}
+
+.admin-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 48px !important;
+}
+
+.adm-editor-grid {
+  padding-bottom: 48px !important;
+}
