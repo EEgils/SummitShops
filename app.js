@@ -4913,9 +4913,11 @@ function getExternalItemIconUrls(itemName, category = "") {
       s = `${mat}_block`;
     }
 
-    const potionMatch = s.match(/^(splash_potion|lingering_potion|potion)_of_.+$/);
+    const potionMatch = s.match(/^(splash_potion|lingering_potion|potion)_of_.+$/) || s.match(/^.+_(potion|splash_potion|lingering_potion)$/);
     if (potionMatch) {
-      s = potionMatch[1];
+      s = potionMatch[1].startsWith("potion") || potionMatch[1].endsWith("_potion") ? potionMatch[1] : "potion";
+      if (s === "splash") s = "splash_potion";
+      if (s === "lingering") s = "lingering_potion";
     }
 
     return s;
@@ -5006,16 +5008,114 @@ function externalItemIconHtml(itemName, className = "item-row-icon", category = 
   const revealSetBtnJs = showSetIconBtn
     ? "const r=this.closest('.manage-item-row');const b=r&&r.querySelector('.set-icon-badge-btn');if(b)b.classList.remove('hidden');"
     : "";
-  return `<img class="${finalClass}" src="${escapeHtml(urls[0])}" data-fallbacks="${fallbackList}" alt="" loading="lazy" onload="handleItemIconLoad(this)" onerror="const fb=JSON.parse(this.dataset.fallbacks||'[]');if(fb.length){this.src=fb.shift();this.dataset.fallbacks=JSON.stringify(fb);}else{this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline-flex';${revealSetBtnJs}}" /><span class="${badgeClass}" style="display:none;" aria-hidden="true">${badgeChar}</span>`;
+  const potionInfo = !String(customIcon || "").trim() ? getPotionEffectInfo(itemName, category) : null;
+  const potionTintStyle = potionInfo ? ` style="border-color:${escapeHtml(potionInfo.color)};box-shadow:0 0 10px ${escapeHtml(potionInfo.color)}55;"` : "";
+  const potionDotHtml = potionInfo
+    ? `<span class="potion-effect-dot" style="background:${escapeHtml(potionInfo.color)};" title="${escapeHtml(potionInfo.effect)}"></span>`
+    : "";
+  const imgTag = `<img class="${finalClass}" src="${escapeHtml(urls[0])}" data-fallbacks="${fallbackList}" alt="" loading="lazy"${potionTintStyle} onload="handleItemIconLoad(this)" onerror="const fb=JSON.parse(this.dataset.fallbacks||'[]');if(fb.length){this.src=fb.shift();this.dataset.fallbacks=JSON.stringify(fb);}else{this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline-flex';${revealSetBtnJs}}" /><span class="${badgeClass}" style="display:none;" aria-hidden="true">${badgeChar}</span>`;
+  return potionDotHtml ? `<span class="potion-icon-wrap">${imgTag}${potionDotHtml}</span>` : imgTag;
+}
+
+
+const POTION_EFFECT_COLORS = {
+  "fire resistance": "#f97316",
+  "healing": "#ef4444",
+  "instant health": "#ef4444",
+  "regeneration": "#ec4899",
+  "swiftness": "#38bdf8",
+  "speed": "#38bdf8",
+  "strength": "#991b1b",
+  "night vision": "#3b82f6",
+  "invisibility": "#94a3b8",
+  "water breathing": "#2563eb",
+  "leaping": "#22c55e",
+  "jump boost": "#22c55e",
+  "slow falling": "#e2e8f0",
+  "turtle master": "#a8a29e",
+  "poison": "#65a30d",
+  "harming": "#7f1d1d",
+  "instant damage": "#7f1d1d",
+  "weakness": "#52525b",
+  "slowness": "#64748b",
+  "wind charging": "#bae6fd",
+  "weaving": "#a1a1aa",
+  "oozing": "#84cc16",
+  "infested": "#78716c",
+  "luck": "#16a34a",
+  "decay": "#27272a"
+};
+
+function getPotionEffectInfo(itemName = "", category = "") {
+  const raw = String(itemName || "").trim().toLowerCase();
+  if (!raw) return null;
+  const catLower = String(category || "").trim().toLowerCase();
+  const hasPotionWord = /\b(potion|splash|lingering)\b/.test(raw) || catLower === "food & potions";
+  if (!hasPotionWord) return null;
+
+  for (const [effectName, hexColor] of Object.entries(POTION_EFFECT_COLORS)) {
+    if (raw.includes(effectName)) {
+      const isSplash = raw.includes("splash");
+      const isLingering = raw.includes("lingering");
+      const baseTextureSlug = isLingering ? "lingering_potion" : isSplash ? "splash_potion" : "potion";
+      return {
+        effect: effectName,
+        color: hexColor,
+        baseTextureSlug,
+        isSplash,
+        isLingering
+      };
+    }
+  }
+  return null;
+}
+
+function buildPotionCatalogEntries() {
+  const entries = [];
+  const effects = [
+    "Fire Resistance",
+    "Healing",
+    "Instant Health",
+    "Regeneration",
+    "Swiftness",
+    "Speed",
+    "Strength",
+    "Night Vision",
+    "Invisibility",
+    "Water Breathing",
+    "Leaping",
+    "Jump Boost",
+    "Slow Falling",
+    "Turtle Master",
+    "Poison",
+    "Harming",
+    "Instant Damage",
+    "Weakness",
+    "Slowness",
+    "Luck",
+    "Decay",
+    "Wind Charging",
+    "Weaving",
+    "Oozing",
+    "Infested"
+  ];
+  for (const eff of effects) {
+    const effSlug = eff.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+    entries.push({ slug: `potion_of_${effSlug}`, label: `Potion of ${eff}` });
+    entries.push({ slug: `splash_potion_of_${effSlug}`, label: `Splash Potion of ${eff}` });
+    entries.push({ slug: `lingering_potion_of_${effSlug}`, label: `Lingering Potion of ${eff}` });
+  }
+  return entries;
 }
 
 function searchVanillaRegistryItems(rawQuery, limit = 6) {
   const q = String(rawQuery || "").trim().toLowerCase();
-  if (!q || !vanillaIconCatalog.length) return [];
+  if (!q) return [];
   const qSlug = q.replace(/\s+/g, "_");
+  const combinedCatalog = [...(vanillaIconCatalog || []), ...buildPotionCatalogEntries()];
 
   const matches = [];
-  for (const entry of vanillaIconCatalog) {
+  for (const entry of combinedCatalog) {
     const labelLower = entry.label.toLowerCase();
     const slugLower = entry.slug.toLowerCase();
     if (labelLower.includes(q) || slugLower.includes(qSlug)) {

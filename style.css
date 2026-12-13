@@ -4812,3 +4812,23 @@ input:-webkit-autofill:focus {
   height: min(88vh, 860px) !important;
   max-height: 88vh !important;
 }
+
+
+.potion-icon-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.potion-effect-dot {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--surface);
+  pointer-events: none;
+}
