@@ -517,7 +517,7 @@ function canPostToShop(shop) {
 function canManageItem(item, shop = null) {
   if (!currentUser || !item || isCurrentUserBlocked()) return false;
   if (isAdmin()) return true;
-  const parentShop = shop || allShops.find((s) => s.id === item.shop_id) || null;
+  const parentShop = shop || allShops.find((s) => String(s.id) === String(item.shop_id)) || null;
   if (parentShop && (isPrimaryShopOwner(parentShop) || isShopCoOwner(parentShop))) {
     if (isPublicHall(parentShop)) {
       return item.seller_id ? item.seller_id === currentUser.id : true;
@@ -532,7 +532,7 @@ function canManageItem(item, shop = null) {
 
 function getSavedProfileIgn() {
   if (!currentUser) return "";
-  const prof = allProfiles.find((p) => p.id === currentUser.id);
+  const prof = allProfiles.find((p) => String(p.id) === String(currentUser.id));
   const dbIgn = String(prof?.mc_username || "").trim();
   if (dbIgn) return dbIgn;
   try {
@@ -567,7 +567,7 @@ function hasDuplicateItemInShop(shopId, itemName, excludeItemId = null) {
   if (!shopId || !target) return false;
   return allItems.some(
     (it) =>
-      it.shop_id === shopId &&
+      String(it.shop_id) === String(shopId) &&
       it.id !== excludeItemId &&
       String(it.item_name || "").trim().toLowerCase() === target
   );
@@ -727,7 +727,7 @@ async function clearShopPin(shopId) {
 }
 
 function openShopStock(shopId) {
-  const shop = allShops.find((s) => s.id === shopId);
+  const shop = allShops.find((s) => String(s.id) === String(shopId));
   if (!shop) return;
   activeShopFilterId = shopId;
 
@@ -1899,11 +1899,11 @@ function updateShopReadinessUI() {
   if (!fillEl || !textEl) return;
 
   const shopId = editShopId?.value || "";
-  const existingShop = shopId ? allShops.find((s) => s.id === shopId) : null;
+  const existingShop = shopId ? allShops.find((s) => String(s.id) === String(shopId)) : null;
   const hasBasics = Boolean((inputShopName?.value || "").trim() && (inputMcUsername?.value || "").trim());
   const hasCoords = Boolean((inputCoordX?.value || "").trim() !== "" && (inputCoordZ?.value || "").trim() !== "");
   const hasPin = Boolean(existingShop && hasMapPin(existingShop));
-  const itemCount = shopId ? allItems.filter((i) => i.shop_id === shopId).length : 0;
+  const itemCount = shopId ? allItems.filter((i) => String(i.shop_id) === String(shopId)).length : 0;
 
   let score = 0;
   if (hasBasics) score += 1;
@@ -2059,7 +2059,7 @@ async function persistShopCoOwners(shopId, nextCoOwners) {
 }
 
 async function addShopCoOwner(shopId, targetUserId, targetLabel = "") {
-  const shop = allShops.find((s) => s.id === shopId);
+  const shop = allShops.find((s) => String(s.id) === String(shopId));
   if (!shop) return;
   if (!canManageShopSettings(shop)) {
     return showToast("Only the shop owner or an admin can add co-owners.");
@@ -2083,7 +2083,7 @@ async function addShopCoOwner(shopId, targetUserId, targetLabel = "") {
 }
 
 async function removeShopCoOwner(shopId, targetUserId) {
-  const shop = allShops.find((s) => s.id === shopId);
+  const shop = allShops.find((s) => String(s.id) === String(shopId));
   if (!shop) return;
   if (!canManageShopSettings(shop)) {
     return showToast("Only the shop owner or an admin can remove co-owners.");
@@ -2095,7 +2095,7 @@ async function removeShopCoOwner(shopId, targetUserId) {
 }
 
 async function transferShopOwnership(shopId, newOwnerId, newOwnerLabel = "") {
-  const shop = allShops.find((s) => s.id === shopId);
+  const shop = allShops.find((s) => String(s.id) === String(shopId));
   if (!shop) return;
   if (!isPrimaryShopOwner(shop) && !isAdmin()) {
     return showToast("Only the primary owner or an admin can transfer this shop.");
@@ -2146,7 +2146,7 @@ async function transferShopOwnership(shopId, newOwnerId, newOwnerLabel = "") {
 
 function renderShopPreview() {
   if (!shopLivePreviewEl) return;
-  const existingShop = editShopId.value ? allShops.find((s) => s.id === editShopId.value) : null;
+  const existingShop = editShopId.value ? allShops.find((s) => String(s.id) === String(editShopId.value)) : null;
   const draftShop = {
     id: existingShop?.id || "preview-draft",
     shop_name: inputShopName.value.trim() || "Untitled Shop",
@@ -2314,9 +2314,9 @@ if (bulkDeleteItemsBtn) {
 }
 
 function renderSelectedShopItems(shopId) {
-  const shop = allShops.find((s) => s.id === shopId) || null;
+  const shop = allShops.find((s) => String(s.id) === String(shopId)) || null;
   const hall = isPublicHall(shop);
-  const items = allItems.filter((i) => i.shop_id === shopId);
+  const items = allItems.filter((i) => String(i.shop_id) === String(shopId));
   if (!items.length) {
     if (bulkManageBar) bulkManageBar.classList.add("hidden");
     myItemsListEl.innerHTML = `<p class="muted" style="font-size:0.85rem;">No items in this ${hall ? "hall" : "shop"} yet.</p>`;
@@ -3025,7 +3025,7 @@ function renderAdminPage() {
   renderAdminStaffQueue();
 
   if (selectedAdminShopId) {
-    const activeShop = allShops.find((s) => s.id === selectedAdminShopId);
+    const activeShop = allShops.find((s) => String(s.id) === String(selectedAdminShopId));
     if (activeShop) {
       const currentlyEditingItemId = document.getElementById("adminEditItemId")?.value || "";
       renderAdminShopStockList(activeShop.id);
@@ -3087,7 +3087,7 @@ function renderAdminShopLivePreview() {
   const previewEl = document.getElementById("adminShopLivePreview");
   const shopIdVal = document.getElementById("adminEditShopId")?.value;
   if (!previewEl || !shopIdVal) return;
-  const existingShop = allShops.find((s) => s.id === shopIdVal) || {};
+  const existingShop = allShops.find((s) => String(s.id) === String(shopIdVal)) || {};
   const draftShop = {
     id: existingShop.id || shopIdVal,
     shop_name: (document.getElementById("adminInputShopName")?.value || "").trim() || "Untitled Shop",
@@ -3200,7 +3200,7 @@ function renderAdminShopStockList(shopId) {
   const delBtn = document.getElementById("adminBulkDeleteItemsBtn");
   if (!listEl) return;
 
-  const items = allItems.filter((i) => i.shop_id === shopId);
+  const items = allItems.filter((i) => String(i.shop_id) === String(shopId));
   if (!items.length) {
     if (bulkBar) bulkBar.classList.add("hidden");
     listEl.innerHTML = `<p class="muted" style="font-size:0.85rem;">No items in this shop yet.</p>`;
@@ -3295,7 +3295,7 @@ function setAdminEditorModalOpen(isOpen) {
 }
 
 function openAdminShopEditor(shopId, focusForm = true) {
-  const shop = allShops.find((s) => s.id === shopId);
+  const shop = allShops.find((s) => String(s.id) === String(shopId));
   if (!shop) return;
   selectedAdminShopId = shop.id;
 
@@ -3636,7 +3636,7 @@ if (adminAllUsersList) {
     const pinShopBtn = e.target.closest("[data-admin-pin-shop]");
     if (pinShopBtn) {
       e.stopPropagation();
-      const shop = allShops.find((s) => s.id === pinShopBtn.dataset.adminPinShop);
+      const shop = allShops.find((s) => String(s.id) === String(pinShopBtn.dataset.adminPinShop));
       if (!shop) return;
       navigate("map");
       if (window.SummitMap) {
@@ -3659,7 +3659,7 @@ if (adminAllUsersList) {
     if (delShopBtn) {
       e.stopPropagation();
       const deleteShopIdBtn = delShopBtn.dataset.adminDeleteShop;
-      const targetShop = allShops.find((s) => s.id === deleteShopIdBtn);
+      const targetShop = allShops.find((s) => String(s.id) === String(deleteShopIdBtn));
       const deletedImgUrl = String(targetShop?.image_url || "").trim();
       if (!confirm("Admin: Remove this shop and all of its listed items?")) return;
       const { error } = await sb.from("shops").delete().eq("id", deleteShopIdBtn);
@@ -3728,7 +3728,7 @@ adminShopEditForm.addEventListener("submit", async (e) => {
   if (saveBtn) saveBtn.disabled = true;
 
   try {
-    const prevAdminShop = allShops.find((s) => s.id === shopId);
+    const prevAdminShop = allShops.find((s) => String(s.id) === String(shopId));
     const prevAdminImageUrl = String(prevAdminShop?.image_url || "").trim();
     const rawImgVal = String(adminInputImageUrl?.value || "").trim();
     const nextAdminImageUrl = rawImgVal ? (normalizeImgurUrl(rawImgVal) || rawImgVal) : "";
@@ -3783,7 +3783,7 @@ adminShopEditForm.addEventListener("submit", async (e) => {
 });
 
 adminMovePinBtn.addEventListener("click", () => {
-  const shop = allShops.find((s) => s.id === adminEditShopId.value);
+  const shop = allShops.find((s) => String(s.id) === String(adminEditShopId.value));
   if (!shop) return;
   navigate("map");
   if (window.SummitMap) {
@@ -3821,7 +3821,7 @@ adminShopsList.addEventListener("click", async (e) => {
   }
 
   if (pinShopIdBtn) {
-    const shop = allShops.find((s) => s.id === pinShopIdBtn);
+    const shop = allShops.find((s) => String(s.id) === String(pinShopIdBtn));
     if (!shop) return;
     navigate("map");
     if (window.SummitMap) {
@@ -3848,7 +3848,7 @@ adminShopsList.addEventListener("click", async (e) => {
   }
 
   if (deleteShopIdBtn) {
-    const targetShop = allShops.find((s) => s.id === deleteShopIdBtn);
+    const targetShop = allShops.find((s) => String(s.id) === String(deleteShopIdBtn));
     const deletedImgUrl = String(targetShop?.image_url || "").trim();
     if (!confirm("Admin: Remove this shop and all of its listed items?")) return;
     const { error } = await sb.from("shops").delete().eq("id", deleteShopIdBtn);
@@ -3930,13 +3930,13 @@ shopProfileForm.addEventListener("submit", async (e) => {
   if (!currentUser || !sb) return;
   if (isCurrentUserBlocked()) return showToast("Your account is blocked from adding or editing shops.");
   if (editShopId.value) {
-    const targetShop = allShops.find((s) => s.id === editShopId.value);
+    const targetShop = allShops.find((s) => String(s.id) === String(editShopId.value));
     if (!canManageShopSettings(targetShop)) {
       return showToast("You do not have permission to edit this hall's settings.");
     }
   }
 
-  const prevSavedShop = editShopId.value ? allShops.find((s) => s.id === editShopId.value) : null;
+  const prevSavedShop = editShopId.value ? allShops.find((s) => String(s.id) === String(editShopId.value)) : null;
   const prevSavedImageUrl = String(prevSavedShop?.image_url || "").trim();
 
   const { name, avatar } = getDiscordInfo();
@@ -3996,7 +3996,7 @@ shopProfileForm.addEventListener("submit", async (e) => {
 deleteShopBtn.addEventListener("click", async () => {
   if (!selectedProfileShopId || !sb) return;
   if (isCurrentUserBlocked()) return showToast("Your account is blocked from removing shops.");
-  const targetShop = allShops.find((s) => s.id === selectedProfileShopId);
+  const targetShop = allShops.find((s) => String(s.id) === String(selectedProfileShopId));
   if (!canManageShopSettings(targetShop)) {
     return showToast("Only the hall owner can delete this hall.");
   }
@@ -4158,7 +4158,7 @@ itemForm.addEventListener("submit", async (e) => {
   if (!currentUser && sb) return;
   if (isCurrentUserBlocked()) return showToast("Your account is blocked from posting items.");
 
-  const targetShop = allShops.find((s) => s.id === selectedProfileShopId);
+  const targetShop = allShops.find((s) => String(s.id) === String(selectedProfileShopId));
   if (!canPostToShop(targetShop)) {
     return showToast("You cannot post items to this shop.");
   }
@@ -4180,7 +4180,7 @@ itemForm.addEventListener("submit", async (e) => {
 
   const wasEditing = Boolean(editItemId.value);
   if (wasEditing) {
-    const existingItem = allItems.find((i) => i.id === editItemId.value);
+    const existingItem = allItems.find((i) => String(i.id) === String(editItemId.value));
     if (!canManageItem(existingItem, targetShop)) {
       return showToast("You can only edit your own items.");
     }
@@ -4224,7 +4224,7 @@ myItemsListEl.addEventListener("click", async (e) => {
 
   if (copyId) {
     if (isCurrentUserBlocked()) return showToast("Your account is blocked from posting items.");
-    const item = allItems.find((i) => i.id === copyId);
+    const item = allItems.find((i) => String(i.id) === String(copyId));
     if (!item) return;
     editItemId.value = "";
     inputItemName.value = item.item_name;
@@ -4254,7 +4254,7 @@ myItemsListEl.addEventListener("click", async (e) => {
 
   if (cycleId) {
     if (isCurrentUserBlocked()) return showToast("Your account is blocked from editing items.");
-    const item = allItems.find((i) => i.id === cycleId);
+    const item = allItems.find((i) => String(i.id) === String(cycleId));
     if (!item) return;
     if (!canManageItem(item)) return showToast("You can only edit your own items.");
     const order = ["in_stock", "low_stock", "out_of_stock"];
@@ -4274,7 +4274,7 @@ myItemsListEl.addEventListener("click", async (e) => {
 
   if (editId) {
     if (isCurrentUserBlocked()) return showToast("Your account is blocked from editing items.");
-    const item = allItems.find((i) => i.id === editId);
+    const item = allItems.find((i) => String(i.id) === String(editId));
     if (!item) return;
     if (!canManageItem(item)) return showToast("You can only edit your own items.");
     editItemId.value = item.id;
@@ -4307,7 +4307,7 @@ myItemsListEl.addEventListener("click", async (e) => {
   }
 
   if (deleteId) {
-    const item = allItems.find((i) => i.id === deleteId);
+    const item = allItems.find((i) => String(i.id) === String(deleteId));
     if (!item || !canManageItem(item)) return showToast("You can only delete your own items.");
     if (!confirm("Delete this item?")) return;
     if (sb) {
@@ -5669,7 +5669,7 @@ if (bulkItemForm) {
       return showToast("No valid lines found. Use format: Item Name | Qty | Price");
     }
 
-    const targetShop = allShops.find((s) => s.id === selectedProfileShopId);
+    const targetShop = allShops.find((s) => String(s.id) === String(selectedProfileShopId));
     if (!canPostToShop(targetShop)) {
       return showToast("You cannot post items to this shop.");
     }
@@ -6264,7 +6264,7 @@ if (adminShopItemsList) {
     const editId = editEl?.dataset.adminSetIconItem || editEl?.dataset.adminEditItem;
 
     if (copyId) {
-      const item = allItems.find((i) => i.id === copyId);
+      const item = allItems.find((i) => String(i.id) === String(copyId));
       if (!item) return;
       if (adminEditItemIdEl) adminEditItemIdEl.value = "";
       if (adminItemNameEl) adminItemNameEl.value = item.item_name;
@@ -6309,7 +6309,7 @@ if (adminShopItemsList) {
     }
 
     if (cycleId) {
-      const item = allItems.find((i) => i.id === cycleId);
+      const item = allItems.find((i) => String(i.id) === String(cycleId));
       if (!item) return;
       const order = ["in_stock", "low_stock", "out_of_stock"];
       const nextStatus = order[(order.indexOf(item.stock_status) + 1) % order.length];
@@ -6328,7 +6328,7 @@ if (adminShopItemsList) {
     }
 
     if (editId) {
-      const item = allItems.find((i) => i.id === editId);
+      const item = allItems.find((i) => String(i.id) === String(editId));
       if (!item) return;
       if (adminEditItemIdEl) adminEditItemIdEl.value = item.id;
       if (adminItemNameEl) adminItemNameEl.value = item.item_name;
@@ -6363,7 +6363,12 @@ if (adminShopItemsList) {
       if (saveBtnEl) saveBtnEl.textContent = "Update Item";
       if (keepLblEl) keepLblEl.classList.add("hidden");
       if (cancelBtnEl) cancelBtnEl.classList.remove("hidden");
-      adminItemFormEl?.scrollIntoView({ behavior: "smooth" });
+      const modalBody = document.querySelector("#adminShopEditorBackdrop .admin-modal-body");
+      if (modalBody && adminItemFormEl) {
+        modalBody.scrollTo({ top: Math.max(0, adminItemFormEl.offsetTop - 16), behavior: "smooth" });
+      } else {
+        adminItemFormEl?.scrollIntoView({ behavior: "smooth" });
+      }
       if (adminSetIconId) {
         setTimeout(() => {
           adminCustomIconEl?.focus();
@@ -6396,7 +6401,7 @@ if (adminShopItemsList) {
     const itemId = t.dataset.adminInlineQtyId || t.dataset.adminInlinePriceId || t.dataset.adminInlineCurrencyId;
     if (e.key === "Enter") {
       e.preventDefault();
-      const existing = allItems.find((i) => i.id === itemId);
+      const existing = allItems.find((i) => String(i.id) === String(itemId));
       if (!existing) return;
       const rowEl = adminShopItemsList.querySelector(`[data-admin-item-row-id="${CSS.escape(itemId)}"]`);
       const qEl = rowEl?.querySelector(`[data-admin-inline-qty-id="${CSS.escape(itemId)}"]`);
@@ -6420,7 +6425,7 @@ if (adminShopItemsList) {
       renderBrowsePage();
       t.blur();
     } else if (e.key === "Escape") {
-      const existing = allItems.find((i) => i.id === itemId);
+      const existing = allItems.find((i) => String(i.id) === String(itemId));
       const rowEl = adminShopItemsList.querySelector(`[data-admin-item-row-id="${CSS.escape(itemId)}"]`);
       if (rowEl && existing) {
         const qEl = rowEl.querySelector(`[data-admin-inline-qty-id="${CSS.escape(itemId)}"]`);
@@ -6444,7 +6449,7 @@ if (adminShopItemsList) {
     if (rowEl && active && rowEl.contains(active) && active.matches("[data-admin-inline-qty-id], [data-admin-inline-price-id], [data-admin-inline-currency-id]")) {
       return;
     }
-    const existing = allItems.find((i) => i.id === itemId);
+    const existing = allItems.find((i) => String(i.id) === String(itemId));
     if (!existing) return;
     const qEl = rowEl?.querySelector(`[data-admin-inline-qty-id="${CSS.escape(itemId)}"]`);
     const pEl = rowEl?.querySelector(`[data-admin-inline-price-id="${CSS.escape(itemId)}"]`);
@@ -6501,7 +6506,7 @@ document.getElementById("admStaffQueueList")?.addEventListener("click", async (e
 
   const pinShopBtn = e.target.closest("[data-admin-pin-shop]");
   if (pinShopBtn) {
-    const shop = allShops.find((s) => s.id === pinShopBtn.dataset.adminPinShop);
+    const shop = allShops.find((s) => String(s.id) === String(pinShopBtn.dataset.adminPinShop));
     if (!shop) return;
     navigate("map");
     if (window.SummitMap) {
@@ -6535,7 +6540,7 @@ document.getElementById("admMissingIconList")?.addEventListener("click", async (
   const fullEditBtn = e.target.closest("[data-admin-edit-item]");
   if (fullEditBtn) {
     const targetItemId = fullEditBtn.dataset.adminEditItem;
-    const targetItem = allItems.find((it) => it.id === targetItemId);
+    const targetItem = allItems.find((it) => String(it.id) === String(targetItemId));
     if (targetItem?.shop_id) {
       openAdminShopEditor(targetItem.shop_id, true);
       if (adminEditItemIdEl) adminEditItemIdEl.value = targetItem.id;
@@ -6573,6 +6578,15 @@ document.getElementById("admMissingIconList")?.addEventListener("click", async (
       if (saveBtnEl) saveBtnEl.textContent = "Update Item";
       if (keepLblEl) keepLblEl.classList.add("hidden");
       if (cancelBtnEl) cancelBtnEl.classList.remove("hidden");
+      const modalBody = document.querySelector("#adminShopEditorBackdrop .admin-modal-body");
+      if (modalBody && adminItemFormEl) {
+        modalBody.scrollTo({ top: Math.max(0, adminItemFormEl.offsetTop - 16), behavior: "smooth" });
+      } else {
+        adminItemFormEl?.scrollIntoView({ behavior: "smooth" });
+      }
+      adminItemNameEl?.focus();
+    } else {
+      showToast("Could not find the shop for this item.");
     }
     return;
   }
