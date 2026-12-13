@@ -4994,6 +4994,53 @@ function handleItemIconLoad(img) {
 }
 
 
+
+function getSeparatePotionIconUrls(itemName, category = "", potionInfo = null) {
+  const clean = String(itemName || "").trim().toLowerCase().replace(/\s+/g, " ");
+  if (!clean && !potionInfo) return [];
+
+  const effSlug = potionInfo?.effect
+    ? String(potionInfo.effect).trim().toLowerCase().replace(/[^a-z0-9]+/g, "_")
+    : "";
+  const prefix = potionInfo?.isLingering
+    ? "lingering_potion_of"
+    : potionInfo?.isSplash
+      ? "splash_potion_of"
+      : "potion_of";
+
+  const slugs = Array.from(
+    new Set(
+      [
+        effSlug ? `${prefix}_${effSlug}` : "",
+        effSlug ? `potion_of_${effSlug}` : "",
+        effSlug ? `${effSlug}_potion` : "",
+        effSlug
+      ].filter(Boolean)
+    )
+  );
+
+  const potionApiBases = [
+    "https://api.minecraftitems.xyz/api/item",
+    "https://cdn.jsdelivr.net/gh/Krutoy242/mc-icons@master/i"
+  ];
+  const effectSpriteBases = [
+    `${MC_ASSETS_26_4_BASE}/mob_effect`,
+    `${MC_ASSETS_26_3_BASE}/mob_effect`
+  ];
+
+  const urls = [];
+  for (const slg of slugs) {
+    urls.push(`${potionApiBases[0]}/${encodeURIComponent(slg)}`);
+    urls.push(`${potionApiBases[1]}/${encodeURIComponent(slg)}.png`);
+  }
+  if (effSlug) {
+    for (const base of effectSpriteBases) {
+      urls.push(`${base}/${encodeURIComponent(effSlug)}.png`);
+    }
+  }
+  return urls;
+}
+
 function externalItemIconHtml(itemName, className = "item-row-icon", category = "", customIcon = "", showSetIconBtn = false) {
   const effectiveName = String(customIcon || "").trim() || String(itemName || "").trim();
   const isEnchBook = !String(customIcon || "").trim() && isEnchantedBookItem(itemName, category);
@@ -5016,7 +5063,10 @@ function externalItemIconHtml(itemName, className = "item-row-icon", category = 
   const potionOverlayHtml = potionInfo
     ? `<span class="potion-liquid-tint" style="background:${escapeHtml(potionInfo.color)};" title="${escapeHtml(potionInfo.effect)}"></span>`
     : "";
-  const imgTag = `<img class="${finalClass}" src="${escapeHtml(urls[0])}" data-fallbacks="${fallbackList}" alt="" loading="lazy"${potionTintStyle} onload="handleItemIconLoad(this)" onerror="const fb=JSON.parse(this.dataset.fallbacks||'[]');if(fb.length){this.src=fb.shift();this.dataset.fallbacks=JSON.stringify(fb);}else{this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline-flex';${revealSetBtnJs}}" /><span class="${badgeClass}" style="display:none;" aria-hidden="true">${badgeChar}</span>`;
+  const potionApiUrls = potionInfo ? getSeparatePotionIconUrls(itemName, category, potionInfo) : [];
+  const effectiveUrls = potionApiUrls.length ? [...potionApiUrls, ...urls] : urls;
+  const effectiveFallbackList = JSON.stringify(effectiveUrls.slice(1)).replace(/"/g, "&quot;");
+  const imgTag = `<img class="${finalClass}" src="${escapeHtml(effectiveUrls[0])}" data-fallbacks="${effectiveFallbackList}" alt="" loading="lazy"${potionTintStyle} onload="handleItemIconLoad(this)" onerror="const fb=JSON.parse(this.dataset.fallbacks||'[]');if(fb.length){this.src=fb.shift();this.dataset.fallbacks=JSON.stringify(fb);}else{this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline-flex';${revealSetBtnJs}}" /><span class="${badgeClass}" style="display:none;" aria-hidden="true">${badgeChar}</span>`;
   return potionOverlayHtml ? `<span class="potion-icon-wrap">${imgTag}${potionOverlayHtml}</span>` : imgTag;
 }
 
