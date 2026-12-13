@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SummitShops</title>
-  <link rel="stylesheet" href="style.css?v=20261212d" />
+  <link rel="stylesheet" href="style.css?v=20261213b" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script type="importmap">
     {
@@ -436,6 +436,32 @@
                   Description
                   <textarea id="inputDescription" rows="2" maxlength="200" placeholder="Directions, bulk discounts, or notes..."></textarea>
                 </label>
+
+                <!-- Shop Co-Owners & Ownership Transfer (shown once shop is created) -->
+                <div id="profileOwnersBox" class="shop-owners-box hidden">
+                  <div class="form-header-row">
+                    <div>
+                      <strong class="pin-status-title">Shop Owners &amp; Transfer</strong>
+                      <span class="field-hint">Add co-owners who can edit this shop &amp; its stock, or transfer primary ownership.</span>
+                    </div>
+                  </div>
+                  <div id="profileCoOwnersList" class="co-owners-chips"></div>
+                  <div class="owner-action-row">
+                    <div class="adm-user-picker-wrap" style="flex:1; min-width:180px;">
+                      <input
+                        type="text"
+                        id="profileOwnerSearchInput"
+                        placeholder="Search player by IGN, Discord, or UUID..."
+                        autocomplete="off"
+                      />
+                      <div id="profileOwnerSearchResults" class="adm-picker-dropdown hidden" role="listbox"></div>
+                    </div>
+                    <input type="hidden" id="profileSelectedTargetUserId" value="" />
+                    <input type="hidden" id="profileSelectedTargetUserLabel" value="" />
+                    <button type="button" class="btn btn-sm btn-ghost" id="profileAddCoOwnerBtn">Add Co-Owner</button>
+                    <button type="button" class="btn btn-sm btn-danger" id="profileTransferOwnerBtn">Transfer Shop</button>
+                  </div>
+                </div>
 
                 <!-- 3D Map Pin Row (shown once shop is created) -->
                 <div id="profilePinRow" class="pin-status-row hidden">
@@ -1099,6 +1125,32 @@
                     <textarea id="adminInputDescription" rows="2" maxlength="200" placeholder="Directions, bulk discounts, or notes..."></textarea>
                   </label>
 
+                  <!-- Admin Shop Co-Owners & Ownership Transfer -->
+                  <div id="adminOwnersBox" class="shop-owners-box">
+                    <div class="form-header-row">
+                      <div>
+                        <strong class="pin-status-title">Shop Owners &amp; Transfer</strong>
+                        <span class="field-hint">Assign co-owners or transfer primary ownership to another player.</span>
+                      </div>
+                    </div>
+                    <div id="adminCoOwnersList" class="co-owners-chips"></div>
+                    <div class="owner-action-row">
+                      <div class="adm-user-picker-wrap" style="flex:1; min-width:180px;">
+                        <input
+                          type="text"
+                          id="adminOwnerSearchInput"
+                          placeholder="Search player by IGN, Discord, or UUID..."
+                          autocomplete="off"
+                        />
+                        <div id="adminOwnerSearchResults" class="adm-picker-dropdown hidden" role="listbox"></div>
+                      </div>
+                      <input type="hidden" id="adminSelectedTargetUserId" value="" />
+                      <input type="hidden" id="adminSelectedTargetUserLabel" value="" />
+                      <button type="button" class="btn btn-sm btn-ghost" id="adminAddCoOwnerBtn">Add Co-Owner</button>
+                      <button type="button" class="btn btn-sm btn-danger" id="adminTransferOwnerBtn">Transfer Shop</button>
+                    </div>
+                  </div>
+
                   <div id="adminPinRow" class="pin-status-row">
                     <div>
                       <strong class="pin-status-title">3D Map Pin</strong>
@@ -1440,6 +1492,6 @@
 
   <script src="config.js"></script>
   <script type="module" src="map3d.js"></script>
-  <script src="app.js?v=20261212d"></script>
+  <script src="app.js?v=20261213b"></script>
 </body>
 </html>

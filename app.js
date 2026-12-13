@@ -441,9 +441,58 @@ function isPublicHall(shop) {
   return Boolean(shop && shop.is_public_hall);
 }
 
+const SHOP_CO_OWNERS_LOCAL_KEY = "summitshops_shop_co_owners_v1";
+
+function getLocalShopCoOwnersMap() {
+  try {
+    return JSON.parse(localStorage.getItem(SHOP_CO_OWNERS_LOCAL_KEY) || "{}") || {};
+  } catch {
+    return {};
+  }
+}
+
+function setLocalShopCoOwners(shopId, list) {
+  if (!shopId) return;
+  try {
+    const map = getLocalShopCoOwnersMap();
+    map[shopId] = Array.isArray(list) ? list : [];
+    localStorage.setItem(SHOP_CO_OWNERS_LOCAL_KEY, JSON.stringify(map));
+  } catch {}
+}
+
+function getShopCoOwners(shop) {
+  if (!shop) return [];
+  const raw = Array.isArray(shop.co_owners) ? shop.co_owners : getLocalShopCoOwnersMap()[shop.id];
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((entry) => {
+      if (typeof entry === "string") {
+        return { user_id: entry, label: resolvePlayerMcName(entry, null) || entry };
+      }
+      if (entry && entry.user_id) {
+        return {
+          user_id: String(entry.user_id),
+          label: String(entry.label || resolvePlayerMcName(entry.user_id, null) || entry.user_id)
+        };
+      }
+      return null;
+    })
+    .filter(Boolean);
+}
+
+function isPrimaryShopOwner(shop) {
+  if (!currentUser || !shop) return false;
+  return (shop.owner_id || shop.id) === currentUser.id;
+}
+
+function isShopCoOwner(shop) {
+  if (!currentUser || !shop) return false;
+  return getShopCoOwners(shop).some((c) => c.user_id === currentUser.id);
+}
+
 function getMyShops() {
   if (!currentUser) return [];
-  return allShops.filter((s) => (s.owner_id || s.id) === currentUser.id);
+  return allShops.filter((s) => isPrimaryShopOwner(s) || isShopCoOwner(s));
 }
 
 function getPublicHalls() {
@@ -452,24 +501,24 @@ function getPublicHalls() {
 
 function isShopOwner(shop) {
   if (!currentUser || !shop) return false;
-  return (shop.owner_id || shop.id) === currentUser.id;
+  return isPrimaryShopOwner(shop) || isShopCoOwner(shop);
 }
 
 function canManageShopSettings(shop) {
   if (!currentUser || !shop) return false;
-  return isShopOwner(shop) || isAdmin();
+  return isPrimaryShopOwner(shop) || isShopCoOwner(shop) || isAdmin();
 }
 
 function canPostToShop(shop) {
   if (!currentUser || !shop || isCurrentUserBlocked()) return false;
-  return isShopOwner(shop) || isPublicHall(shop) || isAdmin();
+  return isPrimaryShopOwner(shop) || isShopCoOwner(shop) || isPublicHall(shop) || isAdmin();
 }
 
 function canManageItem(item, shop = null) {
   if (!currentUser || !item || isCurrentUserBlocked()) return false;
   if (isAdmin()) return true;
   const parentShop = shop || allShops.find((s) => s.id === item.shop_id) || null;
-  if (parentShop && isShopOwner(parentShop)) {
+  if (parentShop && (isPrimaryShopOwner(parentShop) || isShopCoOwner(parentShop))) {
     if (isPublicHall(parentShop)) {
       return item.seller_id ? item.seller_id === currentUser.id : true;
     }
@@ -1753,10 +1802,11 @@ function renderProfilePage() {
         const plotPart = s.plot_number ? ` · ${s.plot_number}` : "";
         const pinTag = hasMapPin(s) ? " · Pinned" : "";
         const hallTag = isPublicHall(s) ? " · Public Hall" : "";
+        const coOwnerTag = !isPrimaryShopOwner(s) && isShopCoOwner(s) ? " · Co-owner" : "";
         return `
           <button type="button" class="shop-select-btn ${active}" data-select-shop="${escapeHtml(s.id)}">
             <strong>${escapeHtml(s.shop_name)}</strong>
-            <span>${escapeHtml(s.coordinates)}${escapeHtml(plotPart)} · ${count} item${count === 1 ? "" : "s"}${hallTag}${pinTag}</span>
+            <span>${escapeHtml(s.coordinates)}${escapeHtml(plotPart)} · ${count} item${count === 1 ? "" : "s"}${coOwnerTag}${hallTag}${pinTag}</span>
           </button>
         `;
       })
@@ -1878,6 +1928,222 @@ function updateShopReadinessUI() {
   }
 }
 
+
+function getAllKnownPlayersDirectory() {
+  const dir = new Map();
+  for (const p of allProfiles || []) {
+    if (!p?.id) continue;
+    const mc = resolvePlayerMcName(p.id, p);
+    const label = mc || p.display_name || p.discord_username || p.id;
+    dir.set(p.id, {
+      id: p.id,
+      label,
+      sub: p.discord_username ? `@${p.discord_username}` : "Discord"
+    });
+  }
+  for (const acc of getAllExceptionAccountsMerged()) {
+    if (!acc?.id) continue;
+    const label = String(acc.mc_username || acc.username || acc.id).trim();
+    dir.set(acc.id, {
+      id: acc.id,
+      label,
+      sub: `Exception (${acc.username})`
+    });
+  }
+  for (const s of allShops || []) {
+    if (!s?.owner_id || dir.has(s.owner_id)) continue;
+    const label = String(s.mc_username || s.owner_discord || s.owner_id).trim();
+    dir.set(s.owner_id, {
+      id: s.owner_id,
+      label,
+      sub: s.owner_discord || "Player"
+    });
+  }
+  return Array.from(dir.values()).sort((a, b) => a.label.localeCompare(b.label));
+}
+
+function attachPlayerDirectoryPicker(inputEl, resultsEl, hiddenIdEl, hiddenLabelEl) {
+  if (!inputEl || !resultsEl || !hiddenIdEl) return;
+
+  const render = () => {
+    const q = inputEl.value.trim().toLowerCase();
+    hiddenIdEl.value = "";
+    if (hiddenLabelEl) hiddenLabelEl.value = "";
+    if (!q) {
+      resultsEl.innerHTML = "";
+      resultsEl.classList.add("hidden");
+      return;
+    }
+    const players = getAllKnownPlayersDirectory();
+    const matches = players.filter(
+      (p) =>
+        p.label.toLowerCase().includes(q) ||
+        p.sub.toLowerCase().includes(q) ||
+        p.id.toLowerCase().includes(q)
+    );
+    if (!matches.length) {
+      resultsEl.innerHTML = `<div class="adm-picker-empty">No matching player found</div>`;
+      resultsEl.classList.remove("hidden");
+      return;
+    }
+    resultsEl.innerHTML = matches
+      .slice(0, 6)
+      .map(
+        (p) => `<button type="button" class="adm-picker-item" data-owner-pick-id="${escapeHtml(p.id)}" data-owner-pick-label="${escapeHtml(p.label)}">
+          <strong>${escapeHtml(p.label)}</strong>
+          <span>${escapeHtml(p.sub)}</span>
+        </button>`
+      )
+      .join("");
+    resultsEl.classList.remove("hidden");
+  };
+
+  inputEl.addEventListener("input", render);
+  inputEl.addEventListener("focus", render);
+  inputEl.addEventListener("blur", () => {
+    setTimeout(() => resultsEl.classList.add("hidden"), 140);
+  });
+  resultsEl.addEventListener("mousedown", (e) => {
+    const btn = e.target.closest("[data-owner-pick-id]");
+    if (!btn) return;
+    e.preventDefault();
+    hiddenIdEl.value = btn.dataset.ownerPickId;
+    if (hiddenLabelEl) hiddenLabelEl.value = btn.dataset.ownerPickLabel || "";
+    inputEl.value = btn.dataset.ownerPickLabel || btn.dataset.ownerPickId;
+    resultsEl.classList.add("hidden");
+  });
+}
+
+function renderShopOwnersListUI(shop, listEl, canManage) {
+  if (!listEl || !shop) return;
+  const primaryLabel = resolvePlayerMcName(shop.owner_id, null) || shop.mc_username || shop.owner_discord || shop.owner_id || "Primary Owner";
+  const coOwners = getShopCoOwners(shop);
+
+  const primaryChip = `
+    <span class="owner-chip is-primary" title="Primary Shop Owner">
+      <strong>Owner:</strong> ${escapeHtml(primaryLabel)}
+    </span>
+  `;
+
+  const coOwnerChips = coOwners
+    .map(
+      (c) => `
+      <span class="owner-chip">
+        <span>Co-owner: ${escapeHtml(c.label)}</span>
+        ${canManage ? `<button type="button" class="owner-chip-remove" data-remove-co-owner-uid="${escapeHtml(c.user_id)}" data-co-owner-shop-id="${escapeHtml(shop.id)}" title="Remove co-owner">&times;</button>` : ""}
+      </span>
+    `
+    )
+    .join("");
+
+  listEl.innerHTML = primaryChip + coOwnerChips;
+}
+
+async function persistShopCoOwners(shopId, nextCoOwners) {
+  setLocalShopCoOwners(shopId, nextCoOwners);
+  allShops = allShops.map((s) => (s.id === shopId ? { ...s, co_owners: nextCoOwners } : s));
+
+  if (sb) {
+    const { error } = await sb
+      .from("shops")
+      .update({ co_owners: nextCoOwners, updated_at: new Date().toISOString() })
+      .eq("id", shopId);
+    if (error && !String(error.message || "").toLowerCase().includes("co_owners")) {
+      showToast("Saved locally (" + error.message + ")");
+      return;
+    }
+    await loadData();
+  } else {
+    renderAll();
+  }
+}
+
+async function addShopCoOwner(shopId, targetUserId, targetLabel = "") {
+  const shop = allShops.find((s) => s.id === shopId);
+  if (!shop) return;
+  if (!canManageShopSettings(shop)) {
+    return showToast("Only the shop owner or an admin can add co-owners.");
+  }
+  const cleanUid = String(targetUserId || "").trim();
+  if (!cleanUid) return showToast("Select a player from the search list first.");
+  if (cleanUid === shop.owner_id) {
+    return showToast("That player is already the primary owner of this shop.");
+  }
+
+  const current = getShopCoOwners(shop);
+  if (current.some((c) => c.user_id === cleanUid)) {
+    return showToast("That player is already a co-owner of this shop.");
+  }
+
+  const resolvedLabel = targetLabel || resolvePlayerMcName(cleanUid, null) || cleanUid;
+  const next = [...current, { user_id: cleanUid, label: resolvedLabel }];
+  await persistShopCoOwners(shopId, next);
+  if (selectedAdminShopId === shopId) openAdminShopEditor(shopId, false);
+  showToast(`Added ${resolvedLabel} as co-owner!`);
+}
+
+async function removeShopCoOwner(shopId, targetUserId) {
+  const shop = allShops.find((s) => s.id === shopId);
+  if (!shop) return;
+  if (!canManageShopSettings(shop)) {
+    return showToast("Only the shop owner or an admin can remove co-owners.");
+  }
+  const next = getShopCoOwners(shop).filter((c) => c.user_id !== targetUserId);
+  await persistShopCoOwners(shopId, next);
+  if (selectedAdminShopId === shopId) openAdminShopEditor(shopId, false);
+  showToast("Removed co-owner.");
+}
+
+async function transferShopOwnership(shopId, newOwnerId, newOwnerLabel = "") {
+  const shop = allShops.find((s) => s.id === shopId);
+  if (!shop) return;
+  if (!isPrimaryShopOwner(shop) && !isAdmin()) {
+    return showToast("Only the primary owner or an admin can transfer this shop.");
+  }
+  const cleanUid = String(newOwnerId || "").trim();
+  if (!cleanUid) return showToast("Select a player from the search list first.");
+  if (cleanUid === shop.owner_id) {
+    return showToast("That player is already the primary owner.");
+  }
+
+  const resolvedName = newOwnerLabel || resolvePlayerMcName(cleanUid, null) || cleanUid;
+  if (!confirm(`Transfer primary ownership of "${shop.shop_name}" to ${resolvedName}?`)) return;
+
+  // Remove new owner from co_owners list if they were previously a co-owner
+  const nextCoOwners = getShopCoOwners(shop).filter((c) => c.user_id !== cleanUid);
+  setLocalShopCoOwners(shopId, nextCoOwners);
+
+  const updatePayload = {
+    owner_id: cleanUid,
+    mc_username: resolvedName,
+    owner_discord: resolvedName,
+    co_owners: nextCoOwners,
+    updated_at: new Date().toISOString()
+  };
+
+  if (!sb) {
+    allShops = allShops.map((s) => (s.id === shopId ? { ...s, ...updatePayload } : s));
+    renderAll();
+    if (selectedAdminShopId === shopId) openAdminShopEditor(shopId, false);
+    showToast(`Transferred "${shop.shop_name}" to ${resolvedName}!`);
+    return;
+  }
+
+  let { error } = await sb.from("shops").update(updatePayload).eq("id", shopId);
+  if (error && String(error.message || "").toLowerCase().includes("co_owners")) {
+    const { co_owners: _ignore, ...fallbackPayload } = updatePayload;
+    const res2 = await sb.from("shops").update(fallbackPayload).eq("id", shopId);
+    error = res2.error;
+  }
+  if (error) {
+    return showToast("Failed to transfer shop: " + error.message);
+  }
+
+  await loadData();
+  if (selectedAdminShopId === shopId) openAdminShopEditor(shopId, false);
+  showToast(`Transferred "${shop.shop_name}" to ${resolvedName}!`);
+}
+
 function renderShopPreview() {
   if (!shopLivePreviewEl) return;
   const existingShop = editShopId.value ? allShops.find((s) => s.id === editShopId.value) : null;
@@ -1908,6 +2174,7 @@ function populateShopWorkspace(myShops, publicHalls = []) {
     if (publicHallMemberBanner) publicHallMemberBanner.classList.add("hidden");
     shopFormTitle.textContent = "Create New Shop / Public Hall";
     deleteShopBtn.classList.add("hidden");
+    document.getElementById("profileOwnersBox")?.classList.add("hidden");
     profilePinRow.classList.add("hidden");
     editShopId.value = "";
     shopProfileForm.reset();
@@ -1953,6 +2220,18 @@ function populateShopWorkspace(myShops, publicHalls = []) {
   inputDescription.value = shop.description || "";
   inputIsOpen.checked = shop.is_open !== false;
   if (inputIsPublicHall) inputIsPublicHall.checked = hall;
+
+  const profileOwnersBox = document.getElementById("profileOwnersBox");
+  const profileCoOwnersList = document.getElementById("profileCoOwnersList");
+  const profileTransferBtn = document.getElementById("profileTransferOwnerBtn");
+  if (profileOwnersBox && profileCoOwnersList) {
+    profileOwnersBox.classList.remove("hidden");
+    const canEditOwners = canManageShopSettings(shop);
+    renderShopOwnersListUI(shop, profileCoOwnersList, canEditOwners);
+    if (profileTransferBtn) {
+      profileTransferBtn.classList.toggle("hidden", !isPrimaryShopOwner(shop) && !isAdmin());
+    }
+  }
 
   profilePinRow.classList.remove("hidden");
   if (hasMapPin(shop)) {
@@ -2591,7 +2870,9 @@ function renderAdminPage() {
 
           const subParts = [];
           if (!u.mcName) subParts.push("No MC IGN set");
-          if (u.handle) subParts.push(`Discord: @${u.handle}`);
+          if (u.handle) {
+            subParts.push(u.isException ? `Login: ${u.handle}` : `Discord: @${u.handle}`);
+          }
           subParts.push(`${u.shopCount} shop${u.shopCount === 1 ? "" : "s"}`);
 
           const badges = [
@@ -3038,6 +3319,17 @@ function openAdminShopEditor(shopId, focusForm = true) {
   const adminPublicHallEl = document.getElementById("adminInputIsPublicHall");
   if (adminPublicHallEl) adminPublicHallEl.checked = isPublicHall(shop);
 
+  const adminCoOwnersListEl = document.getElementById("adminCoOwnersList");
+  if (adminCoOwnersListEl) {
+    renderShopOwnersListUI(shop, adminCoOwnersListEl, true);
+  }
+  const adminOwnerSearchEl = document.getElementById("adminOwnerSearchInput");
+  const adminTargetIdEl = document.getElementById("adminSelectedTargetUserId");
+  const adminTargetLblEl = document.getElementById("adminSelectedTargetUserLabel");
+  if (adminOwnerSearchEl) adminOwnerSearchEl.value = "";
+  if (adminTargetIdEl) adminTargetIdEl.value = "";
+  if (adminTargetLblEl) adminTargetLblEl.value = "";
+
   const pinTextEl = document.getElementById("adminPinText");
   const clearPinBtnEl = document.getElementById("adminClearPinBtn");
   if (pinTextEl) {
@@ -3428,38 +3720,66 @@ document.addEventListener("keydown", (e) => {
 
 adminShopEditForm.addEventListener("submit", async (e) => {
   e.preventDefault();
-  if (!sb || !isAdmin()) return;
-  const shopId = adminEditShopId.value;
-  if (!shopId) return;
+  const shopId = String(adminEditShopId?.value || "").trim();
+  if (!shopId) return showToast("No shop selected to save.");
+  if (sb && !isAdmin()) return showToast("Admin access required to edit shops.");
 
-  const prevAdminShop = allShops.find((s) => s.id === shopId);
-  const prevAdminImageUrl = String(prevAdminShop?.image_url || "").trim();
-  const nextAdminImageUrl = normalizeImgurUrl(adminInputImageUrl.value);
+  const saveBtn = adminShopEditForm.querySelector('button[type="submit"]');
+  if (saveBtn) saveBtn.disabled = true;
 
-  const payload = {
-    shop_name: adminInputShopName.value.trim(),
-    mc_username: adminInputMcUsername.value.trim(),
-    coordinates: formatCoordsXYZ(adminInputCoordX.value, adminInputCoordY.value, adminInputCoordZ.value),
-    plot_number: adminInputPlotNumber.value.trim(),
-    image_url: nextAdminImageUrl,
-    description: adminInputDescription.value.trim(),
-    is_open: adminInputIsOpen.checked,
-    is_public_hall: Boolean(document.getElementById("adminInputIsPublicHall")?.checked),
-    updated_at: new Date().toISOString()
-  };
+  try {
+    const prevAdminShop = allShops.find((s) => s.id === shopId);
+    const prevAdminImageUrl = String(prevAdminShop?.image_url || "").trim();
+    const rawImgVal = String(adminInputImageUrl?.value || "").trim();
+    const nextAdminImageUrl = rawImgVal ? (normalizeImgurUrl(rawImgVal) || rawImgVal) : "";
 
-  const { error } = await sb.from("shops").update(payload).eq("id", shopId);
-  if (error) return showToast("Failed to update shop: " + error.message);
+    const basePayload = {
+      shop_name: String(adminInputShopName?.value || "").trim() || prevAdminShop?.shop_name || "Shop",
+      mc_username: String(adminInputMcUsername?.value || "").trim() || prevAdminShop?.mc_username || "Player",
+      coordinates: formatCoordsXYZ(adminInputCoordX?.value, adminInputCoordY?.value, adminInputCoordZ?.value),
+      plot_number: String(adminInputPlotNumber?.value || "").trim(),
+      image_url: nextAdminImageUrl,
+      description: String(adminInputDescription?.value || "").trim(),
+      is_open: Boolean(adminInputIsOpen?.checked),
+      updated_at: new Date().toISOString()
+    };
+    const payload = {
+      ...basePayload,
+      is_public_hall: Boolean(document.getElementById("adminInputIsPublicHall")?.checked)
+    };
 
-  if (nextAdminImageUrl) {
-    pendingSessionUploadedUrls.delete(nextAdminImageUrl);
+    if (!sb) {
+      allShops = allShops.map((s) => (s.id === shopId ? { ...s, ...payload } : s));
+      renderAll();
+      openAdminShopEditor(shopId, false);
+      showToast("Admin shop changes saved.");
+      return;
+    }
+
+    let { error } = await sb.from("shops").update(payload).eq("id", shopId);
+    if (error && String(error.message || "").toLowerCase().includes("is_public_hall")) {
+      const fallbackRes = await sb.from("shops").update(basePayload).eq("id", shopId);
+      error = fallbackRes.error;
+    }
+    if (error) {
+      return showToast("Failed to update shop: " + error.message);
+    }
+
+    if (nextAdminImageUrl) {
+      pendingSessionUploadedUrls.delete(nextAdminImageUrl);
+    }
+
+    await loadData();
+    openAdminShopEditor(shopId, false);
+    if (prevAdminImageUrl && prevAdminImageUrl !== nextAdminImageUrl) {
+      await deleteShopImageFromStorage(prevAdminImageUrl);
+    }
+    showToast("Admin shop changes saved.");
+  } catch (err) {
+    showToast("Error saving shop: " + (err?.message || "Unknown error"));
+  } finally {
+    if (saveBtn) saveBtn.disabled = false;
   }
-
-  await loadData();
-  if (prevAdminImageUrl && prevAdminImageUrl !== nextAdminImageUrl) {
-    await deleteShopImageFromStorage(prevAdminImageUrl);
-  }
-  showToast("Admin shop changes saved.");
 });
 
 adminMovePinBtn.addEventListener("click", () => {
@@ -3621,10 +3941,13 @@ shopProfileForm.addEventListener("submit", async (e) => {
 
   const { name, avatar } = getDiscordInfo();
   const nextImageUrl = normalizeImgurUrl(inputImageUrl.value);
+  const preservedOwnerId = prevSavedShop?.owner_id || currentUser.id;
+  const preservedOwnerDiscord = prevSavedShop?.owner_discord || name;
+  const preservedOwnerAvatar = prevSavedShop?.owner_avatar || avatar;
   const payload = {
-    owner_id: currentUser.id,
-    owner_discord: name,
-    owner_avatar: avatar,
+    owner_id: preservedOwnerId,
+    owner_discord: preservedOwnerDiscord,
+    owner_avatar: preservedOwnerAvatar,
     shop_name: inputShopName.value.trim(),
     mc_username: inputMcUsername.value.trim(),
     coordinates: formatCoordsXYZ(inputCoordX.value, inputCoordY.value, inputCoordZ.value),
@@ -5758,9 +6081,9 @@ document.getElementById("adminDupCancelBtn")?.addEventListener("click", hideAdmi
 if (adminItemFormEl) {
   adminItemFormEl.addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (!isAdmin() && sb) return;
-    const shopId = adminEditShopId.value;
-    if (!shopId) return;
+    if (sb && !isAdmin()) return showToast("Admin access required to edit items.");
+    const shopId = String(adminEditShopId?.value || "").trim() || selectedAdminShopId || "";
+    if (!shopId) return showToast("Open a shop editor first to save items.");
 
     const currency =
       adminCurTypeEl?.value === "other"
@@ -6332,6 +6655,66 @@ document.getElementById("emptyResetFiltersBtn")?.addEventListener("click", () =>
   activeShopFilterId = null;
   activeShopFilterBar.classList.add("hidden");
   renderBrowsePage();
+});
+
+
+attachPlayerDirectoryPicker(
+  document.getElementById("profileOwnerSearchInput"),
+  document.getElementById("profileOwnerSearchResults"),
+  document.getElementById("profileSelectedTargetUserId"),
+  document.getElementById("profileSelectedTargetUserLabel")
+);
+
+attachPlayerDirectoryPicker(
+  document.getElementById("adminOwnerSearchInput"),
+  document.getElementById("adminOwnerSearchResults"),
+  document.getElementById("adminSelectedTargetUserId"),
+  document.getElementById("adminSelectedTargetUserLabel")
+);
+
+document.getElementById("profileAddCoOwnerBtn")?.addEventListener("click", async () => {
+  const shopId = editShopId?.value || selectedProfileShopId;
+  const uid = document.getElementById("profileSelectedTargetUserId")?.value || "";
+  const lbl = document.getElementById("profileSelectedTargetUserLabel")?.value || "";
+  await addShopCoOwner(shopId, uid, lbl);
+  const inp = document.getElementById("profileOwnerSearchInput");
+  if (inp) inp.value = "";
+});
+
+document.getElementById("profileTransferOwnerBtn")?.addEventListener("click", async () => {
+  const shopId = editShopId?.value || selectedProfileShopId;
+  const uid = document.getElementById("profileSelectedTargetUserId")?.value || "";
+  const lbl = document.getElementById("profileSelectedTargetUserLabel")?.value || "";
+  await transferShopOwnership(shopId, uid, lbl);
+  const inp = document.getElementById("profileOwnerSearchInput");
+  if (inp) inp.value = "";
+});
+
+document.getElementById("adminAddCoOwnerBtn")?.addEventListener("click", async () => {
+  const shopId = adminEditShopId?.value || selectedAdminShopId;
+  const uid = document.getElementById("adminSelectedTargetUserId")?.value || "";
+  const lbl = document.getElementById("adminSelectedTargetUserLabel")?.value || "";
+  await addShopCoOwner(shopId, uid, lbl);
+  const inp = document.getElementById("adminOwnerSearchInput");
+  if (inp) inp.value = "";
+});
+
+document.getElementById("adminTransferOwnerBtn")?.addEventListener("click", async () => {
+  const shopId = adminEditShopId?.value || selectedAdminShopId;
+  const uid = document.getElementById("adminSelectedTargetUserId")?.value || "";
+  const lbl = document.getElementById("adminSelectedTargetUserLabel")?.value || "";
+  await transferShopOwnership(shopId, uid, lbl);
+  const inp = document.getElementById("adminOwnerSearchInput");
+  if (inp) inp.value = "";
+});
+
+document.addEventListener("click", async (e) => {
+  const removeCoBtn = e.target.closest("[data-remove-co-owner-uid]");
+  if (removeCoBtn) {
+    const uid = removeCoBtn.dataset.removeCoOwnerUid;
+    const shopId = removeCoBtn.dataset.coOwnerShopId;
+    await removeShopCoOwner(shopId, uid);
+  }
 });
 
 initItemAutocomplete();
