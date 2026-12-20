@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SummitShops</title>
-  <link rel="stylesheet" href="style.css?v=20261213q" />
+  <link rel="stylesheet" href="style.css?v=20261220a" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script type="importmap">
     {
@@ -390,15 +390,15 @@
                 <div class="coords-split-group">
                   <label>
                     X Coordinate
-                    <input type="number" id="inputCoordX" required step="any" placeholder="e.g., 162" />
+                    <input type="text" inputmode="text" pattern="-?\d+(\.\d+)?" title="Enter a number (negative allowed, e.g. -25)" id="inputCoordX" required placeholder="e.g., 162" />
                   </label>
                   <label>
                     Y Coordinate
-                    <input type="number" id="inputCoordY" required step="any" placeholder="e.g., 78" />
+                    <input type="text" inputmode="text" pattern="-?\d+(\.\d+)?" title="Enter a number (negative allowed, e.g. 78)" id="inputCoordY" required placeholder="e.g., 78" />
                   </label>
                   <label>
                     Z Coordinate
-                    <input type="number" id="inputCoordZ" required step="any" placeholder="e.g., -25" />
+                    <input type="text" inputmode="text" pattern="-?\d+(\.\d+)?" title="Enter a number (negative allowed, e.g. -25)" id="inputCoordZ" required placeholder="e.g., -25" />
                   </label>
                 </div>
 
@@ -1078,15 +1078,15 @@
                   <div class="coords-split-group">
                     <label>
                       X Coordinate
-                      <input type="number" id="adminInputCoordX" required step="any" placeholder="e.g., 162" />
+                      <input type="text" inputmode="text" pattern="-?\d+(\.\d+)?" title="Enter a number (negative allowed, e.g. 162)" id="adminInputCoordX" required placeholder="e.g., 162" />
                     </label>
                     <label>
                       Y Coordinate
-                      <input type="number" id="adminInputCoordY" required step="any" placeholder="e.g., 78" />
+                      <input type="text" inputmode="text" pattern="-?\d+(\.\d+)?" title="Enter a number (negative allowed, e.g. 78)" id="adminInputCoordY" required placeholder="e.g., 78" />
                     </label>
                     <label>
                       Z Coordinate
-                      <input type="number" id="adminInputCoordZ" required step="any" placeholder="e.g., -25" />
+                      <input type="text" inputmode="text" pattern="-?\d+(\.\d+)?" title="Enter a number (negative allowed, e.g. -25)" id="adminInputCoordZ" required placeholder="e.g., -25" />
                     </label>
                   </div>
 
@@ -1492,6 +1492,6 @@
 
   <script src="config.js"></script>
   <script type="module" src="map3d.js"></script>
-  <script src="app.js?v=20261213q"></script>
+  <script src="app.js?v=20261220a"></script>
 </body>
 </html>
