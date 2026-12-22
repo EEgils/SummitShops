@@ -7,7 +7,7 @@ const APP_CONFIG = {
   SERVER_NAME: "SummitShops",
 
   // 2. Default currency shown in item forms (e.g., "au", "raw_gold", "diamonds")
-  DEFAULT_CURRENCY: "raw_gold",
+  DEFAULT_CURRENCY: "au",
 
   // 3. Path or URL to your 3D spawn map GLB file
   MAP_MODEL_URL: "map.glb",

@@ -24,7 +24,7 @@ let marketViewMode = (() => {
     const saved = localStorage.getItem(MARKET_VIEW_STORAGE_KEY);
     if (saved === "grid" || saved === "table") return saved;
   } catch {}
-  return window.innerWidth <= 768 ? "grid" : "table";
+  return "table";
 })();
 
 let currentUser = null;
