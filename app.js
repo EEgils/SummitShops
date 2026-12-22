@@ -14,7 +14,18 @@ const sb = isConfigured
   ? window.supabase.createClient(APP_CONFIG.SUPABASE_URL, APP_CONFIG.SUPABASE_ANON_KEY)
   : null;
 
-const DEFAULT_CURRENCY = "au";
+const DEFAULT_CURRENCY =
+  (typeof APP_CONFIG !== "undefined" && String(APP_CONFIG.DEFAULT_CURRENCY || "").trim()) || "au";
+const MARKET_VIEW_STORAGE_KEY = "summitshops_market_view_v1";
+const MARKET_PAGE_SIZE = 72;
+let browseVisibleLimit = MARKET_PAGE_SIZE;
+let marketViewMode = (() => {
+  try {
+    const saved = localStorage.getItem(MARKET_VIEW_STORAGE_KEY);
+    if (saved === "grid" || saved === "table") return saved;
+  } catch {}
+  return window.innerWidth <= 768 ? "grid" : "table";
+})();
 
 let currentUser = null;
 let allShops = [];
@@ -114,15 +125,20 @@ const pageViews = {
   home: document.getElementById("page-home"),
   browse: document.getElementById("page-browse"),
   shops: document.getElementById("page-shops"),
+  item: document.getElementById("page-item"),
   map: document.getElementById("page-map"),
   profile: document.getElementById("page-profile"),
   admin: document.getElementById("page-admin")
 };
 
+let hasLoadedInitialData = false;
+let spotlightIndex = 0;
+
 const heroStatsEl = document.getElementById("heroStats");
 const homeSearchForm = document.getElementById("homeSearchForm");
 const homeSearchInput = document.getElementById("homeSearchInput");
 const homeCategoryPills = document.getElementById("homeCategoryPills");
+const homeFeaturedItemsEl = document.getElementById("homeFeaturedItems");
 const homeRecentItemsEl = document.getElementById("homeRecentItems");
 const homeOpenShopsEl = document.getElementById("homeOpenShops");
 
@@ -140,13 +156,24 @@ const activeShopDescLine = document.getElementById("activeShopDescLine");
 const activeShopFullCoordsBtn = document.getElementById("activeShopFullCoordsBtn");
 const activeShopMapBtn = document.getElementById("activeShopMapBtn");
 const clearShopFilterBtn = document.getElementById("clearShopFilterBtn");
+const itemsTableWrapEl = document.getElementById("itemsTableWrap");
+const itemsTableBodyEl = document.getElementById("itemsTableBody");
 const itemsGridEl = document.getElementById("itemsGrid");
 const itemsEmptyEl = document.getElementById("itemsEmpty");
+const activeShopShareBtn = document.getElementById("activeShopShareBtn");
 
 const shopsCountEl = document.getElementById("shopsCount");
 const shopSearchInput = document.getElementById("shopSearchInput");
+const shopTypeFilter = document.getElementById("shopTypeFilter");
+const shopSortFilter = document.getElementById("shopSortFilter");
+const resetShopFiltersBtn = document.getElementById("resetShopFiltersBtn");
 const shopsGridEl = document.getElementById("shopsGrid");
 const shopsEmptyEl = document.getElementById("shopsEmpty");
+
+const marketPaginationBarEl = document.getElementById("marketPaginationBar");
+const marketPaginationInfoEl = document.getElementById("marketPaginationInfo");
+const marketLoadMoreBtn = document.getElementById("marketLoadMoreBtn");
+const marketShowAllBtn = document.getElementById("marketShowAllBtn");
 
 const profileSignedOut = document.getElementById("profileSignedOut");
 const profileSignedIn = document.getElementById("profileSignedIn");
@@ -223,9 +250,8 @@ const adminBlockUserIdInput = document.getElementById("adminBlockUserIdInput");
 const adminBlockReasonInput = document.getElementById("adminBlockReasonInput");
 const adminBlockedList = document.getElementById("adminBlockedList");
 const adminShopsCount = document.getElementById("adminShopsCount");
-const adminShopSearch = document.getElementById("adminShopSearch");
-const adminShopsList = document.getElementById("adminShopsList");
-const adminShopEditorBox = document.getElementById("adminShopEditorBox");
+const adminEditorDialog = document.getElementById("adminEditorDialog");
+const loginDialog = document.getElementById("loginDialog");
 const adminEditShopHeading = document.getElementById("adminEditShopHeading");
 const adminCloseEditorBtn = document.getElementById("adminCloseEditorBtn");
 const adminShopEditForm = document.getElementById("adminShopEditForm");
@@ -286,6 +312,34 @@ function escapeHtml(str) {
     .replace(/'/g, "&#039;");
 }
 
+function cleanOptionalText(val) {
+  if (val === null || val === undefined) return "";
+  const s = String(val).trim();
+  if (!s || /^(none|null|undefined|n\/a|na|-|—)$/i.test(s)) return "";
+  return s;
+}
+
+function cleanPlotNumber(shop, ownerOverride = "") {
+  const plot = cleanOptionalText(shop?.plot_number);
+  if (!plot) return "";
+  const plotLow = plot.toLowerCase();
+  const ownerLow = String(ownerOverride || shop?.mc_username || "").trim().toLowerCase();
+  const nameLow = String(shop?.shop_name || "").trim().toLowerCase();
+  if (plotLow === ownerLow || plotLow === nameLow) return "";
+  return plot;
+}
+
+function cleanShopDescription(shop) {
+  const desc = cleanOptionalText(shop?.description);
+  if (!desc) return "";
+  const descLow = desc.toLowerCase();
+  const nameLow = String(shop?.shop_name || "").trim().toLowerCase();
+  const ownerLow = String(shop?.mc_username || "").trim().toLowerCase();
+  const plotLow = cleanOptionalText(shop?.plot_number).toLowerCase();
+  if (descLow === nameLow || descLow === ownerLow || descLow === plotLow) return "";
+  return desc;
+}
+
 function normalizeEnchantmentKey(value) {
   return String(value || "")
     .toLowerCase()
@@ -331,12 +385,19 @@ function getDiscordHandles() {
 function isAdmin() {
   if (!currentUser) return false;
   if (getDiscordHandles().includes(ADMIN_DISCORD_USERNAME)) return true;
-  return grantedAdmins.some((a) => a.user_id === currentUser.id);
+  const uid = String(currentUser.id || "").trim().toLowerCase();
+  if (!uid) return false;
+  return grantedAdmins.some(
+    (a) => String(a.user_id || "").trim().toLowerCase() === uid
+  );
 }
 
 function isUserGrantedAdminById(userId) {
-  if (!userId) return false;
-  return grantedAdmins.some((a) => a.user_id === userId);
+  const uid = String(userId || "").trim().toLowerCase();
+  if (!uid) return false;
+  return grantedAdmins.some(
+    (a) => String(a.user_id || "").trim().toLowerCase() === uid
+  );
 }
 
 function isCurrentUserBlocked() {
@@ -412,9 +473,132 @@ function getSelectedCurrency() {
 }
 
 let toastTimer = null;
+const SummitMotion = (() => {
+  const prefersReduced = () =>
+    typeof window !== "undefined" &&
+    window.matchMedia &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const hasGsap = () => typeof window !== "undefined" && Boolean(window.gsap);
+  let hasAnimatedHomeHero = false;
+  let hasCountedTelemetry = false;
+
+  return {
+    animateHomeInitial() {
+      if (hasAnimatedHomeHero || !hasGsap() || prefersReduced()) return;
+      const targets = document.querySelectorAll(
+        "#page-home .home-hero-copy > *, #page-home #homeSpotlightCard"
+      );
+      if (!targets.length) return;
+      hasAnimatedHomeHero = true;
+      window.gsap.fromTo(
+        targets,
+        { y: 8, autoAlpha: 0 },
+        {
+          y: 0,
+          autoAlpha: 1,
+          duration: 0.24,
+          stagger: 0.035,
+          ease: "power3.out",
+          clearProps: "transform,opacity,visibility"
+        }
+      );
+    },
+    countUpTelemetry(pairs) {
+      if (!hasGsap() || prefersReduced() || hasCountedTelemetry) {
+        pairs.forEach(([el, val]) => {
+          if (el) el.textContent = String(val);
+        });
+        return;
+      }
+      hasCountedTelemetry = true;
+      pairs.forEach(([el, target]) => {
+        if (!el) return;
+        const num = Number(target) || 0;
+        if (num <= 0) {
+          el.textContent = "0";
+          return;
+        }
+        const state = { v: 0 };
+        window.gsap.to(state, {
+          v: num,
+          duration: 0.42,
+          ease: "power2.out",
+          onUpdate: () => {
+            el.textContent = String(Math.round(state.v));
+          },
+          onComplete: () => {
+            el.textContent = String(num);
+          }
+        });
+      });
+    },
+    animateSpotlight(dir = 1) {
+      if (!hasGsap()) return;
+      const bodyEl = document.getElementById("homeSpotlightBody");
+      if (!bodyEl) return;
+      if (prefersReduced()) {
+        window.gsap.fromTo(bodyEl, { autoAlpha: 0.7 }, { autoAlpha: 1, duration: 0.14, overwrite: "auto" });
+        return;
+      }
+      window.gsap.fromTo(
+        bodyEl,
+        { x: dir * 16, autoAlpha: 0 },
+        {
+          x: 0,
+          autoAlpha: 1,
+          duration: 0.2,
+          ease: "power2.out",
+          overwrite: "auto",
+          clearProps: "transform,opacity,visibility"
+        }
+      );
+    },
+    animateDialog(dlg) {
+      if (!dlg || !hasGsap()) return;
+      if (prefersReduced()) {
+        window.gsap.fromTo(dlg, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.14, overwrite: "auto" });
+        return;
+      }
+      window.gsap.fromTo(
+        dlg,
+        { scale: 0.97, y: 6, autoAlpha: 0 },
+        {
+          scale: 1,
+          y: 0,
+          autoAlpha: 1,
+          duration: 0.18,
+          ease: "power3.out",
+          overwrite: "auto",
+          clearProps: "transform,opacity,visibility"
+        }
+      );
+    },
+    animateToast(el) {
+      if (!el || !hasGsap()) return;
+      if (prefersReduced()) {
+        window.gsap.fromTo(el, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.12, overwrite: "auto" });
+        return;
+      }
+      window.gsap.fromTo(
+        el,
+        { y: 10, autoAlpha: 0 },
+        {
+          y: 0,
+          autoAlpha: 1,
+          duration: 0.18,
+          ease: "power3.out",
+          overwrite: "auto",
+          clearProps: "transform,opacity,visibility"
+        }
+      );
+    }
+  };
+})();
+
 function showToast(msg) {
   toastEl.textContent = msg;
   toastEl.classList.remove("hidden");
+  SummitMotion.animateToast(toastEl);
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastEl.classList.add("hidden"), 3000);
 }
@@ -426,8 +610,570 @@ function stockLabel(status) {
 }
 
 function copyText(text) {
-  navigator.clipboard.writeText(text).then(() => showToast(`Copied: ${text}`));
+  navigator.clipboard.writeText(text).then(
+    () => showToast(`Copied: ${text}`),
+    () => showToast("Could not copy to clipboard.")
+  );
 }
+
+function confirmAction({ title = "Confirm action", description = "", confirmLabel = "Confirm", destructive = true } = {}) {
+  const dlg = document.getElementById("confirmDialog");
+  const titleEl = document.getElementById("confirmDialogTitle");
+  const descEl = document.getElementById("confirmDialogDesc");
+  const cancelBtn = document.getElementById("confirmDialogCancelBtn");
+  const okBtn = document.getElementById("confirmDialogOkBtn");
+  if (!dlg || !cancelBtn || !okBtn) return Promise.resolve(false);
+
+  titleEl.textContent = title;
+  descEl.textContent = description;
+  okBtn.textContent = confirmLabel;
+  okBtn.className = `btn btn-sm ${destructive ? "btn-danger" : "btn-primary"}`;
+
+  return new Promise((resolve) => {
+    const finish = (val) => {
+      dlg.removeEventListener("cancel", onCancel);
+      dlg.removeEventListener("mousedown", onBackdrop);
+      okBtn.removeEventListener("click", onOk);
+      cancelBtn.removeEventListener("click", onCancelBtn);
+      if (dlg.open) dlg.close();
+      resolve(val);
+    };
+    const onOk = () => finish(true);
+    const onCancelBtn = () => finish(false);
+    const onCancel = (e) => {
+      e.preventDefault();
+      finish(false);
+    };
+    const onBackdrop = (e) => {
+      if (e.target === dlg) finish(false);
+    };
+
+    okBtn.addEventListener("click", onOk);
+    cancelBtn.addEventListener("click", onCancelBtn);
+    dlg.addEventListener("cancel", onCancel);
+    dlg.addEventListener("mousedown", onBackdrop);
+
+    dlg.showModal();
+    SummitMotion.animateDialog(dlg);
+    (destructive ? cancelBtn : okBtn).focus();
+  });
+}
+
+function parseHashRoute() {
+  const raw = (window.location.hash || "#home").replace(/^#/, "");
+  const [routePart, queryPart = ""] = raw.split("?");
+  const params = new URLSearchParams(queryPart);
+  // Backwards compatibility: map #map?item=<id> to dedicated #item?id=<id>
+  if (routePart === "map" && params.has("item")) {
+    const mapped = new URLSearchParams();
+    mapped.set("id", params.get("item"));
+    return { route: "item", params: mapped };
+  }
+  const valid = ["home", "browse", "shops", "item", "map", "profile", "admin"];
+  const route = valid.includes(routePart) ? routePart : "home";
+  return { route, params };
+}
+
+function buildHashUrl(route, params = null) {
+  const qs = params ? params.toString() : "";
+  return qs ? `#${route}?${qs}` : `#${route}`;
+}
+
+let browseUrlTimer = null;
+function syncBrowseUrl(mode = "replace") {
+  const { route } = parseHashRoute();
+  if (route !== "browse") return;
+  const params = new URLSearchParams();
+  const q = searchInput.value.trim();
+  if (q) params.set("q", q);
+  if (categoryFilter.value && categoryFilter.value !== "all") params.set("cat", categoryFilter.value);
+  if (stockFilter.value && stockFilter.value !== "all") params.set("stock", stockFilter.value);
+  if (sortFilter.value && sortFilter.value !== "newest") params.set("sort", sortFilter.value);
+  if (activeShopFilterId) params.set("shop", activeShopFilterId);
+  if (marketViewMode === "grid") params.set("view", "grid");
+
+  const nextHash = buildHashUrl("browse", params);
+  if (window.location.hash === nextHash) return;
+  if (mode === "push") {
+    history.pushState(null, "", nextHash);
+  } else {
+    history.replaceState(null, "", nextHash);
+  }
+}
+
+function shareShopLink(shopId, targetRoute = "browse") {
+  const params = new URLSearchParams();
+  params.set("shop", String(shopId));
+  const fullUrl = `${window.location.origin}${window.location.pathname}${buildHashUrl(targetRoute, params)}`;
+  copyText(fullUrl);
+}
+
+let activeItemPageId = null;
+
+function buildItemShareUrl(itemId) {
+  const params = new URLSearchParams();
+  params.set("id", String(itemId));
+  return `${window.location.origin}${window.location.pathname}${buildHashUrl("item", params)}`;
+}
+
+function shareItemLink(itemId) {
+  if (!itemId) return;
+  const fullUrl = buildItemShareUrl(itemId);
+  navigator.clipboard.writeText(fullUrl).then(
+    () => showToast("Item link copied — ready to paste in Discord!"),
+    () => showToast("Could not copy item link.")
+  );
+}
+
+function openItemShowcase(itemId) {
+  if (!itemId) return;
+  const params = new URLSearchParams();
+  params.set("id", String(itemId));
+  navigate("item", params);
+}
+
+function formatRelativeDate(isoStr) {
+  if (!isoStr) return "Recently listed";
+  const ts = Date.parse(isoStr);
+  if (!Number.isFinite(ts)) return "Recently listed";
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return "Listed just now";
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `Listed ${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `Listed ${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  if (days < 30) return `Listed ${days}d ago`;
+  return `Listed ${new Date(ts).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
+}
+
+function formatCompactUnitPrice(price, qty, currency) {
+  const p = Number(price);
+  const q = Number(qty);
+  if (!Number.isFinite(p) || !Number.isFinite(q) || q <= 1) return "";
+  const unit = p / q;
+  const formatted = unit >= 1 ? Number(unit.toFixed(2)) : Number(unit.toPrecision(2));
+  return `≈ ${formatted} ${currency} / each`;
+}
+
+function getGridColumnCount(gridEl) {
+  const gap = 12;
+  const minCardW = 292;
+  const measuredW =
+    gridEl && gridEl.clientWidth > 0
+      ? gridEl.clientWidth
+      : Math.max(280, Math.min(window.innerWidth, 1280) - (window.innerWidth <= 768 ? 24 : 40));
+  return Math.max(1, Math.floor((measuredW + gap) / (minCardW + gap)));
+}
+
+function getBalancedGridLimit(gridEl, minCount = 4) {
+  const cols = getGridColumnCount(gridEl);
+  if (cols === 1) return Math.min(minCount, 6);
+  return Math.ceil(minCount / cols) * cols;
+}
+
+function escapeRegExp(str) {
+  return String(str || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function getSearchRelevanceScore(primaryText, rawQuery) {
+  const q = String(rawQuery || "").trim().toLowerCase();
+  if (!q) return 0;
+  const name = String(primaryText || "").trim().toLowerCase();
+  if (!name) return 10;
+
+  // 0: Exact item/shop name match ("stone" === "stone")
+  if (name === q) return 0;
+  // 1: Exact singular/plural match ("stones" <-> "stone")
+  if (name === `${q}s` || `${name}s` === q || name === `${q}es` || `${name}es` === q) return 1;
+  // 2: Starts with exact word/phrase ("stone slab", "stone bricks")
+  if (name.startsWith(`${q} `)) return 2;
+  // 3: Contains exact whole word/phrase ("smooth stone", "end stone")
+  const wholeWordRe = new RegExp(`(^|[^a-z0-9])${escapeRegExp(q)}([^a-z0-9]|$)`, "i");
+  if (wholeWordRe.test(name)) return 3;
+  // 4: Starts with query as prefix ("stonecutter")
+  if (name.startsWith(q)) return 4;
+  // 5: Any word in name starts with query
+  const wordPrefixRe = new RegExp(`(^|[^a-z0-9])${escapeRegExp(q)}`, "i");
+  if (wordPrefixRe.test(name)) return 5;
+  // 6: Substring inside another word ("cobblestone", "redstone", "glowstone", "blackstone")
+  if (name.includes(q)) return 6;
+  // 7: Multi-word out-of-order match inside name
+  const tokens = q.split(/\s+/).filter(Boolean);
+  if (tokens.length > 1 && tokens.every((t) => name.includes(t))) return 7;
+  // 8: Matched only in secondary fields (notes, category, shop name, owner, plot, coords)
+  return 8;
+}
+
+function matchesSearchTokens(haystack, rawQuery) {
+  const q = String(rawQuery || "").trim().toLowerCase();
+  if (!q) return true;
+  if (haystack.includes(q)) return true;
+  const tokens = q.split(/\s+/).filter(Boolean);
+  return tokens.length > 1 && tokens.every((t) => haystack.includes(t));
+}
+
+function pickFeaturedItems(excludeItemId = null, limit = 6) {
+  const shopMap = new Map(allShops.map((s) => [String(s.id), s]));
+  const priorityCats = new Set(["Collectibles & Rare", "Enchanted Books", "Tools & Armor"]);
+
+  const candidates = allItems.filter((it) => {
+    if (excludeItemId && String(it.id) === String(excludeItemId)) return false;
+    if (it.stock_status === "out_of_stock") return false;
+    const sh = shopMap.get(String(it.shop_id));
+    if (sh && sh.is_open === false) return false;
+    return true;
+  });
+
+  const scored = candidates.map((it) => {
+    const sh = shopMap.get(String(it.shop_id)) || {};
+    let score = 0;
+    if (priorityCats.has(it.category)) score += 3;
+    if (it.stock_status === "in_stock") score += 2;
+    if (hasMapPin(sh)) score += 2;
+    if (normalizeImgurUrl(sh.image_url)) score += 1;
+    if (cleanOptionalText(it.notes)) score += 1;
+    const recency = Date.parse(it.created_at || "") || 0;
+    return { it, score, recency };
+  });
+
+  scored.sort((a, b) => (b.score !== a.score ? b.score - a.score : b.recency - a.recency));
+
+  // Diversify across shops so featured listings showcase multiple sellers when available
+  const chosen = [];
+  const usedShops = new Set();
+  for (const row of scored) {
+    if (chosen.length >= limit) break;
+    const sid = String(row.it.shop_id);
+    if (!usedShops.has(sid)) {
+      chosen.push(row.it);
+      usedShops.add(sid);
+    }
+  }
+  for (const row of scored) {
+    if (chosen.length >= limit) break;
+    if (!chosen.some((c) => String(c.id) === String(row.it.id))) {
+      chosen.push(row.it);
+    }
+  }
+  return chosen;
+}
+
+function renderItemDetailPage(itemId) {
+  const loadingEl = document.getElementById("itemPageLoading");
+  const notFoundEl = document.getElementById("itemPageNotFound");
+  const contentEl = document.getElementById("itemPageContent");
+  if (!loadingEl || !notFoundEl || !contentEl) return;
+
+  activeItemPageId = itemId || null;
+
+  if (!hasLoadedInitialData && allItems.length === 0) {
+    loadingEl.classList.remove("hidden");
+    notFoundEl.classList.add("hidden");
+    contentEl.classList.add("hidden");
+    return;
+  }
+
+  loadingEl.classList.add("hidden");
+  const item = itemId ? allItems.find((i) => String(i.id) === String(itemId)) : null;
+
+  if (!item) {
+    notFoundEl.classList.remove("hidden");
+    contentEl.classList.add("hidden");
+    document.title = `Item Not Found — ${APP_CONFIG.SERVER_NAME || "SummitShops"}`;
+    if (window.SummitMap) {
+      window.SummitMap.mountHome();
+      window.SummitMap.pause();
+    }
+    return;
+  }
+
+  notFoundEl.classList.add("hidden");
+  contentEl.classList.remove("hidden");
+
+  const shopMap = new Map(allShops.map((s) => [s.id, s]));
+  const shop = allShops.find((s) => String(s.id) === String(item.shop_id)) || {};
+  const isEnchBook = isEnchantedBookItem(item.item_name, item.category);
+  const currencyStr = item.currency || DEFAULT_CURRENCY;
+
+  // Breadcrumb & Page Title
+  const bcCat = document.getElementById("itemBreadcrumbCat");
+  const bcName = document.getElementById("itemBreadcrumbName");
+  const copyLinkBtn = document.getElementById("itemPageCopyLinkBtn");
+  if (bcCat) {
+    bcCat.textContent = item.category || "Other";
+    bcCat.onclick = () => {
+      searchInput.value = "";
+      activeShopFilterId = null;
+      activeShopFilterBar.classList.add("hidden");
+      categoryFilter.value = item.category || "all";
+      const p = new URLSearchParams();
+      if (item.category) p.set("cat", item.category);
+      navigate("browse", p);
+    };
+  }
+  if (bcName) bcName.textContent = item.item_name;
+  if (copyLinkBtn) copyLinkBtn.onclick = () => shareItemLink(item.id);
+  document.title = `${item.item_name} (${item.price} ${currencyStr}) — ${APP_CONFIG.SERVER_NAME || "SummitShops"}`;
+
+  // Main Item Focus Panel
+  const focusPanel = document.getElementById("itemFocusPanel");
+  if (focusPanel) focusPanel.classList.toggle("is-enchanted-book", isEnchBook);
+
+  const spriteBox = document.getElementById("itemFocusSprite");
+  if (spriteBox) {
+    spriteBox.innerHTML = externalItemIconHtml(item.item_name, "item-hero-icon", item.category, getItemCustomIcon(item));
+  }
+
+  const catTag = document.getElementById("itemFocusCategory");
+  const stockTag = document.getElementById("itemFocusStock");
+  const nameEl = document.getElementById("itemFocusName");
+  const qtyEl = document.getElementById("itemFocusQty");
+  const updatedEl = document.getElementById("itemFocusUpdated");
+  const priceEl = document.getElementById("itemFocusPrice");
+  const curEl = document.getElementById("itemFocusCurrency");
+  const unitEl = document.getElementById("itemFocusUnitPrice");
+  const notesBox = document.getElementById("itemFocusNotesBox");
+  const notesEl = document.getElementById("itemFocusNotes");
+
+  if (catTag) catTag.textContent = item.category || "Other";
+  if (stockTag) {
+    stockTag.className = `status-tag status-${item.stock_status}`;
+    stockTag.innerHTML = `<span class="status-dot"></span>${stockLabel(item.stock_status)}`;
+  }
+  if (nameEl) nameEl.textContent = item.item_name;
+  if (qtyEl) qtyEl.textContent = `x${item.quantity}`;
+  if (updatedEl) updatedEl.textContent = formatRelativeDate(item.updated_at || item.created_at);
+  if (priceEl) priceEl.textContent = String(item.price);
+  if (curEl) curEl.textContent = currencyStr;
+
+  const unitLabel = formatCompactUnitPrice(item.price, item.quantity, currencyStr);
+  if (unitEl) {
+    unitEl.textContent = unitLabel;
+    unitEl.classList.toggle("hidden", !unitLabel);
+  }
+
+  const cleanNotes = cleanOptionalText(item.notes);
+  if (notesBox && notesEl) {
+    notesEl.textContent = cleanNotes;
+    notesBox.classList.toggle("hidden", !cleanNotes);
+  }
+
+  // Embedded Shop Card
+  const shopImg = document.getElementById("itemShopImg");
+  const safeImg = normalizeImgurUrl(shop.image_url);
+  if (shopImg) {
+    if (safeImg) {
+      shopImg.onerror = () => {
+        shopImg.src = "";
+        shopImg.classList.add("hidden");
+      };
+      shopImg.src = safeImg;
+      shopImg.alt = shop.shop_name || "Shop image";
+      shopImg.classList.remove("hidden");
+    } else {
+      shopImg.onerror = null;
+      shopImg.src = "";
+      shopImg.classList.add("hidden");
+    }
+  }
+
+  const shopNameBtn = document.getElementById("itemShopNameBtn");
+  const shopStatus = document.getElementById("itemShopStatus");
+  const shopHallTag = document.getElementById("itemShopHallTag");
+  const shopOwnerLine = document.getElementById("itemShopOwnerLine");
+  const shopDesc = document.getElementById("itemShopDesc");
+  const shopCoordsBtn = document.getElementById("itemShopCoordsBtn");
+  const shopOpenBtn = document.getElementById("itemShopOpenBtn");
+
+  const sellerName = (isPublicHall(shop) && item.seller_name) ? item.seller_name : (shop.mc_username || "Unknown");
+  const cleanPlot = cleanPlotNumber(shop, sellerName);
+  const plotPart = cleanPlot ? ` · ${cleanPlot}` : "";
+  const shopItemCount = allItems.filter((i) => String(i.shop_id) === String(shop.id)).length;
+
+  if (shopNameBtn) {
+    shopNameBtn.textContent = shop.shop_name || "Unknown Shop";
+    shopNameBtn.onclick = () => shop.id && openShopStock(shop.id);
+  }
+  if (shopStatus) {
+    shopStatus.className = `status-tag ${shop.is_open === false ? "status-closed" : "status-open"}`;
+    shopStatus.innerHTML = `<span class="status-dot"></span>${shop.is_open === false ? "Closed" : "Open"}`;
+  }
+  if (shopHallTag) shopHallTag.classList.toggle("hidden", !isPublicHall(shop));
+  if (shopOwnerLine) {
+    shopOwnerLine.textContent = `${sellerName}${plotPart} · ${shopItemCount} item${shopItemCount === 1 ? "" : "s"}`;
+  }
+  const cleanDesc = cleanShopDescription(shop);
+  if (shopDesc) {
+    shopDesc.textContent = cleanDesc;
+    shopDesc.classList.toggle("hidden", !cleanDesc);
+  }
+
+  const fullCoords = formatDisplayCoords(shop.coordinates, true);
+  if (shopCoordsBtn) {
+    shopCoordsBtn.textContent = fullCoords;
+    shopCoordsBtn.onclick = () => copyText(shop.coordinates || fullCoords);
+  }
+  if (shopOpenBtn) {
+    shopOpenBtn.onclick = () => shop.id && openShopStock(shop.id);
+  }
+
+  // Bonus Square 3D Mini-Map (Right Column)
+  const miniMount = document.getElementById("itemMiniMapMount");
+  const miniEmpty = document.getElementById("itemMiniMapEmpty");
+  const miniPlot = document.getElementById("itemMiniMapPlot");
+  const miniCenterBtn = document.getElementById("itemMiniMapCenterBtn");
+  const miniExpandBtn = document.getElementById("itemMiniMapExpandBtn");
+  const miniFallbackCoords = document.getElementById("itemMiniMapFallbackCoords");
+  const pinned = hasMapPin(shop);
+
+  if (miniPlot) {
+    const miniCleanPlot = cleanPlotNumber(shop);
+    miniPlot.textContent = pinned
+      ? (miniCleanPlot ? `${miniCleanPlot} · Drag to orbit` : "Drag to orbit · Scroll to zoom")
+      : "Coordinates only";
+  }
+  if (miniExpandBtn) {
+    miniExpandBtn.onclick = () => {
+      if (pinned && shop.id) locateShopOnMap(shop.id);
+      else navigate("map");
+    };
+  }
+  if (miniCenterBtn) {
+    miniCenterBtn.classList.toggle("hidden", !pinned);
+    miniCenterBtn.onclick = () => {
+      if (pinned && window.SummitMap) {
+        syncMapData();
+        window.SummitMap.focusShop(shop.id, { showPopup: false });
+      }
+    };
+  }
+  if (miniFallbackCoords) {
+    miniFallbackCoords.textContent = fullCoords;
+    miniFallbackCoords.onclick = () => copyText(shop.coordinates || fullCoords);
+  }
+
+  if (pinned && miniMount && window.SummitMap) {
+    miniMount.classList.remove("hidden");
+    miniEmpty?.classList.add("hidden");
+    syncMapData();
+    window.SummitMap.mountInto(miniMount, { miniMode: true });
+    window.SummitMap.focusShop(shop.id, { showPopup: false });
+  } else {
+    miniMount?.classList.add("hidden");
+    miniEmpty?.classList.remove("hidden");
+    if (window.SummitMap) {
+      window.SummitMap.mountHome();
+      window.SummitMap.pause();
+    }
+  }
+
+  // Section 1: Compare Same / Similar Item at Other Shops
+  const compareSec = document.getElementById("itemCompareSection");
+  const compareGrid = document.getElementById("itemCompareGrid");
+  const targetName = String(item.item_name || "").trim().toLowerCase();
+  const sameItemElsewhere = allItems
+    .filter((other) => {
+      if (String(other.id) === String(item.id)) return false;
+      if (String(other.shop_id) === String(item.shop_id)) return false;
+      const n = String(other.item_name || "").trim().toLowerCase();
+      return n === targetName || (targetName.length >= 4 && (n.includes(targetName) || targetName.includes(n)));
+    })
+    .sort((a, b) => Number(a.price) - Number(b.price))
+    .slice(0, getBalancedGridLimit(compareGrid, 4));
+
+  if (compareSec && compareGrid) {
+    if (sameItemElsewhere.length) {
+      compareSec.classList.remove("hidden");
+      compareGrid.innerHTML = sameItemElsewhere.map((it) => itemCardHtml(it, shopMap)).join("");
+    } else {
+      compareSec.classList.add("hidden");
+      compareGrid.innerHTML = "";
+    }
+  }
+
+  // Section 2: More from This Shop
+  const moreSec = document.getElementById("itemMoreFromShopSection");
+  const moreTitle = document.getElementById("itemMoreFromShopTitle");
+  const moreLink = document.getElementById("itemMoreFromShopLink");
+  const moreGrid = document.getElementById("itemMoreFromShopGrid");
+  const moreFromShop = allItems
+    .filter((other) => String(other.shop_id) === String(item.shop_id) && String(other.id) !== String(item.id))
+    .slice(0, getBalancedGridLimit(moreGrid, 4));
+
+  if (moreSec && moreGrid) {
+    if (moreFromShop.length) {
+      moreSec.classList.remove("hidden");
+      if (moreTitle) moreTitle.textContent = `More from ${shop.shop_name || "this shop"}`;
+      if (moreLink) moreLink.onclick = () => shop.id && openShopStock(shop.id);
+      moreGrid.innerHTML = moreFromShop.map((it) => itemCardHtml(it, shopMap)).join("");
+    } else {
+      moreSec.classList.add("hidden");
+      moreGrid.innerHTML = "";
+    }
+  }
+
+  // Section 3: Featured Listings Across Server
+  const featSec = document.getElementById("itemFeaturedSection");
+  const featGrid = document.getElementById("itemFeaturedGrid");
+  const featured = pickFeaturedItems(item.id, getBalancedGridLimit(featGrid, 4));
+  if (featSec && featGrid) {
+    if (featured.length) {
+      featSec.classList.remove("hidden");
+      featGrid.innerHTML = featured.map((it) => itemCardHtml(it, shopMap)).join("");
+    } else {
+      featSec.classList.add("hidden");
+      featGrid.innerHTML = "";
+    }
+  }
+}
+
+// Capture-phase image load/error delegation (zero inline JS on <img> tags)
+document.addEventListener(
+  "load",
+  (e) => {
+    const img = e.target;
+    if (img instanceof HTMLImageElement && img.dataset.mcIcon === "1") {
+      if (img.naturalWidth > 0 && img.naturalHeight > img.naturalWidth * 1.5) {
+        img.classList.add("is-spritesheet");
+      }
+    }
+  },
+  true
+);
+
+document.addEventListener(
+  "error",
+  (e) => {
+    const img = e.target;
+    if (!(img instanceof HTMLImageElement)) return;
+    if (img.dataset.coverFallback === "1") {
+      img.classList.add("hidden");
+      if (img.nextElementSibling) img.nextElementSibling.classList.remove("hidden");
+      return;
+    }
+    if (img.dataset.removeOnError === "1") {
+      img.remove();
+      return;
+    }
+    if (img.dataset.mcIcon !== "1") return;
+    try {
+      const fb = JSON.parse(img.dataset.fallbacks || "[]");
+      if (fb.length > 0) {
+        img.src = fb.shift();
+        img.dataset.fallbacks = JSON.stringify(fb);
+        return;
+      }
+    } catch {}
+    img.style.display = "none";
+    if (img.nextElementSibling) img.nextElementSibling.style.display = "inline-flex";
+    if (img.dataset.revealSetIcon === "1") {
+      img.closest(".manage-item-row")?.querySelector(".set-icon-badge-btn")?.classList.remove("hidden");
+    }
+  },
+  true
+);
+
 
 function getDiscordInfo() {
   const meta = currentUser?.user_metadata || {};
@@ -573,38 +1319,144 @@ function hasDuplicateItemInShop(shopId, itemName, excludeItemId = null) {
   );
 }
 
-function navigate(route) {
-  const valid = ["home", "browse", "shops", "map", "profile", "admin"];
+function navigate(route, params = null) {
+  const valid = ["home", "browse", "shops", "item", "map", "profile", "admin"];
   const target = valid.includes(route) ? route : "home";
-  if (window.location.hash !== `#${target}`) {
-    window.location.hash = `#${target}`;
+  const nextHash = buildHashUrl(target, params);
+  if (window.location.hash !== nextHash) {
+    history.pushState(null, "", nextHash);
   }
-  renderRoute(target);
+  renderRoute(target, params || new URLSearchParams());
 }
 
-function renderRoute(route) {
+function applyShopDetailBanner(shop) {
+  if (!shop) {
+    activeShopFilterBar.classList.add("hidden");
+    return;
+  }
+  activeShopFilterName.textContent = shop.shop_name;
+  activeShopStatusTag.innerHTML = `<span class="status-dot"></span>${shop.is_open ? "Open" : "Closed"}`;
+  activeShopStatusTag.className = `status-tag ${shop.is_open ? "status-open" : "status-closed"}`;
+
+  const count = allItems.filter((i) => String(i.shop_id) === String(shop.id)).length;
+  const cleanBannerPlot = cleanPlotNumber(shop);
+  const plotPart = cleanBannerPlot ? ` · ${cleanBannerPlot}` : "";
+  activeShopMetaLine.textContent = `${shop.mc_username}${plotPart} · ${count} item${count === 1 ? "" : "s"}`;
+
+  const cleanBannerDesc = cleanShopDescription(shop);
+  activeShopDescLine.textContent = cleanBannerDesc;
+  activeShopDescLine.classList.toggle("hidden", !cleanBannerDesc);
+
+  const safeImg = normalizeImgurUrl(shop.image_url);
+  if (safeImg) {
+    activeShopBannerImg.onerror = () => {
+      activeShopBannerImg.src = "";
+      activeShopBannerImg.classList.add("hidden");
+    };
+    activeShopBannerImg.src = safeImg;
+    activeShopBannerImg.alt = shop.shop_name;
+    activeShopBannerImg.classList.remove("hidden");
+  } else {
+    activeShopBannerImg.onerror = null;
+    activeShopBannerImg.src = "";
+    activeShopBannerImg.classList.add("hidden");
+  }
+
+  const fullCoordsLabel = formatDisplayCoords(shop.coordinates, true);
+  activeShopFullCoordsBtn.textContent = fullCoordsLabel;
+  activeShopFullCoordsBtn.onclick = () => copyText(shop.coordinates || fullCoordsLabel);
+
+  if (hasMapPin(shop)) {
+    activeShopMapBtn.classList.remove("hidden");
+    activeShopMapBtn.onclick = () => locateShopOnMap(shop.id);
+  } else {
+    activeShopMapBtn.classList.add("hidden");
+  }
+
+  if (activeShopShareBtn) {
+    activeShopShareBtn.onclick = () => shareShopLink(shop.id, "browse");
+  }
+
+  activeShopFilterBar.classList.remove("hidden");
+}
+
+function applyRouteParams(route, params) {
+  if (!params) return;
+  if (route === "browse") {
+    if (params.has("q")) searchInput.value = params.get("q") || "";
+    if (params.has("cat")) categoryFilter.value = params.get("cat") || "all";
+    if (params.has("stock")) stockFilter.value = params.get("stock") || "all";
+    if (params.has("sort")) sortFilter.value = params.get("sort") || "newest";
+    const viewParam = params.get("view");
+    if (viewParam === "grid" || viewParam === "table") {
+      setMarketViewMode(viewParam, false);
+    }
+    const shopParam = params.get("shop");
+    if (shopParam) {
+      activeShopFilterId = shopParam;
+      const matched = allShops.find((s) => String(s.id) === String(shopParam));
+      if (matched) applyShopDetailBanner(matched);
+    } else if (!params.has("shop") && activeShopFilterId && !window.location.hash.includes("shop=")) {
+      activeShopFilterId = null;
+      activeShopFilterBar.classList.add("hidden");
+    }
+    browseVisibleLimit = MARKET_PAGE_SIZE;
+    renderBrowsePage();
+  } else if (route === "shops") {
+    if (params.has("q") && shopSearchInput) shopSearchInput.value = params.get("q") || "";
+    if (params.has("filter") && shopTypeFilter) shopTypeFilter.value = params.get("filter") || "all";
+    if (params.has("sort") && shopSortFilter) shopSortFilter.value = params.get("sort") || "items_desc";
+    renderShopsPage();
+  }
+}
+
+function renderRoute(route, params = null) {
   Object.entries(pageViews).forEach(([key, el]) => {
-    el.classList.toggle("hidden", key !== route);
+    if (el) el.classList.toggle("hidden", key !== route);
   });
   navLinks.forEach((link) => {
-    link.classList.toggle("active", link.dataset.route === route);
+    const activeTarget = route === "item" ? "browse" : route;
+    link.classList.toggle("active", link.dataset.route === activeTarget);
   });
 
-  if (route === "profile") {
-    renderProfilePage();
+  if (route !== "item") {
+    activeItemPageId = null;
+    document.title = APP_CONFIG.SERVER_NAME || "SummitShops";
+    if (window.SummitMap && typeof window.SummitMap.mountHome === "function") {
+      window.SummitMap.mountHome();
+    }
   }
-  if (route === "admin") {
+
+  if (params) {
+    applyRouteParams(route, params);
+  }
+
+  if (route === "item") {
+    const targetItemId = params?.get("id") || params?.get("item") || activeItemPageId;
+    renderItemDetailPage(targetItemId);
+  } else if (route === "profile") {
+    renderProfilePage();
+  } else if (route === "admin") {
     renderAdminPage();
   }
+
   if (route === "map" && window.SummitMap) {
     syncMapData();
-    window.SummitMap.open();
-  } else if (window.SummitMap && typeof window.SummitMap.clearMovement === "function") {
-    window.SummitMap.clearMovement();
+    const mapShopId = params?.get("shop");
+    const hasValidShop = Boolean(mapShopId && allShops.some((s) => String(s.id) === String(mapShopId)));
+    window.SummitMap.open({ resetView: !hasValidShop });
+    if (hasValidShop) {
+      window.SummitMap.focusShop(mapShopId);
+    }
+  } else if (route !== "item" && window.SummitMap) {
+    if (typeof window.SummitMap.pause === "function") {
+      window.SummitMap.pause();
+    } else if (typeof window.SummitMap.clearMovement === "function") {
+      window.SummitMap.clearMovement();
+    }
   }
   window.scrollTo({ top: 0, behavior: "instant" });
 }
-
 
 window.addEventListener("pagehide", () => {
   if (!sb || !currentUser || pendingSessionUploadedUrls.size === 0) return;
@@ -617,11 +1469,14 @@ window.addEventListener("pagehide", () => {
   }
 });
 
-window.addEventListener("hashchange", () => {
+function handleLocationSync() {
   cleanupUnusedSessionUploads();
-  const route = window.location.hash.replace("#", "") || "home";
-  renderRoute(route);
-});
+  const { route, params } = parseHashRoute();
+  renderRoute(route, params);
+}
+
+window.addEventListener("hashchange", handleLocationSync);
+window.addEventListener("popstate", handleLocationSync);
 
 function syncMapData() {
   if (!window.SummitMap) return;
@@ -632,6 +1487,7 @@ function syncMapData() {
     isAdmin: isAdmin(),
     onViewStock: (shopId) => openShopStock(shopId),
     onCopyCoords: (coords) => copyText(coords),
+    onShareShop: (shopId) => shareShopLink(shopId, "map"),
     onPinSave: async (shopId, coords, camOffset) => await saveShopPin(shopId, coords, camOffset),
     onViewSave: async (shopId, camOffset) => await saveShopCameraView(shopId, camOffset)
   });
@@ -691,7 +1547,8 @@ async function saveShopCameraView(shopId, camOffset) {
     .single();
 
   if (error) {
-    showToast("Run migration-v4.sql in Supabase first: " + error.message);
+    console.error("Camera view save failed:", error);
+    showToast("Could not save camera angle. Check your connection or contact server staff.");
     return;
   }
 
@@ -729,130 +1586,24 @@ async function clearShopPin(shopId) {
 function openShopStock(shopId) {
   const shop = allShops.find((s) => String(s.id) === String(shopId));
   if (!shop) return;
-  activeShopFilterId = shopId;
-
-  activeShopFilterName.textContent = shop.shop_name;
-  activeShopStatusTag.textContent = shop.is_open ? "Open" : "Closed";
-  activeShopStatusTag.className = `status-tag ${shop.is_open ? "status-open" : "status-closed"}`;
-
-  const count = allItems.filter((i) => i.shop_id === shop.id).length;
-  const plotPart = shop.plot_number ? ` · ${shop.plot_number}` : "";
-  activeShopMetaLine.textContent = `${shop.mc_username}${plotPart} · ${count} item${count === 1 ? "" : "s"}`;
-
-  activeShopDescLine.textContent = shop.description || "";
-  activeShopDescLine.classList.toggle("hidden", !shop.description);
-
-  const safeImg = normalizeImgurUrl(shop.image_url);
-  if (safeImg) {
-    activeShopBannerImg.onerror = () => {
-      activeShopBannerImg.src = "";
-      activeShopBannerImg.classList.add("hidden");
-    };
-    activeShopBannerImg.src = safeImg;
-    activeShopBannerImg.alt = shop.shop_name;
-    activeShopBannerImg.classList.remove("hidden");
-  } else {
-    activeShopBannerImg.onerror = null;
-    activeShopBannerImg.src = "";
-    activeShopBannerImg.classList.add("hidden");
-  }
-
-  const fullCoordsLabel = formatDisplayCoords(shop.coordinates, true);
-  activeShopFullCoordsBtn.textContent = fullCoordsLabel;
-  activeShopFullCoordsBtn.onclick = () => copyText(shop.coordinates || fullCoordsLabel);
-
-  if (hasMapPin(shop)) {
-    activeShopMapBtn.classList.remove("hidden");
-    activeShopMapBtn.onclick = () => locateShopOnMap(shop.id);
-  } else {
-    activeShopMapBtn.classList.add("hidden");
-  }
-
-  activeShopFilterBar.classList.remove("hidden");
-  renderBrowsePage();
-  navigate("browse");
-}
-
-let pendingMapFocusShopId = null;
-let pendingMapFocusTimer = null;
-
-function flushPendingMapFocus(clearAfter = true) {
-  if (!pendingMapFocusShopId || !window.SummitMap) return;
-  const targetId = pendingMapFocusShopId;
-  syncMapData();
-  window.SummitMap.focusShop(targetId);
-  if (clearAfter) {
-    pendingMapFocusShopId = null;
-  }
+  activeShopFilterId = shop.id;
+  applyShopDetailBanner(shop);
+  const params = new URLSearchParams();
+  params.set("shop", String(shop.id));
+  if (marketViewMode === "grid") params.set("view", "grid");
+  navigate("browse", params);
 }
 
 function locateShopOnMap(shopId) {
   if (!shopId) return;
-  pendingMapFocusShopId = shopId;
-  clearTimeout(pendingMapFocusTimer);
-
-  navigate("map");
-
-  const overlay = document.getElementById("mapLoadingOverlay");
-  const isMapReady = overlay && overlay.classList.contains("hidden");
-
-  if (window.SummitMap && isMapReady) {
-    flushPendingMapFocus(true);
-    return;
-  }
-
-  // While map.glb is still loading, keep pendingMapFocusShopId active until the overlay hides
+  const params = new URLSearchParams();
+  params.set("shop", String(shopId));
+  navigate("map", params);
   if (window.SummitMap) {
     syncMapData();
     window.SummitMap.focusShop(shopId);
   }
-
-  // Fallback poll in case MutationObserver misses an attribute transition, up to 20s
-  let attempts = 0;
-  const pollUntilReady = () => {
-    attempts += 1;
-    if (!pendingMapFocusShopId) return;
-    const ov = document.getElementById("mapLoadingOverlay");
-    const readyNow = ov && ov.classList.contains("hidden");
-    if (readyNow && window.SummitMap) {
-      setTimeout(() => flushPendingMapFocus(true), 60);
-      setTimeout(() => {
-        if (window.SummitMap) {
-          syncMapData();
-          window.SummitMap.focusShop(shopId);
-        }
-      }, 260);
-      return;
-    }
-    if (attempts < 80) {
-      pendingMapFocusTimer = setTimeout(pollUntilReady, 250);
-    } else {
-      pendingMapFocusShopId = null;
-    }
-  };
-  pendingMapFocusTimer = setTimeout(pollUntilReady, 250);
 }
-
-(function initMapLoadFocusObserver() {
-  const overlay = document.getElementById("mapLoadingOverlay");
-  if (!overlay || typeof MutationObserver === "undefined") return;
-  const observer = new MutationObserver(() => {
-    if (overlay.classList.contains("hidden") && pendingMapFocusShopId) {
-      const targetId = pendingMapFocusShopId;
-      clearTimeout(pendingMapFocusTimer);
-      setTimeout(() => {
-        flushPendingMapFocus(true);
-      }, 60);
-      setTimeout(() => {
-        if (window.SummitMap) {
-          syncMapData();
-          window.SummitMap.focusShop(targetId);
-        }
-      }, 260);
-    }
-  });
-  observer.observe(overlay, { attributes: true, attributeFilter: ["class", "style"] });
-})();
 
 async function syncCurrentUserProfile() {
   if (!sb || !currentUser) return;
@@ -889,17 +1640,34 @@ async function init() {
   document.title = title;
   configureCurrencySelectForDefault(inputItemCurrencyType);
   configureCurrencySelectForDefault(document.getElementById("adminInputItemCurrencyType"));
+  const bulkCurEl = document.getElementById("bulkDefaultCurrency");
+  const adminBulkCurEl = document.getElementById("adminBulkDefaultCurrency");
+  if (bulkCurEl) {
+    bulkCurEl.value = DEFAULT_CURRENCY;
+    bulkCurEl.placeholder = DEFAULT_CURRENCY;
+  }
+  if (adminBulkCurEl) {
+    adminBulkCurEl.value = DEFAULT_CURRENCY;
+    adminBulkCurEl.placeholder = DEFAULT_CURRENCY;
+  }
   setCurrencyFormValue(DEFAULT_CURRENCY);
+  setMarketViewMode(marketViewMode, false);
+  ensureVanillaIconCatalog();
 
-  const initialRoute = window.location.hash.replace("#", "") || "home";
-  renderRoute(initialRoute);
+  const { route: initialRoute, params: initialParams } = parseHashRoute();
+  renderRoute(initialRoute, initialParams);
 
   if (!isConfigured) {
     setupBannerEl.classList.remove("hidden");
     allShops = DEMO_SHOPS;
     allItems = DEMO_ITEMS;
+    hasLoadedInitialData = true;
     renderAuthControls();
     renderAll();
+    const { route: demoRoute, params: demoParams } = parseHashRoute();
+    if (demoRoute === "item" || (demoParams && Array.from(demoParams.keys()).length > 0)) {
+      renderRoute(demoRoute, demoParams);
+    }
     return;
   }
 
@@ -930,6 +1698,10 @@ async function init() {
   });
 
   await loadData();
+  const { route: postLoadRoute, params: postLoadParams } = parseHashRoute();
+  if (postLoadParams && Array.from(postLoadParams.keys()).length > 0) {
+    renderRoute(postLoadRoute, postLoadParams);
+  }
 }
 
 
@@ -937,6 +1709,8 @@ const EXCEPTION_SESSION_STORAGE_KEY = "summitshops_exception_session_v1";
 const EXCEPTION_ACCOUNTS_LOCAL_KEY = "summitshops_exception_accounts_v1";
 let exceptionAccounts = [];
 
+// NOTE: For production security, migrate exception-account login verification to a
+// Supabase Edge Function issuing signed JWTs enforced via Postgres RLS policies.
 async function hashExceptionPassword(rawPassword) {
   const text = String(rawPassword || "");
   if (window.crypto && window.crypto.subtle && typeof TextEncoder !== "undefined") {
@@ -988,14 +1762,17 @@ function getSavedExceptionSession() {
 }
 
 function openLoginScreen(expandException = false) {
-  const backdrop = document.getElementById("loginScreenBackdrop");
+  const dlg = document.getElementById("loginDialog");
   const errEl = document.getElementById("excLoginErrorMsg");
-  if (!backdrop) return;
+  if (!dlg) return;
   if (errEl) {
     errEl.textContent = "";
     errEl.classList.add("hidden");
   }
-  backdrop.classList.remove("hidden");
+  if (!dlg.open) {
+    dlg.showModal();
+    SummitMotion.animateDialog(dlg);
+  }
   if (expandException) {
     setLoginExceptionExpanded(true);
     setTimeout(() => document.getElementById("excLoginUsername")?.focus(), 40);
@@ -1003,7 +1780,8 @@ function openLoginScreen(expandException = false) {
 }
 
 function closeLoginScreen() {
-  document.getElementById("loginScreenBackdrop")?.classList.add("hidden");
+  const dlg = document.getElementById("loginDialog");
+  if (dlg?.open) dlg.close();
 }
 
 function setLoginExceptionExpanded(expanded) {
@@ -1079,10 +1857,14 @@ async function loginWithExceptionAccount(rawUsername, rawPassword) {
 
   currentUser = sessionUser;
   closeLoginScreen();
-  renderAuthControls();
-  renderProfilePage();
-  renderAdminPage();
-  syncMapData();
+  if (sb) {
+    await loadData();
+  } else {
+    renderAuthControls();
+    renderProfilePage();
+    renderAdminPage();
+    syncMapData();
+  }
   showToast(`Signed in as ${displayName}`);
 }
 
@@ -1202,7 +1984,7 @@ async function commitResetExceptionPassword(accountId, usernameLabel, rawNewPass
 
 async function deleteAdminExceptionAccount(accountId, usernameLabel) {
   if (!isAdmin() || !accountId) return;
-  if (!confirm(`Delete exception account "${usernameLabel}"? They will no longer be able to sign in.`)) return;
+  if (!(await confirmAction({ title: "Delete exception account?", description: `"${usernameLabel}" will no longer be able to sign in.`, confirmLabel: "Delete Account" }))) return;
 
   if (sb) {
     try {
@@ -1220,8 +2002,8 @@ async function deleteAdminExceptionAccount(accountId, usernameLabel) {
 }
 
 document.getElementById("closeLoginScreenBtn")?.addEventListener("click", closeLoginScreen);
-document.getElementById("loginScreenBackdrop")?.addEventListener("mousedown", (e) => {
-  if (e.target.id === "loginScreenBackdrop") closeLoginScreen();
+document.getElementById("loginDialog")?.addEventListener("mousedown", (e) => {
+  if (e.target.id === "loginDialog") closeLoginScreen();
 });
 document.getElementById("loginModalDiscordBtn")?.addEventListener("click", () => {
   closeLoginScreen();
@@ -1516,20 +2298,30 @@ async function loadData() {
     exceptionAccounts = [];
   }
 
+  hasLoadedInitialData = true;
   renderAuthControls();
   renderAll();
   syncMapData();
+  const { route: activeRoute, params: activeParams } = parseHashRoute();
+  if (activeRoute === "item") {
+    renderItemDetailPage(activeParams.get("id") || activeParams.get("item") || activeItemPageId);
+  }
 }
 
 function itemCardHtml(item, shopMap) {
   const shop = shopMap.get(item.shop_id) || {};
   const coords = shop.coordinates || "Unknown";
-  const plotLabel = shop.plot_number ? ` · ${shop.plot_number}` : "";
+  const sellerName = (isPublicHall(shop) && item.seller_name) ? item.seller_name : (shop.mc_username || "Unknown");
+  const cleanPlot = cleanPlotNumber(shop, sellerName);
+  const plotLabel = cleanPlot ? ` · ${cleanPlot}` : "";
   const mapBtn = hasMapPin(shop)
-    ? `<button class="locate-btn" data-locate-shop="${escapeHtml(shop.id || item.shop_id)}" title="Show on 3D Map">Map</button>`
+    ? `<button type="button" class="locate-btn" data-locate-shop="${escapeHtml(shop.id || item.shop_id)}" title="Show on 3D Map">Map</button>`
     : "";
   const isEnchBook = isEnchantedBookItem(item.item_name, item.category);
   const cardClass = isEnchBook ? "card is-enchanted-book" : "card";
+  const currencyStr = item.currency || DEFAULT_CURRENCY;
+  const unitLabel = formatCompactUnitPrice(item.price, item.quantity, currencyStr);
+  const cleanNotes = cleanOptionalText(item.notes);
 
   return `
     <article class="${cardClass}">
@@ -1538,33 +2330,39 @@ function itemCardHtml(item, shopMap) {
           ${externalItemIconHtml(item.item_name, "item-card-icon", item.category, getItemCustomIcon(item))}
           <div>
             <div class="card-title">
-              ${escapeHtml(item.item_name)}<span class="qty-tag">x${escapeHtml(item.quantity)}</span>
+              <button type="button" class="item-link-btn" data-open-item="${escapeHtml(item.id)}" title="Open item card &amp; 3D map location">${escapeHtml(item.item_name)}</button><span class="qty-tag">x${escapeHtml(item.quantity)}</span>
             </div>
             <div class="card-sub">${escapeHtml(item.category)}</div>
           </div>
         </div>
-        <span class="status-tag status-${escapeHtml(item.stock_status)}">${stockLabel(item.stock_status)}</span>
+        <span class="status-tag status-${escapeHtml(item.stock_status)}"><span class="status-dot"></span>${stockLabel(item.stock_status)}</span>
       </div>
 
       <div class="price-strip">
-        <span class="price-val">${escapeHtml(item.price)}</span>
-        <span class="price-cur">${escapeHtml(item.currency)}</span>
+        <span class="price-main">
+          <span class="price-val">${escapeHtml(item.price)}</span>
+          <span class="price-cur">${escapeHtml(currencyStr)}</span>
+        </span>
+        ${unitLabel ? `<span class="price-unit">${escapeHtml(unitLabel)}</span>` : ""}
       </div>
 
-      ${item.notes ? `<div class="card-note">${escapeHtml(item.notes)}</div>` : ""}
+      ${cleanNotes ? `<div class="card-note" title="${escapeHtml(cleanNotes)}">${escapeHtml(cleanNotes)}</div>` : ""}
 
       <div class="card-foot">
         <div class="foot-row">
-          <button class="shop-link-btn" data-filter-shop="${escapeHtml(item.shop_id)}">
+          <button type="button" class="shop-link-btn" data-filter-shop="${escapeHtml(item.shop_id)}" title="${escapeHtml(shop.shop_name || "Unknown Shop")}${escapeHtml(plotLabel)}">
             ${escapeHtml(shop.shop_name || "Unknown Shop")}${escapeHtml(plotLabel)}
           </button>
           ${shop.is_open === false ? `<span class="status-tag status-closed">Closed</span>` : ""}
         </div>
         <div class="foot-row">
-          <span>${escapeHtml((isPublicHall(shop) && item.seller_name) ? item.seller_name : (shop.mc_username || "Unknown"))}</span>
+          <span class="foot-seller" title="${escapeHtml(sellerName)}">${escapeHtml(sellerName)}</span>
           <div class="foot-btn-group">
+            <button type="button" class="share-item-btn" data-share-item="${escapeHtml(item.id)}" title="Share item link (Discord)" aria-label="Share ${escapeHtml(item.item_name)}">
+              <svg class="ui-ico" aria-hidden="true"><use href="#ico-link" /></svg>
+            </button>
             ${mapBtn}
-            <button class="coords-btn" data-copy="${escapeHtml(coords)}" title="Copy coordinates">
+            <button type="button" class="coords-btn" data-copy="${escapeHtml(coords)}" title="Copy coordinates">
               ${escapeHtml(formatDisplayCoords(coords, false))}
             </button>
           </div>
@@ -1577,14 +2375,21 @@ function itemCardHtml(item, shopMap) {
 function shopCardHtml(shop, includeY = false) {
   const count = allItems.filter((i) => i.shop_id === shop.id).length;
   const safeImg = normalizeImgurUrl(shop.image_url);
-  const coverHtml = safeImg
-    ? `<img class="shop-cover-img" src="${escapeHtml(safeImg)}" alt="${escapeHtml(shop.shop_name)}" loading="lazy" onerror="this.remove()" />`
-    : "";
-  const mapBtn = hasMapPin(shop)
-    ? `<button class="locate-btn" data-locate-shop="${escapeHtml(shop.id)}">3D Map</button>`
-    : "";
-  const plotPart = shop.plot_number ? ` · ${shop.plot_number}` : "";
+  const cleanPlot = cleanPlotNumber(shop);
+  const plotPart = cleanPlot ? ` · ${cleanPlot}` : "";
   const displayCoords = formatDisplayCoords(shop.coordinates, includeY);
+  const placeholderMeta = cleanPlot || displayCoords;
+  const placeholderHtml = `<div class="shop-cover-placeholder${safeImg ? " hidden" : ""}" aria-hidden="true">
+    <svg class="ui-ico"><use href="#ico-store" /></svg>
+    <span class="shop-cover-placeholder-meta">${escapeHtml(placeholderMeta)}</span>
+  </div>`;
+  const coverHtml = safeImg
+    ? `<img class="shop-cover-img" src="${escapeHtml(safeImg)}" alt="${escapeHtml(shop.shop_name)}" loading="lazy" referrerpolicy="no-referrer" data-cover-fallback="1" />${placeholderHtml}`
+    : placeholderHtml;
+  const mapBtn = hasMapPin(shop)
+    ? `<button type="button" class="locate-btn" data-locate-shop="${escapeHtml(shop.id)}">3D Map</button>`
+    : "";
+  const cleanDesc = cleanShopDescription(shop);
 
   return `
     <article class="card">
@@ -1592,28 +2397,28 @@ function shopCardHtml(shop, includeY = false) {
       <div class="card-head">
         <div>
           <div class="card-title">
-            <button class="shop-link-btn" data-filter-shop="${escapeHtml(shop.id)}">${escapeHtml(shop.shop_name)}</button>
+            <button type="button" class="shop-link-btn" data-filter-shop="${escapeHtml(shop.id)}">${escapeHtml(shop.shop_name)}</button>
           </div>
-          <div class="card-sub">${escapeHtml(shop.mc_username)}${escapeHtml(plotPart)} &middot; ${count} item${count === 1 ? "" : "s"}</div>
+          <div class="card-sub">${escapeHtml(shop.mc_username)}${escapeHtml(plotPart)} &middot; <span class="nowrap">${count} item${count === 1 ? "" : "s"}</span></div>
         </div>
-        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+        <div class="card-head-badges">
           ${isPublicHall(shop) ? `<span class="status-tag status-hall">Public Hall</span>` : ""}
           <span class="status-tag ${shop.is_open ? "status-open" : "status-closed"}">
-            ${shop.is_open ? "Open" : "Closed"}
+            <span class="status-dot"></span>${shop.is_open ? "Open" : "Closed"}
           </span>
         </div>
       </div>
 
-      ${shop.description ? `<p class="card-note">${escapeHtml(shop.description)}</p>` : ""}
+      ${cleanDesc ? `<p class="card-note" title="${escapeHtml(cleanDesc)}">${escapeHtml(cleanDesc)}</p>` : ""}
 
       <div class="card-foot">
         <div class="foot-row">
-          <button class="coords-btn" data-copy="${escapeHtml(shop.coordinates)}">
+          <button type="button" class="coords-btn" data-copy="${escapeHtml(shop.coordinates)}" title="Copy coordinates">
             ${escapeHtml(displayCoords)}
           </button>
           <div class="foot-btn-group">
             ${mapBtn}
-            <button class="btn btn-sm btn-ghost" data-filter-shop="${escapeHtml(shop.id)}">Open Shop</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-filter-shop="${escapeHtml(shop.id)}">Open Shop</button>
           </div>
         </div>
       </div>
@@ -1622,24 +2427,87 @@ function shopCardHtml(shop, includeY = false) {
 }
 
 
-function applyStaggerIndices() {
-  const selectors = [
-    "#homeRecentItems > .card",
-    "#homeOpenShops > .card",
-    "#itemsGrid > .card",
-    "#shopsGrid > .card",
-    "#myItemsList > .manage-item-row",
-    "#adminShopItemsList > .manage-item-row",
-    "#adminAllUsersList > .admin-player-card",
-    "#admMissingIconList > .adm-monitor-row",
-    "#admStaffQueueList > .adm-monitor-row"
-  ];
-  for (const sel of selectors) {
-    const nodes = document.querySelectorAll(sel);
-    nodes.forEach((node, idx) => {
-      node.style.setProperty("--stagger-idx", idx < 12 ? String(Math.min(idx, 8)) : "0");
-    });
+function itemTableRowHtml(item, shopMap) {
+  const shop = shopMap.get(item.shop_id) || {};
+  const coords = shop.coordinates || "Unknown";
+  const sellerName = isPublicHall(shop) && item.seller_name ? item.seller_name : (shop.mc_username || "Unknown");
+  const cleanPlot = cleanPlotNumber(shop, sellerName);
+  const plotPart = cleanPlot ? ` · ${cleanPlot}` : "";
+  const mapBtn = hasMapPin(shop)
+    ? `<button type="button" class="locate-btn" data-locate-shop="${escapeHtml(shop.id || item.shop_id)}" title="Show on 3D Map">Map</button>`
+    : "";
+  const isEnchBook = isEnchantedBookItem(item.item_name, item.category);
+  const rowClass = isEnchBook ? "is-enchanted-book" : "";
+  const cleanNotes = cleanOptionalText(item.notes);
+  const notePreview = cleanNotes ? ` · ${cleanNotes}` : "";
+  const currencyStr = item.currency || DEFAULT_CURRENCY;
+  const unitLabel = formatCompactUnitPrice(item.price, item.quantity, currencyStr);
+
+  return `
+    <tr class="${rowClass}">
+      <td class="col-item">
+        <div class="tbl-item-cell">
+          ${externalItemIconHtml(item.item_name, "item-tbl-icon", item.category, getItemCustomIcon(item))}
+          <div class="tbl-item-meta">
+            <button type="button" class="item-link-btn tbl-item-name" data-open-item="${escapeHtml(item.id)}" title="${escapeHtml(item.item_name)}">${escapeHtml(item.item_name)}</button>
+            <span class="tbl-item-sub" title="${escapeHtml(cleanNotes || item.category)}">${escapeHtml(item.category)}${escapeHtml(notePreview)}</span>
+          </div>
+        </div>
+      </td>
+      <td class="col-num">x${escapeHtml(item.quantity)}</td>
+      <td class="col-num">
+        <div class="tbl-price-stack">
+          <span class="tbl-price-line">
+            <span class="tbl-price-val">${escapeHtml(item.price)}</span><span class="tbl-price-cur">${escapeHtml(currencyStr)}</span>
+          </span>
+          ${unitLabel ? `<span class="tbl-unit-sub">${escapeHtml(unitLabel.replace(" / each", "/ea"))}</span>` : ""}
+        </div>
+      </td>
+      <td class="col-status">
+        <span class="status-tag status-${escapeHtml(item.stock_status)}"><span class="status-dot"></span>${stockLabel(item.stock_status)}</span>
+      </td>
+      <td class="col-shop">
+        <div class="tbl-shop-cell">
+          <button type="button" class="shop-link-btn" data-filter-shop="${escapeHtml(item.shop_id)}" title="${escapeHtml(shop.shop_name || "Unknown Shop")}${escapeHtml(plotPart)}">
+            ${escapeHtml(shop.shop_name || "Unknown Shop")}${escapeHtml(plotPart)}
+          </button>
+          <span class="tbl-shop-sub" title="${escapeHtml(sellerName)}">${escapeHtml(sellerName)}${shop.is_open === false ? " (Closed)" : ""}</span>
+        </div>
+      </td>
+      <td class="col-loc">
+        <div class="tbl-loc-actions">
+          <button type="button" class="coords-btn" data-copy="${escapeHtml(coords)}" title="Copy coordinates">
+            ${escapeHtml(formatDisplayCoords(coords, false))}
+          </button>
+          ${mapBtn}
+          <button type="button" class="share-item-btn" data-share-item="${escapeHtml(item.id)}" title="Share item link (Discord)" aria-label="Share ${escapeHtml(item.item_name)}">
+            <svg class="ui-ico" aria-hidden="true"><use href="#ico-link" /></svg>
+          </button>
+        </div>
+      </td>
+    </tr>
+  `;
+}
+
+function setMarketViewMode(mode, persist = true) {
+  marketViewMode = mode === "grid" ? "grid" : "table";
+  if (persist) {
+    try {
+      localStorage.setItem(MARKET_VIEW_STORAGE_KEY, marketViewMode);
+    } catch {}
   }
+  const tableBtn = document.getElementById("marketViewTableBtn");
+  const gridBtn = document.getElementById("marketViewGridBtn");
+  if (tableBtn) {
+    tableBtn.classList.toggle("is-active", marketViewMode === "table");
+    tableBtn.setAttribute("aria-pressed", String(marketViewMode === "table"));
+  }
+  if (gridBtn) {
+    gridBtn.classList.toggle("is-active", marketViewMode === "grid");
+    gridBtn.setAttribute("aria-pressed", String(marketViewMode === "grid"));
+  }
+  renderBrowsePage();
+  if (persist) syncBrowseUrl("replace");
 }
 
 function renderAll() {
@@ -1648,30 +2516,223 @@ function renderAll() {
   renderShopsPage();
   renderProfilePage();
   renderAdminPage();
-  applyStaggerIndices();
 }
+
+function getSpotlightShops() {
+  const open = allShops.filter((s) => s.is_open !== false);
+  const pool = open.length ? open : allShops;
+  const stockCounts = new Map();
+  for (const it of allItems) {
+    if (it.stock_status === "out_of_stock") continue;
+    const sid = String(it.shop_id);
+    stockCounts.set(sid, (stockCounts.get(sid) || 0) + 1);
+  }
+  const withImage = pool.filter((s) => Boolean(normalizeImgurUrl(s.image_url)));
+  const candidates = (withImage.length ? withImage : pool).slice();
+  candidates.sort((a, b) => {
+    const aCount = Math.min(3, stockCounts.get(String(a.id)) || 0);
+    const bCount = Math.min(3, stockCounts.get(String(b.id)) || 0);
+    if (bCount !== aCount) return bCount - aCount;
+    return (stockCounts.get(String(b.id)) || 0) - (stockCounts.get(String(a.id)) || 0);
+  });
+  return candidates.slice(0, 8);
+}
+
+function renderHomeSpotlight() {
+  const bodyEl = document.getElementById("homeSpotlightBody");
+  const counterEl = document.getElementById("spotlightCounter");
+  const prevBtn = document.getElementById("spotlightPrevBtn");
+  const nextBtn = document.getElementById("spotlightNextBtn");
+  if (!bodyEl) return;
+
+  const list = getSpotlightShops();
+  if (!list.length) {
+    if (counterEl) counterEl.textContent = "0 / 0";
+    if (prevBtn) prevBtn.disabled = true;
+    if (nextBtn) nextBtn.disabled = true;
+    bodyEl.innerHTML = `
+      <div class="spotlight-stage">
+        <div class="spotlight-stage-fallback">
+          <svg class="ui-ico" style="width:26px;height:26px;" aria-hidden="true"><use href="#ico-map" /></svg>
+          <span>No open shops listed yet</span>
+        </div>
+      </div>
+      <div class="spotlight-lower">
+        <p class="field-hint">Sign in to list your shop, upload a screenshot, and pin it on the 3D spawn map.</p>
+        <div class="spotlight-actions">
+          <a href="#map" class="btn btn-sm btn-primary">Explore 3D Map</a>
+          <a href="#profile" class="btn btn-sm btn-ghost">Create Shop</a>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  spotlightIndex = ((spotlightIndex % list.length) + list.length) % list.length;
+  const shop = list[spotlightIndex];
+  const safeImg = normalizeImgurUrl(shop.image_url);
+  const shopItems = allItems.filter((i) => String(i.shop_id) === String(shop.id));
+  const topItems = shopItems.filter((i) => i.stock_status !== "out_of_stock").slice(0, 3);
+  const displayItems = topItems.length ? topItems : shopItems.slice(0, 3);
+  const cleanSpotPlot = cleanPlotNumber(shop);
+  const plotPart = cleanSpotPlot ? ` · ${cleanSpotPlot}` : "";
+  const pinned = hasMapPin(shop);
+
+  if (counterEl) counterEl.textContent = `${spotlightIndex + 1} / ${list.length}`;
+  if (prevBtn) prevBtn.disabled = list.length <= 1;
+  if (nextBtn) nextBtn.disabled = list.length <= 1;
+
+  const stageFallbackHtml = `<div class="spotlight-stage-fallback${safeImg ? " hidden" : ""}">
+         <svg class="ui-ico" style="width:26px;height:26px;" aria-hidden="true"><use href="#ico-store" /></svg>
+         <span>${escapeHtml(shop.shop_name)}</span>
+       </div>`;
+  const stageMediaHtml = safeImg
+    ? `<img class="spotlight-stage-img" src="${escapeHtml(safeImg)}" alt="${escapeHtml(shop.shop_name)}" referrerpolicy="no-referrer" data-cover-fallback="1" />${stageFallbackHtml}`
+    : stageFallbackHtml;
+
+  const cleanSpotDesc = cleanShopDescription(shop);
+  const stockRowsHtml = displayItems.length
+    ? `<div class="spotlight-stock-strip">
+        ${displayItems
+          .map(
+            (it) => `
+          <button type="button" class="spotlight-stock-item" data-open-item="${escapeHtml(it.id)}" title="Open ${escapeHtml(it.item_name)}">
+            <span class="spotlight-stock-left">
+              ${externalItemIconHtml(it.item_name, "item-tbl-icon", it.category, getItemCustomIcon(it))}
+              <span class="spotlight-stock-name">${escapeHtml(it.item_name)} <span class="qty-tag">x${escapeHtml(it.quantity)}</span></span>
+            </span>
+            <span class="spotlight-stock-price">${escapeHtml(it.price)} ${escapeHtml(it.currency || DEFAULT_CURRENCY)}</span>
+          </button>`
+          )
+          .join("")}
+      </div>`
+    : `<div class="spotlight-stock-strip"><p class="field-hint spotlight-desc">${escapeHtml(cleanSpotDesc || "Open for trade at spawn.")}</p></div>`;
+
+  bodyEl.innerHTML = `
+    <div class="spotlight-stage">
+      ${stageMediaHtml}
+      <div class="spotlight-stage-scrim">
+        <div class="spotlight-title-row">
+          <button type="button" class="shop-link-btn spotlight-shop-name" data-filter-shop="${escapeHtml(shop.id)}">${escapeHtml(shop.shop_name)}</button>
+          <span class="status-tag ${shop.is_open ? "status-open" : "status-closed"}"><span class="status-dot"></span>${shop.is_open ? "Open" : "Closed"}</span>
+        </div>
+        <div class="spotlight-shop-meta">${escapeHtml(shop.mc_username)}${escapeHtml(plotPart)} · ${shopItems.length} item${shopItems.length === 1 ? "" : "s"}</div>
+      </div>
+    </div>
+    <div class="spotlight-lower">
+      ${stockRowsHtml}
+      <div class="spotlight-actions">
+        <button type="button" class="coords-btn" data-copy="${escapeHtml(shop.coordinates || "")}" title="Copy coordinates">${escapeHtml(formatDisplayCoords(shop.coordinates, false))}</button>
+        <div class="foot-btn-group">
+          ${pinned ? `<button type="button" class="locate-btn" data-locate-shop="${escapeHtml(shop.id)}">3D Map</button>` : ""}
+          <button type="button" class="btn btn-sm btn-primary" data-filter-shop="${escapeHtml(shop.id)}">Open Shop</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+document.getElementById("spotlightPrevBtn")?.addEventListener("click", () => {
+  spotlightIndex -= 1;
+  renderHomeSpotlight();
+  SummitMotion.animateSpotlight(-1);
+});
+document.getElementById("spotlightNextBtn")?.addEventListener("click", () => {
+  spotlightIndex += 1;
+  renderHomeSpotlight();
+  SummitMotion.animateSpotlight(1);
+});
 
 function renderHomePage() {
   const openShops = allShops.filter((s) => s.is_open);
   const pinnedShops = allShops.filter((s) => hasMapPin(s));
-  heroStatsEl.textContent = `${allItems.length} listings across ${openShops.length} open shop${openShops.length === 1 ? "" : "s"}`;
   const kpiItemsEl = document.getElementById("homeKpiItems");
   const kpiOpenEl = document.getElementById("homeKpiOpenShops");
   const kpiPinnedEl = document.getElementById("homeKpiPinnedShops");
-  if (kpiItemsEl) kpiItemsEl.textContent = `${allItems.length}`;
-  if (kpiOpenEl) kpiOpenEl.textContent = `${openShops.length}`;
-  if (kpiPinnedEl) kpiPinnedEl.textContent = `${pinnedShops.length}`;
+  const summaryEl = document.getElementById("heroLiveSummary");
+  SummitMotion.countUpTelemetry([
+    [kpiItemsEl, allItems.length],
+    [kpiOpenEl, openShops.length],
+    [kpiPinnedEl, pinnedShops.length]
+  ]);
+  SummitMotion.animateHomeInitial();
+  if (summaryEl) {
+    summaryEl.textContent = `${openShops.length} open shop${openShops.length === 1 ? "" : "s"} · ${allItems.length} live listing${allItems.length === 1 ? "" : "s"}`;
+  }
+
+  // Live category counts in quick-filter strip
+  const catCounts = new Map();
+  for (const it of allItems) {
+    const c = it.category || "Other";
+    catCounts.set(c, (catCounts.get(c) || 0) + 1);
+  }
+  document.querySelectorAll("[data-cat-count]").forEach((el) => {
+    const c = el.dataset.catCount;
+    const n = catCounts.get(c) || 0;
+    el.textContent = n > 0 ? String(n) : "";
+  });
+
+  renderHomeSpotlight();
 
   const shopMap = new Map(allShops.map((s) => [s.id, s]));
-  const recent = allItems.slice(0, 8);
+
+  // Featured Listings Section (row-balanced: 6 on 3-col screens, 4 on 4-col desktop)
+  const featuredSec = document.getElementById("homeFeaturedSection");
+  if (homeFeaturedItemsEl) {
+    const featuredLimit = getBalancedGridLimit(homeFeaturedItemsEl, 4);
+    const featured = pickFeaturedItems(null, featuredLimit);
+    if (featured.length) {
+      featuredSec?.classList.remove("hidden");
+      homeFeaturedItemsEl.innerHTML = featured.map((item) => itemCardHtml(item, shopMap)).join("");
+    } else {
+      featuredSec?.classList.add("hidden");
+      homeFeaturedItemsEl.innerHTML = "";
+    }
+  }
+
+  const recentLimit = getBalancedGridLimit(homeRecentItemsEl, 8);
+  const recent = allItems.slice(0, recentLimit);
   homeRecentItemsEl.innerHTML = recent.length
     ? recent.map((item) => itemCardHtml(item, shopMap)).join("")
     : `<div class="empty-box" style="grid-column:1/-1;">No items listed yet.</div>`;
 
-  const featuredShops = openShops.slice(0, 8);
+  const openShopsLimit = getBalancedGridLimit(homeOpenShopsEl, 8);
+  const featuredShops = openShops.slice(0, openShopsLimit);
   homeOpenShopsEl.innerHTML = featuredShops.length
     ? featuredShops.map((s) => shopCardHtml(s, false)).join("")
     : `<div class="empty-box" style="grid-column:1/-1;">No open shops yet.</div>`;
+  lastHomeGridCols = getGridColumnCount(homeFeaturedItemsEl || homeRecentItemsEl);
+}
+
+let lastHomeGridCols = 0;
+let homeResizeTimer = null;
+window.addEventListener("resize", () => {
+  clearTimeout(homeResizeTimer);
+  homeResizeTimer = setTimeout(() => {
+    if (!allItems.length || pageViews.home?.classList.contains("hidden")) return;
+    const cols = getGridColumnCount(homeFeaturedItemsEl || homeRecentItemsEl);
+    if (cols !== lastHomeGridCols) {
+      renderHomePage();
+    }
+  }, 140);
+});
+
+function syncTableSortHeaders(sortVal) {
+  document.querySelectorAll("[data-th-sort]").forEach((btn) => {
+    const col = btn.dataset.thSort;
+    const ind = btn.querySelector(".th-sort-ind");
+    let active = false;
+    let label = "";
+    if (col === "name" && sortVal === "name_asc") {
+      active = true;
+      label = "A–Z";
+    } else if (col === "price" && (sortVal === "price_asc" || sortVal === "price_desc")) {
+      active = true;
+      label = sortVal === "price_asc" ? "↑" : "↓";
+    }
+    btn.classList.toggle("is-active", active);
+    if (ind) ind.textContent = label;
+  });
 }
 
 function renderBrowsePage() {
@@ -1681,9 +2742,11 @@ function renderBrowsePage() {
   const stock = stockFilter.value;
   const sort = sortFilter.value;
 
+  syncTableSortHeaders(sort);
+
   let filtered = allItems.filter((item) => {
     const shop = shopMap.get(item.shop_id);
-    if (activeShopFilterId && item.shop_id !== activeShopFilterId) return false;
+    if (activeShopFilterId && String(item.shop_id) !== String(activeShopFilterId)) return false;
     if (cat !== "all" && item.category !== cat) return false;
     if (stock !== "all" && item.stock_status !== stock) return false;
 
@@ -1691,25 +2754,33 @@ function renderBrowsePage() {
       const text = [
         item.item_name,
         item.category,
-        item.notes,
+        cleanOptionalText(item.notes),
         item.currency,
         shop?.shop_name,
         shop?.mc_username,
         shop?.coordinates,
-        shop?.plot_number
+        cleanOptionalText(shop?.plot_number)
       ]
         .filter(Boolean)
         .join(" ")
         .toLowerCase();
-      if (!text.includes(query)) return false;
+      if (!matchesSearchTokens(text, query)) return false;
     }
     return true;
   });
 
   filtered.sort((a, b) => {
+    if (query && sort === "newest") {
+      const rankA = getSearchRelevanceScore(a.item_name, query);
+      const rankB = getSearchRelevanceScore(b.item_name, query);
+      if (rankA !== rankB) return rankA - rankB;
+    }
     if (sort === "price_asc") return Number(a.price) - Number(b.price);
     if (sort === "price_desc") return Number(b.price) - Number(a.price);
     if (sort === "name_asc") return a.item_name.localeCompare(b.item_name);
+    if (query && a.item_name.length !== b.item_name.length) {
+      return a.item_name.length - b.item_name.length;
+    }
     return new Date(b.created_at) - new Date(a.created_at);
   });
 
@@ -1721,27 +2792,109 @@ function renderBrowsePage() {
   }
 
   if (!filtered.length) {
+    if (itemsTableBodyEl) itemsTableBodyEl.innerHTML = "";
+    if (itemsTableWrapEl) itemsTableWrapEl.classList.add("hidden");
     itemsGridEl.innerHTML = "";
+    itemsGridEl.classList.add("hidden");
+    if (marketPaginationBarEl) marketPaginationBarEl.classList.add("hidden");
     itemsEmptyEl.classList.remove("hidden");
     return;
   }
 
   itemsEmptyEl.classList.add("hidden");
-  itemsGridEl.innerHTML = filtered.map((item) => itemCardHtml(item, shopMap)).join("");
+  const visibleItems = filtered.slice(0, browseVisibleLimit);
+  const remaining = filtered.length - visibleItems.length;
+
+  if (marketViewMode === "table" && itemsTableWrapEl && itemsTableBodyEl) {
+    itemsTableWrapEl.classList.remove("hidden");
+    itemsGridEl.classList.add("hidden");
+    itemsTableBodyEl.innerHTML = visibleItems.map((item) => itemTableRowHtml(item, shopMap)).join("");
+  } else {
+    if (itemsTableWrapEl) itemsTableWrapEl.classList.add("hidden");
+    itemsGridEl.classList.remove("hidden");
+    itemsGridEl.innerHTML = visibleItems.map((item) => itemCardHtml(item, shopMap)).join("");
+  }
+
+  if (marketPaginationBarEl && marketPaginationInfoEl && marketLoadMoreBtn && marketShowAllBtn) {
+    if (remaining > 0) {
+      marketPaginationInfoEl.textContent = `Showing 1–${visibleItems.length} of ${filtered.length} items`;
+      marketLoadMoreBtn.textContent = `Load ${Math.min(MARKET_PAGE_SIZE, remaining)} More`;
+      marketShowAllBtn.textContent = `Show All (${filtered.length})`;
+      marketShowAllBtn.classList.toggle("hidden", remaining <= MARKET_PAGE_SIZE);
+      marketPaginationBarEl.classList.remove("hidden");
+    } else {
+      marketPaginationBarEl.classList.add("hidden");
+    }
+  }
+}
+
+function syncShopsUrl(mode = "replace") {
+  const { route } = parseHashRoute();
+  if (route !== "shops") return;
+  const params = new URLSearchParams();
+  const q = shopSearchInput?.value.trim() || "";
+  const typeVal = shopTypeFilter?.value || "all";
+  const sortVal = shopSortFilter?.value || "items_desc";
+  if (q) params.set("q", q);
+  if (typeVal !== "all") params.set("filter", typeVal);
+  if (sortVal !== "items_desc") params.set("sort", sortVal);
+  const nextHash = buildHashUrl("shops", params);
+  if (window.location.hash === nextHash) return;
+  if (mode === "push") history.pushState(null, "", nextHash);
+  else history.replaceState(null, "", nextHash);
 }
 
 function renderShopsPage() {
-  const q = shopSearchInput.value.trim().toLowerCase();
+  const q = (shopSearchInput?.value || "").trim().toLowerCase();
+  const typeVal = shopTypeFilter?.value || "all";
+  const sortVal = shopSortFilter?.value || "items_desc";
+
+  const itemCounts = new Map();
+  for (const it of allItems) {
+    const sid = String(it.shop_id);
+    itemCounts.set(sid, (itemCounts.get(sid) || 0) + 1);
+  }
+
   const filtered = allShops.filter((s) => {
+    if (typeVal === "open" && s.is_open === false) return false;
+    if (typeVal === "mapped" && !hasMapPin(s)) return false;
+    if (typeVal === "hall" && !isPublicHall(s)) return false;
+    if (typeVal === "player" && isPublicHall(s)) return false;
+
     if (!q) return true;
-    return [s.shop_name, s.mc_username, s.coordinates, s.plot_number, s.description]
+    const text = [s.shop_name, s.mc_username, s.coordinates, cleanOptionalText(s.plot_number), cleanOptionalText(s.description)]
       .filter(Boolean)
       .join(" ")
-      .toLowerCase()
-      .includes(q);
+      .toLowerCase();
+    return matchesSearchTokens(text, q);
+  });
+
+  filtered.sort((a, b) => {
+    if (q) {
+      const rA = getSearchRelevanceScore(a.shop_name, q);
+      const rB = getSearchRelevanceScore(b.shop_name, q);
+      if (rA !== rB) return rA - rB;
+    }
+    if (sortVal === "name_asc") {
+      return String(a.shop_name || "").localeCompare(String(b.shop_name || ""));
+    }
+    if (sortVal === "newest") {
+      const tA = Date.parse(a.updated_at || a.created_at || "") || 0;
+      const tB = Date.parse(b.updated_at || b.created_at || "") || 0;
+      if (tB !== tA) return tB - tA;
+    }
+    if (a.is_open !== b.is_open) return a.is_open === false ? 1 : -1;
+    const cA = itemCounts.get(String(a.id)) || 0;
+    const cB = itemCounts.get(String(b.id)) || 0;
+    if (cB !== cA) return cB - cA;
+    return String(a.shop_name || "").localeCompare(String(b.shop_name || ""));
   });
 
   shopsCountEl.textContent = `${filtered.length} shop${filtered.length === 1 ? "" : "s"}`;
+  if (resetShopFiltersBtn) {
+    const hasShopFilters = Boolean(q || typeVal !== "all" || sortVal !== "items_desc");
+    resetShopFiltersBtn.classList.toggle("hidden", !hasShopFilters);
+  }
 
   if (!filtered.length) {
     shopsGridEl.innerHTML = "";
@@ -1799,7 +2952,8 @@ function renderProfilePage() {
       .map((s) => {
         const count = allItems.filter((i) => i.shop_id === s.id).length;
         const active = s.id === selectedProfileShopId ? "active" : "";
-        const plotPart = s.plot_number ? ` · ${s.plot_number}` : "";
+        const cleanPlot = cleanPlotNumber(s);
+        const plotPart = cleanPlot ? ` · ${cleanPlot}` : "";
         const pinTag = hasMapPin(s) ? " · Pinned" : "";
         const hallTag = isPublicHall(s) ? " · Public Hall" : "";
         const coOwnerTag = !isPrimaryShopOwner(s) && isShopCoOwner(s) ? " · Co-owner" : "";
@@ -1823,7 +2977,8 @@ function renderProfilePage() {
           const totalCount = allItems.filter((i) => i.shop_id === h.id).length;
           const mineCount = allItems.filter((i) => i.shop_id === h.id && i.seller_id === currentUser.id).length;
           const active = h.id === selectedProfileShopId ? "active" : "";
-          const plotPart = h.plot_number ? ` · ${h.plot_number}` : "";
+          const cleanPlot = cleanPlotNumber(h);
+          const plotPart = cleanPlot ? ` · ${cleanPlot}` : "";
           return `
             <button type="button" class="shop-select-btn ${active}" data-select-shop="${escapeHtml(h.id)}">
               <strong>${escapeHtml(h.shop_name)}</strong>
@@ -2107,7 +3262,7 @@ async function transferShopOwnership(shopId, newOwnerId, newOwnerLabel = "") {
   }
 
   const resolvedName = newOwnerLabel || resolvePlayerMcName(cleanUid, null) || cleanUid;
-  if (!confirm(`Transfer primary ownership of "${shop.shop_name}" to ${resolvedName}?`)) return;
+  if (!(await confirmAction({ title: "Transfer shop ownership?", description: `Primary ownership of "${shop.shop_name}" will be transferred to ${resolvedName}.`, confirmLabel: "Transfer Shop" }))) return;
 
   // Remove new owner from co_owners list if they were previously a co-owner
   const nextCoOwners = getShopCoOwners(shop).filter((c) => c.user_id !== cleanUid);
@@ -2301,7 +3456,7 @@ if (bulkDeleteItemsBtn) {
     if (isCurrentUserBlocked()) return showToast("Your account is blocked from editing items.");
     const ids = getSelectedItemIds();
     if (!ids.length) return;
-    if (!confirm(`Delete ${ids.length} selected item${ids.length === 1 ? "" : "s"}?`)) return;
+    if (!(await confirmAction({ title: `Delete ${ids.length} item${ids.length === 1 ? "" : "s"}?`, description: "Selected listings will be permanently removed from this shop.", confirmLabel: "Delete Items" }))) return;
 
     bulkDeleteItemsBtn.disabled = true;
     const { error } = await sb.from("items").delete().in("id", ids);
@@ -2378,7 +3533,7 @@ function renderSelectedShopItems(shopId) {
               />
             </span>
             <span class="inline-field-cell">
-              <span class="inline-field-caption">Currency</span>
+              <span class="inline-field-caption">Cur</span>
               <input
                 type="text"
                 class="inline-currency-input"
@@ -2390,14 +3545,18 @@ function renderSelectedShopItems(shopId) {
             </span>
             <span class="inline-fields-badge" data-inline-status-id="${escapeHtml(item.id)}"></span>
           </div>
-          <button type="button" class="btn btn-sm btn-ghost set-icon-badge-btn hidden" data-set-icon-item="${escapeHtml(item.id)}" title="This item defaulted to a letter badge — pick a vanilla icon for it">Set Icon</button>
-          <button type="button" class="btn btn-sm btn-ghost" data-copy-item="${escapeHtml(item.id)}" title="Duplicate item settings and rename">Copy</button>
-          <button type="button" class="btn btn-sm btn-ghost" data-cycle-stock="${escapeHtml(item.id)}">Toggle Stock</button>
-          <button type="button" class="btn btn-sm btn-ghost" data-edit-item="${escapeHtml(item.id)}">Edit</button>
-          <button type="button" class="btn btn-sm btn-danger" data-delete-item="${escapeHtml(item.id)}">Delete</button>
+          <div class="manage-item-btns">
+            <button type="button" class="btn btn-sm btn-ghost set-icon-badge-btn hidden" data-set-icon-item="${escapeHtml(item.id)}" title="This item defaulted to a letter badge — pick a vanilla icon for it">Set Icon</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-copy-item="${escapeHtml(item.id)}" title="Duplicate item settings and rename">Copy</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-cycle-stock="${escapeHtml(item.id)}" title="Cycle stock status">Stock</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-edit-item="${escapeHtml(item.id)}">Edit</button>
+            <button type="button" class="btn btn-sm btn-danger" data-delete-item="${escapeHtml(item.id)}">Delete</button>
+          </div>
         `
         : `
-          <button type="button" class="btn btn-sm btn-ghost" data-copy-item="${escapeHtml(item.id)}" title="Copy item template to your own listing">Copy</button>
+          <div class="manage-item-btns">
+            <button type="button" class="btn btn-sm btn-ghost" data-copy-item="${escapeHtml(item.id)}" title="Copy item template to your own listing">Copy</button>
+          </div>
         `;
 
       return `
@@ -2406,8 +3565,15 @@ function renderSelectedShopItems(shopId) {
           ${checkboxHtml}
           ${externalItemIconHtml(item.item_name, "item-row-icon", item.category, getItemCustomIcon(item), editable)}
           <div class="manage-item-info">
-            <strong title="${escapeHtml(item.item_name)}">${escapeHtml(item.item_name)} (x${escapeHtml(item.quantity)}) — ${escapeHtml(item.price)} ${escapeHtml(item.currency)}</strong>
-            <span>${sellerPillHtml} ${escapeHtml(item.category)} &middot; <span class="status-tag status-${escapeHtml(item.stock_status)}">${stockLabel(item.stock_status)}</span></span>
+            <div class="manage-item-title-line">
+              <strong class="manage-item-title" title="${escapeHtml(item.item_name)}">${escapeHtml(item.item_name)}</strong>
+              <span class="manage-item-summary">x${escapeHtml(item.quantity)} &middot; <b>${escapeHtml(item.price)} ${escapeHtml(item.currency || DEFAULT_CURRENCY)}</b></span>
+            </div>
+            <div class="manage-item-meta-line">
+              ${sellerPillHtml}
+              <span>${escapeHtml(item.category)}</span>
+              <span class="status-tag status-${escapeHtml(item.stock_status)}"><span class="status-dot"></span>${stockLabel(item.stock_status)}</span>
+            </div>
           </div>
         </div>
         <div class="manage-item-actions">
@@ -2504,9 +3670,17 @@ function itemHasKnownIconCandidate(item) {
   const rawName = String(item.item_name || "").trim().toLowerCase().replace(/\s+/g, " ");
   if (!rawName) return false;
   if (isEnchantedBookItem(rawName, item.category)) return true;
+  if (getPotionEffectInfo(rawName, item.category)) return true;
 
   const hornCalls = new Set(["admire", "call", "seek", "sing", "ponder", "dream", "yearn", "feel"]);
   if (hornCalls.has(rawName)) return true;
+
+  const animatedFrameAliases = {
+    clock: "clock_00",
+    compass: "compass_16",
+    recovery_compass: "recovery_compass_16",
+    crossbow: "crossbow_standby"
+  };
 
   const normalizedSlug = rawName
     .replace(/^minecraft:/, "")
@@ -2518,6 +3692,9 @@ function itemHasKnownIconCandidate(item) {
     .replace(/^_+|_+$/g, "");
 
   const variants = new Set([normalizedSlug]);
+  if (animatedFrameAliases[normalizedSlug]) {
+    variants.add(animatedFrameAliases[normalizedSlug]);
+  }
 
   const blockOfMatch = normalizedSlug.match(/^blocks?_of_(.+)$/);
   if (blockOfMatch) {
@@ -2929,7 +4106,8 @@ function renderAdminPage() {
             } else {
               const shopsRowsHtml = u.shops
                 .map((s) => {
-                  const plotPart = s.plot_number ? ` · ${s.plot_number}` : "";
+                  const cleanPlot = cleanPlotNumber(s);
+        const plotPart = cleanPlot ? ` · ${cleanPlot}` : "";
                   const itemCount = allItems.filter((i) => i.shop_id === s.id).length;
                   const editingClass = selectedAdminShopId === s.id ? "is-editing" : "";
                   const hallTag = isPublicHall(s) ? ` <span class="status-tag status-hall">Public Hall</span>` : "";
@@ -2940,7 +4118,7 @@ function renderAdminPage() {
                         <span>IGN: ${escapeHtml(s.mc_username)}${escapeHtml(plotPart)} · Loc: ${escapeHtml(s.coordinates)}</span>
                       </div>
                       <div class="admin-row-actions">
-                        <button type="button" class="btn btn-sm btn-ghost" data-admin-edit-shop="${escapeHtml(s.id)}">Edit / Items</button>
+                        <button type="button" class="btn btn-sm btn-ghost" data-admin-edit-shop="${escapeHtml(s.id)}">Manage Shop</button>
                         <button type="button" class="btn btn-sm btn-ghost" data-admin-pin-shop="${escapeHtml(s.id)}">Move Pin</button>
                         <button type="button" class="btn btn-sm btn-danger" data-admin-delete-shop="${escapeHtml(s.id)}">Remove Shop</button>
                       </div>
@@ -2956,7 +4134,7 @@ function renderAdminPage() {
             <div class="admin-player-card ${isExpanded ? "is-expanded" : ""}">
               <div class="admin-player-header" data-toggle-admin-player="${escapeHtml(u.id)}" title="Click to view ${escapeHtml(u.display)}'s shops">
                 <div class="admin-player-left">
-                  <span class="admin-player-chevron">&#9654;</span>
+                  <svg class="ui-ico admin-player-chevron" aria-hidden="true"><use href="#ico-chevron-right" /></svg>
                   <div class="admin-row-meta">
                     <strong>${escapeHtml(u.display)} ${badges}</strong>
                     <span>${escapeHtml(subParts.join(" · "))}</span>
@@ -3062,49 +4240,7 @@ function renderAdminPage() {
   }
 }
 
-function renderShopCardMarkup(shop, includeY = false) {
-  const count = allItems.filter((i) => i.shop_id === shop.id).length;
-  const safeImg = normalizeImgurUrl(shop.image_url);
-  const coverHtml = safeImg
-    ? `<img class="shop-cover-img" src="${escapeHtml(safeImg)}" alt="${escapeHtml(shop.shop_name)}" loading="lazy" onerror="this.remove()" />`
-    : "";
-  const mapBtn = hasMapPin(shop)
-    ? `<button class="locate-btn" data-locate-shop="${escapeHtml(shop.id)}">3D Map</button>`
-    : "";
-  const plotPart = shop.plot_number ? ` · ${shop.plot_number}` : "";
-  const displayCoords = formatDisplayCoords(shop.coordinates, includeY);
 
-  return `
-    <article class="card">
-      ${coverHtml}
-      <div class="card-head">
-        <div>
-          <div class="card-title">
-            <button class="shop-link-btn" data-filter-shop="${escapeHtml(shop.id)}">${escapeHtml(shop.shop_name)}</button>
-          </div>
-          <div class="card-sub">${escapeHtml(shop.mc_username)}${escapeHtml(plotPart)} &middot; ${count} item${count === 1 ? "" : "s"}</div>
-        </div>
-        <span class="status-tag ${shop.is_open ? "status-open" : "status-closed"}">
-          ${shop.is_open ? "Open" : "Closed"}
-        </span>
-      </div>
-
-      ${shop.description ? `<p class="card-note">${escapeHtml(shop.description)}</p>` : ""}
-
-      <div class="card-foot">
-        <div class="foot-row">
-          <button class="coords-btn" data-copy="${escapeHtml(shop.coordinates)}">
-            ${escapeHtml(displayCoords)}
-          </button>
-          <div class="foot-btn-group">
-            ${mapBtn}
-            <button class="btn btn-sm btn-ghost" data-filter-shop="${escapeHtml(shop.id)}">Open Shop</button>
-          </div>
-        </div>
-      </div>
-    </article>
-  `;
-}
 
 function renderAdminShopLivePreview() {
   const previewEl = document.getElementById("adminShopLivePreview");
@@ -3124,11 +4260,12 @@ function renderAdminShopLivePreview() {
     image_url: (document.getElementById("adminInputImageUrl")?.value || "").trim(),
     description: (document.getElementById("adminInputDescription")?.value || "").trim(),
     is_open: Boolean(document.getElementById("adminInputIsOpen")?.checked),
+    is_public_hall: Boolean(document.getElementById("adminInputIsPublicHall")?.checked),
     map_x: existingShop.map_x ?? null,
     map_y: existingShop.map_y ?? null,
     map_z: existingShop.map_z ?? null
   };
-  previewEl.innerHTML = renderShopCardMarkup(draftShop, true);
+  previewEl.innerHTML = shopCardHtml(draftShop, true);
 }
 
 function getAdminSelectedItemIds() {
@@ -3251,8 +4388,14 @@ function renderAdminShopStockList(shopId) {
           />
           ${externalItemIconHtml(item.item_name, "item-row-icon", item.category, getItemCustomIcon(item), true)}
           <div class="manage-item-info">
-            <strong title="${escapeHtml(item.item_name)}">${escapeHtml(item.item_name)} (x${escapeHtml(item.quantity)}) — ${escapeHtml(item.price)} ${escapeHtml(item.currency)}</strong>
-            <span>${escapeHtml(item.category)} &middot; <span class="status-tag status-${escapeHtml(item.stock_status)}">${stockLabel(item.stock_status)}</span></span>
+            <div class="manage-item-title-line">
+              <strong class="manage-item-title" title="${escapeHtml(item.item_name)}">${escapeHtml(item.item_name)}</strong>
+              <span class="manage-item-summary">x${escapeHtml(item.quantity)} &middot; <b>${escapeHtml(item.price)} ${escapeHtml(item.currency || DEFAULT_CURRENCY)}</b></span>
+            </div>
+            <div class="manage-item-meta-line">
+              <span>${escapeHtml(item.category)}</span>
+              <span class="status-tag status-${escapeHtml(item.stock_status)}"><span class="status-dot"></span>${stockLabel(item.stock_status)}</span>
+            </div>
           </div>
         </div>
         <div class="manage-item-actions">
@@ -3282,7 +4425,7 @@ function renderAdminShopStockList(shopId) {
               />
             </span>
             <span class="inline-field-cell">
-              <span class="inline-field-caption">Currency</span>
+              <span class="inline-field-caption">Cur</span>
               <input
                 type="text"
                 class="inline-currency-input"
@@ -3294,11 +4437,13 @@ function renderAdminShopStockList(shopId) {
             </span>
             <span class="inline-fields-badge" data-admin-inline-status-id="${escapeHtml(item.id)}"></span>
           </div>
-          <button type="button" class="btn btn-sm btn-ghost set-icon-badge-btn hidden" data-admin-set-icon-item="${escapeHtml(item.id)}" title="This item defaulted to a letter badge — pick a vanilla icon for it">Set Icon</button>
-          <button type="button" class="btn btn-sm btn-ghost" data-admin-copy-item="${escapeHtml(item.id)}" title="Duplicate item settings and rename">Copy</button>
-          <button type="button" class="btn btn-sm btn-ghost" data-admin-cycle-stock="${escapeHtml(item.id)}">Toggle Stock</button>
-          <button type="button" class="btn btn-sm btn-ghost" data-admin-edit-item="${escapeHtml(item.id)}">Edit</button>
-          <button type="button" class="btn btn-sm btn-danger" data-admin-delete-item="${escapeHtml(item.id)}">Delete</button>
+          <div class="manage-item-btns">
+            <button type="button" class="btn btn-sm btn-ghost set-icon-badge-btn hidden" data-admin-set-icon-item="${escapeHtml(item.id)}" title="This item defaulted to a letter badge — pick a vanilla icon for it">Set Icon</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-admin-copy-item="${escapeHtml(item.id)}" title="Duplicate item settings and rename">Copy</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-admin-cycle-stock="${escapeHtml(item.id)}" title="Cycle stock status">Stock</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-admin-edit-item="${escapeHtml(item.id)}">Edit</button>
+            <button type="button" class="btn btn-sm btn-danger" data-admin-delete-item="${escapeHtml(item.id)}">Delete</button>
+          </div>
         </div>
       </div>
     `
@@ -3307,13 +4452,17 @@ function renderAdminShopStockList(shopId) {
 }
 
 function setAdminEditorModalOpen(isOpen) {
-  const backdrop = document.getElementById("adminShopEditorBackdrop");
-  if (!backdrop) return;
-  backdrop.classList.toggle("hidden", !isOpen);
-  document.body.style.overflow = isOpen ? "hidden" : "";
+  const dlg = document.getElementById("adminEditorDialog");
+  if (!dlg) return;
   if (isOpen) {
-    const bodyEl = backdrop.querySelector(".admin-modal-body");
+    if (!dlg.open) {
+    dlg.showModal();
+    SummitMotion.animateDialog(dlg);
+  }
+    const bodyEl = dlg.querySelector(".admin-modal-body");
     if (bodyEl) bodyEl.scrollTop = 0;
+  } else {
+    if (dlg.open) dlg.close();
   }
 }
 
@@ -3323,10 +4472,10 @@ function openAdminShopEditor(shopId, focusForm = true) {
   selectedAdminShopId = shop.id;
 
   setAdminEditorModalOpen(true);
-  adminEditShopHeading.textContent = `Shop Details — ${shop.shop_name}`;
+  adminEditShopHeading.textContent = shop.shop_name;
   const subEl = document.getElementById("adminEditShopSub");
   if (subEl) {
-    subEl.textContent = `Owner: ${shop.mc_username || shop.owner_discord || shop.owner_id || "Player"} · Build r10`;
+    subEl.textContent = `Owner: ${shop.mc_username || shop.owner_discord || shop.owner_id || "Player"}`;
   }
   adminEditShopId.value = shop.id;
   adminInputShopName.value = shop.shop_name || "";
@@ -3374,7 +4523,7 @@ function openAdminShopEditor(shopId, focusForm = true) {
   renderAdminShopStockList(shop.id);
 
   requestAnimationFrame(() => {
-    const gridEl = document.querySelector("#adminShopEditorBackdrop .adm-editor-grid");
+    const gridEl = document.querySelector("#adminEditorDialog .adm-editor-grid");
     if (gridEl) {
       gridEl.querySelectorAll(".adm-editor-col").forEach((c) => { c.scrollTop = 0; });
     }
@@ -3629,7 +4778,7 @@ adminBlockedList.addEventListener("click", async (e) => {
   await setUserBlocked(unblockId, false);
 });
 
-adminShopSearch.addEventListener("input", renderAdminPage);
+
 if (adminUserSearch) {
   adminUserSearch.addEventListener("input", renderAdminPage);
 }
@@ -3691,7 +4840,7 @@ if (adminAllUsersList) {
       const deleteShopIdBtn = delShopBtn.dataset.adminDeleteShop;
       const targetShop = allShops.find((s) => String(s.id) === String(deleteShopIdBtn));
       const deletedImgUrl = String(targetShop?.image_url || "").trim();
-      if (!confirm("Admin: Remove this shop and all of its listed items?")) return;
+      if (!(await confirmAction({ title: "Remove shop?", description: "This shop and all of its listed items will be permanently removed.", confirmLabel: "Remove Shop" }))) return;
       const { error } = await sb.from("shops").delete().eq("id", deleteShopIdBtn);
       if (error) return showToast("Failed to remove shop: " + error.message);
       if (selectedAdminShopId === deleteShopIdBtn) {
@@ -3727,8 +4876,8 @@ adminCloseEditorBtn.addEventListener("click", async () => {
   renderAdminPage();
 });
 
-document.getElementById("adminShopEditorBackdrop")?.addEventListener("mousedown", async (e) => {
-  if (e.target.id === "adminShopEditorBackdrop") {
+document.getElementById("adminEditorDialog")?.addEventListener("mousedown", async (e) => {
+  if (e.target.id === "adminEditorDialog") {
     await cleanupUnusedSessionUploads();
     selectedAdminShopId = null;
     setAdminEditorModalOpen(false);
@@ -3736,16 +4885,10 @@ document.getElementById("adminShopEditorBackdrop")?.addEventListener("mousedown"
   }
 });
 
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") { closeLoginScreen(); }
-  if (e.key === "Escape" && selectedAdminShopId) {
-    const backdrop = document.getElementById("adminShopEditorBackdrop");
-    if (backdrop && !backdrop.classList.contains("hidden")) {
-      selectedAdminShopId = null;
-      setAdminEditorModalOpen(false);
-      renderAdminPage();
-    }
-  }
+document.getElementById("adminEditorDialog")?.addEventListener("cancel", async () => {
+  await cleanupUnusedSessionUploads();
+  selectedAdminShopId = null;
+  renderAdminPage();
 });
 
 adminShopEditForm.addEventListener("submit", async (e) => {
@@ -3831,81 +4974,7 @@ adminMovePinBtn.addEventListener("click", () => {
   }
 });
 
-adminShopsList.addEventListener("click", async (e) => {
-  const editShopIdBtn = e.target.dataset.adminEditShop;
-  const pinShopIdBtn = e.target.dataset.adminPinShop;
-  const toggleGrantUid = e.target.dataset.adminToggleGrant;
-  const toggleBlockUid = e.target.dataset.adminToggleBlock;
 
-  if (toggleGrantUid) {
-    const currentlyGranted = isUserGrantedAdminById(toggleGrantUid);
-    const labelName = e.target.dataset.adminGrantName || "";
-    await setUserAdmin(toggleGrantUid, !currentlyGranted, labelName);
-    return;
-  }
-  const deleteShopIdBtn = e.target.dataset.adminDeleteShop;
-
-  if (editShopIdBtn) {
-    openAdminShopEditor(editShopIdBtn, true);
-    return;
-  }
-
-  if (pinShopIdBtn) {
-    const shop = allShops.find((s) => String(s.id) === String(pinShopIdBtn));
-    if (!shop) return;
-    navigate("map");
-    if (window.SummitMap) {
-      syncMapData();
-      window.SummitMap.startPinPlacement(
-        shop,
-        async (shopId, coords) => {
-          await saveShopPin(shopId, coords);
-          navigate("admin");
-        },
-        () => {
-          navigate("admin");
-        }
-      );
-    }
-    return;
-  }
-
-  if (toggleBlockUid) {
-    const currentlyBlocked = isUserBlockedById(toggleBlockUid);
-    const labelName = e.target.dataset.adminBlockName || "";
-    await setUserBlocked(toggleBlockUid, !currentlyBlocked, labelName);
-    return;
-  }
-
-  if (deleteShopIdBtn) {
-    const targetShop = allShops.find((s) => String(s.id) === String(deleteShopIdBtn));
-    const deletedImgUrl = String(targetShop?.image_url || "").trim();
-    if (!confirm("Admin: Remove this shop and all of its listed items?")) return;
-    const { error } = await sb.from("shops").delete().eq("id", deleteShopIdBtn);
-    if (error) return showToast("Failed to remove shop: " + error.message);
-    if (selectedAdminShopId === deleteShopIdBtn) {
-      selectedAdminShopId = null;
-      setAdminEditorModalOpen(false);
-    }
-    await loadData();
-    if (deletedImgUrl) {
-      await deleteShopImageFromStorage(deletedImgUrl);
-    }
-    showToast("Shop removed.");
-  }
-});
-
-adminShopItemsList.addEventListener("click", async (e) => {
-  const deleteItemIdBtn = e.target.dataset.adminDeleteItem;
-  if (!deleteItemIdBtn || !sb || !isAdmin()) return;
-  if (!confirm("Admin: Remove this item post?")) return;
-
-  const { error } = await sb.from("items").delete().eq("id", deleteItemIdBtn);
-  if (error) return showToast("Failed to remove post: " + error.message);
-
-  await loadData();
-  showToast("Item post removed.");
-});
 
 newShopBtn.addEventListener("click", () => {
   if (isCurrentUserBlocked()) return showToast("Your account is blocked from adding shops.");
@@ -4030,7 +5099,7 @@ deleteShopBtn.addEventListener("click", async () => {
   if (!canManageShopSettings(targetShop)) {
     return showToast("Only the hall owner can delete this hall.");
   }
-  if (!confirm("Delete this shop and all of its listed items?")) return;
+  if (!(await confirmAction({ title: "Delete shop?", description: "This shop and all of its listed items will be permanently deleted.", confirmLabel: "Delete Shop" }))) return;
 
   const deletedShopImageUrl = String(targetShop?.image_url || "").trim();
   const { error } = await sb.from("shops").delete().eq("id", selectedProfileShopId);
@@ -4288,16 +5357,21 @@ myItemsListEl.addEventListener("click", async (e) => {
     if (!item) return;
     if (!canManageItem(item)) return showToast("You can only edit your own items.");
     const order = ["in_stock", "low_stock", "out_of_stock"];
-    const nextStatus = order[(order.indexOf(item.stock_status) + 1) % order.length];
+    const prevStatus = item.stock_status;
+    const nextStatus = order[(order.indexOf(prevStatus) + 1) % order.length];
+    allItems = allItems.map((i) => (String(i.id) === String(cycleId) ? { ...i, stock_status: nextStatus } : i));
+    renderSelectedShopItems(item.shop_id);
+    renderHomePage();
+    renderBrowsePage();
     if (sb) {
-      const { error } = await sb.from("items").update({ stock_status: nextStatus }).eq("id", cycleId);
-      if (error) return showToast("Error: " + error.message);
-      await loadData();
-    } else {
-      allItems = allItems.map((i) => (i.id === cycleId ? { ...i, stock_status: nextStatus } : i));
-      renderSelectedShopItems(item.shop_id);
-      renderHomePage();
-      renderBrowsePage();
+      const { error } = await sb.from("items").update({ stock_status: nextStatus, updated_at: new Date().toISOString() }).eq("id", cycleId);
+      if (error) {
+        allItems = allItems.map((i) => (String(i.id) === String(cycleId) ? { ...i, stock_status: prevStatus } : i));
+        renderSelectedShopItems(item.shop_id);
+        renderHomePage();
+        renderBrowsePage();
+        return showToast("Could not update stock status. Reverted.");
+      }
     }
     showToast(`Marked as ${stockLabel(nextStatus)}.`);
   }
@@ -4339,7 +5413,7 @@ myItemsListEl.addEventListener("click", async (e) => {
   if (deleteId) {
     const item = allItems.find((i) => String(i.id) === String(deleteId));
     if (!item || !canManageItem(item)) return showToast("You can only delete your own items.");
-    if (!confirm("Delete this item?")) return;
+    if (!(await confirmAction({ title: "Delete item?", description: "This listing will be permanently removed from your shop.", confirmLabel: "Delete Item" }))) return;
     if (sb) {
       const { error } = await sb.from("items").delete().eq("id", deleteId);
       if (error) return showToast("Error: " + error.message);
@@ -4356,12 +5430,15 @@ myItemsListEl.addEventListener("click", async (e) => {
 
 homeSearchForm.addEventListener("submit", (e) => {
   e.preventDefault();
-  searchInput.value = homeSearchInput.value.trim();
+  const q = homeSearchInput.value.trim();
+  searchInput.value = q;
   activeShopFilterId = null;
   activeShopFilterBar.classList.add("hidden");
   categoryFilter.value = "all";
-  renderBrowsePage();
-  navigate("browse");
+  const params = new URLSearchParams();
+  if (q) params.set("q", q);
+  if (marketViewMode === "grid") params.set("view", "grid");
+  navigate("browse", params);
 });
 
 homeCategoryPills.addEventListener("click", (e) => {
@@ -4371,21 +5448,82 @@ homeCategoryPills.addEventListener("click", (e) => {
   activeShopFilterId = null;
   activeShopFilterBar.classList.add("hidden");
   categoryFilter.value = pill.dataset.cat;
+  const params = new URLSearchParams();
+  params.set("cat", pill.dataset.cat);
+  if (marketViewMode === "grid") params.set("view", "grid");
+  navigate("browse", params);
+});
+
+searchInput.addEventListener("input", () => {
+  browseVisibleLimit = MARKET_PAGE_SIZE;
   renderBrowsePage();
-  navigate("browse");
+  clearTimeout(browseUrlTimer);
+  browseUrlTimer = setTimeout(() => syncBrowseUrl("replace"), 250);
 });
 
-[searchInput, categoryFilter, stockFilter, sortFilter].forEach((el) => {
-  el.addEventListener("input", renderBrowsePage);
-  el.addEventListener("change", renderBrowsePage);
+[categoryFilter, stockFilter, sortFilter].forEach((el) => {
+  el.addEventListener("change", () => {
+    browseVisibleLimit = MARKET_PAGE_SIZE;
+    renderBrowsePage();
+    syncBrowseUrl("push");
+  });
 });
 
-shopSearchInput.addEventListener("input", renderShopsPage);
+document.querySelectorAll("[data-th-sort]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const col = btn.dataset.thSort;
+    if (col === "name") {
+      sortFilter.value = sortFilter.value === "name_asc" ? "newest" : "name_asc";
+    } else if (col === "price") {
+      sortFilter.value = sortFilter.value === "price_asc" ? "price_desc" : "price_asc";
+    }
+    browseVisibleLimit = MARKET_PAGE_SIZE;
+    renderBrowsePage();
+    syncBrowseUrl("push");
+  });
+});
+
+marketLoadMoreBtn?.addEventListener("click", () => {
+  browseVisibleLimit += MARKET_PAGE_SIZE;
+  renderBrowsePage();
+});
+
+marketShowAllBtn?.addEventListener("click", () => {
+  browseVisibleLimit = Number.MAX_SAFE_INTEGER;
+  renderBrowsePage();
+});
+
+document.getElementById("marketViewTableBtn")?.addEventListener("click", () => setMarketViewMode("table", true));
+document.getElementById("marketViewGridBtn")?.addEventListener("click", () => setMarketViewMode("grid", true));
+
+let shopsUrlTimer = null;
+shopSearchInput.addEventListener("input", () => {
+  renderShopsPage();
+  clearTimeout(shopsUrlTimer);
+  shopsUrlTimer = setTimeout(() => syncShopsUrl("replace"), 250);
+});
+
+[shopTypeFilter, shopSortFilter].forEach((el) => {
+  el?.addEventListener("change", () => {
+    renderShopsPage();
+    syncShopsUrl("push");
+  });
+});
+
+resetShopFiltersBtn?.addEventListener("click", () => {
+  if (shopSearchInput) shopSearchInput.value = "";
+  if (shopTypeFilter) shopTypeFilter.value = "all";
+  if (shopSortFilter) shopSortFilter.value = "items_desc";
+  renderShopsPage();
+  syncShopsUrl("push");
+});
 
 clearShopFilterBtn.addEventListener("click", () => {
   activeShopFilterId = null;
   activeShopFilterBar.classList.add("hidden");
+  browseVisibleLimit = MARKET_PAGE_SIZE;
   renderBrowsePage();
+  syncBrowseUrl("push");
 });
 
 document.addEventListener("click", (e) => {
@@ -4398,6 +5536,19 @@ document.addEventListener("click", (e) => {
   const locateBtn = e.target.closest("[data-locate-shop]");
   if (locateBtn) {
     locateShopOnMap(locateBtn.dataset.locateShop);
+    return;
+  }
+
+  const shareItemBtn = e.target.closest("[data-share-item]");
+  if (shareItemBtn) {
+    e.stopPropagation();
+    shareItemLink(shareItemBtn.dataset.shareItem);
+    return;
+  }
+
+  const openItemBtn = e.target.closest("[data-open-item]");
+  if (openItemBtn) {
+    openItemShowcase(openItemBtn.dataset.openItem);
     return;
   }
 
@@ -4836,7 +5987,17 @@ function inferCategoryFromName(name) {
   if (lower.includes("pearl") || lower.includes("blaze") || lower.includes("gunpowder") || lower.includes("bone") || lower.includes("membrane") || lower.includes("ghast") || lower.includes("wither")) {
     return "Mob Drops";
   }
-  if (lower.includes("cushion") || lower.includes("straw bed") || lower.includes("poplar") || lower.includes("shulker") || lower.includes("stone") || lower.includes("wood") || lower.includes("log") || lower.includes("plank") || lower.includes("glass") || lower.includes("concrete") || lower.includes("terracotta") || lower.includes("wool") || lower.includes("lantern") || lower.includes("quartz") || lower.includes("brick")) {
+  if (
+    lower.includes("cushion") || lower.includes("straw bed") || lower.includes("poplar") ||
+    lower.includes("shulker") || lower.includes("stone") || lower.includes("wood") ||
+    lower.includes("log") || lower.includes("plank") || lower.includes("glass") ||
+    lower.includes("concrete") || lower.includes("terracotta") || lower.includes("wool") ||
+    lower.includes("lantern") || lower.includes("quartz") || lower.includes("brick") ||
+    lower.includes("ore") || lower.includes("dirt") || lower.includes("sand") ||
+    lower.includes("gravel") || lower.includes("clay") || lower.includes("mud") ||
+    lower.includes("deepslate") || lower.includes("obsidian") || lower.includes("mycelium") ||
+    lower.includes("netherrack") || lower.includes("basalt") || lower.includes("tuff")
+  ) {
     return "Blocks";
   }
   if (lower.includes("head") || lower.includes("disc") || lower.includes("trim") || lower.includes("beacon") || lower.includes("totem") || lower.includes("core") || lower.includes("key")) {
@@ -4857,10 +6018,10 @@ function getLocalCustomIconMap() {
 
 function getItemCustomIcon(item) {
   if (!item) return "";
-  const dbIcon = String(item.custom_icon || "").trim();
+  const dbIcon = cleanOptionalText(item.custom_icon);
   if (dbIcon) return dbIcon;
   const map = getLocalCustomIconMap();
-  return String(map[item.id] || "").trim();
+  return cleanOptionalText(map[item.id]);
 }
 
 function setLocalItemCustomIcon(itemId, iconName) {
@@ -4885,7 +6046,7 @@ function findCatalogSlugByLabel(cleanName) {
   return exact ? exact.slug : "";
 }
 
-function getExternalItemIconUrls(itemName, category = "") {
+function getExternalItemIconUrls(itemName, category = "", options = {}) {
   const clean = String(itemName || "").trim().toLowerCase().replace(/\s+/g, " ");
   if (!clean) return [];
   const catalogSlug = findCatalogSlugByLabel(clean);
@@ -4945,44 +6106,80 @@ function getExternalItemIconUrls(itemName, category = "") {
   };
 
   const hornCalls = new Set(["admire", "call", "seek", "sing", "ponder", "dream", "yearn", "feel"]);
+  const animatedFrameAliases = {
+    clock: "clock_00",
+    compass: "compass_16",
+    recovery_compass: "recovery_compass_16",
+    crossbow: "crossbow_standby"
+  };
   const extraFallbacks = [];
   if (hornCalls.has(clean)) {
     extraFallbacks.push("goat_horn");
   }
+  const aliasMatch = animatedFrameAliases[grammarSlug] || animatedFrameAliases[baseSlug] || "";
 
-  // Enchanted books: try exact/normalized item name first; if no specific texture matches,
-  // always default to enchanted_book before falling back to a letter badge.
+  // Enchanted books use the vanilla `enchanted_book` sprite directly so they load in one CDN request.
   const isEnchBook = isEnchantedBookItem(clean, catLower);
-  if (isEnchBook) {
-    if (normalizedEnchSlug) {
-      extraFallbacks.push(normalizedEnchSlug);
-    }
-    extraFallbacks.push("enchanted_book");
-  }
 
-  const candidates = Array.from(
+  const rawCandidates = Array.from(
     new Set([
+      ...(isEnchBook ? ["enchanted_book"] : []),
+      ...(aliasMatch ? [aliasMatch] : []),
       ...(catalogSlug ? [catalogSlug] : []),
       ...singularVariants(grammarSlug),
       ...singularVariants(baseSlug),
-      ...extraFallbacks,
-      encodeURIComponent(clean)
-    ].filter(Boolean))
+      ...(isEnchBook && normalizedEnchSlug ? [normalizedEnchSlug] : []),
+      ...extraFallbacks
+    ].filter((s) => Boolean(s) && /^[a-z0-9_.-]+$/.test(s)))
   );
 
-  const urls = [];
-  for (const c of candidates) {
-    urls.push(`${renderApiBase}/${c}`);
-  }
-  for (const c of candidates) {
-    urls.push(`${mcIconsBase}/${c}.png`);
-  }
-  for (const c of candidates) {
-    if (catLower === "blocks") {
-      urls.push(`${mcAssetsBase}/block/${c}.png`, `${mcAssetsBase}/block/${c}_top.png`, `${mcAssetsBase}/item/${c}.png`);
-    } else {
-      urls.push(`${mcAssetsBase}/item/${c}.png`, `${mcAssetsBase}/block/${c}.png`, `${mcAssetsBase}/block/${c}_top.png`);
+  // Once the vanilla texture index is loaded, filter out custom/non-vanilla phrases immediately
+  // so custom player items render crisp letter fallback badges with zero 404 / ORB network errors.
+  const slugCandidates =
+    vanillaSlugSet.size > 500
+      ? rawCandidates.filter((s) => vanillaSlugSet.has(s))
+      : rawCandidates;
+
+  if (!slugCandidates.length) return [];
+
+  const pushCdnUrls = (out) => {
+    for (const c of slugCandidates) {
+      if (catLower === "blocks") {
+        out.push(
+          `${MC_ASSETS_26_4_BASE}/block/${c}.png`,
+          `${MC_ASSETS_26_4_BASE}/block/${c}_top.png`,
+          `${MC_ASSETS_26_4_BASE}/item/${c}.png`,
+          `${mcAssetsBase}/block/${c}.png`,
+          `${mcAssetsBase}/block/${c}_top.png`,
+          `${mcAssetsBase}/item/${c}.png`
+        );
+      } else {
+        out.push(
+          `${MC_ASSETS_26_4_BASE}/item/${c}.png`,
+          `${MC_ASSETS_26_4_BASE}/block/${c}.png`,
+          `${mcAssetsBase}/item/${c}.png`,
+          `${mcAssetsBase}/block/${c}.png`,
+          `${mcAssetsBase}/block/${c}_top.png`
+        );
+      }
     }
+  };
+
+  const pushRenderApiUrls = (out) => {
+    for (const c of slugCandidates) {
+      out.push(`${renderApiBase}/${c}`);
+    }
+  };
+
+  const urls = [];
+  if (options.preferFastCdn) {
+    pushCdnUrls(urls);
+    pushRenderApiUrls(urls);
+  } else {
+    // Prefer 3D isometric renders from api.minecraftitems.xyz first (SummitShops OLD style),
+    // with fast 26.4 / 26.3 jsDelivr textures as immediate fallbacks.
+    pushRenderApiUrls(urls);
+    pushCdnUrls(urls);
   }
   return urls;
 }
@@ -5046,21 +6243,18 @@ function getSeparatePotionIconUrls(itemName, category = "", potionInfo = null) {
   return urls;
 }
 
-function externalItemIconHtml(itemName, className = "item-row-icon", category = "", customIcon = "", showSetIconBtn = false) {
+function externalItemIconHtml(itemName, className = "item-row-icon", category = "", customIcon = "", showSetIconBtn = false, options = {}) {
   const effectiveName = String(customIcon || "").trim() || String(itemName || "").trim();
   const isEnchBook = !String(customIcon || "").trim() && isEnchantedBookItem(itemName, category);
   const finalClass = isEnchBook ? `${className} is-enchanted-book` : className;
-  const urls = getExternalItemIconUrls(effectiveName, customIcon ? "" : category);
+  const urls = getExternalItemIconUrls(effectiveName, customIcon ? "" : category, options);
   const badgeChar = escapeHtml((String(itemName || "?").trim()[0] || "?").toUpperCase());
   const isCard = className.includes("item-card-icon");
-  const badgeClass = isCard ? "item-icon-fallback is-card" : "item-icon-fallback";
+  const isTbl = className.includes("item-tbl-icon");
+  const badgeClass = isCard ? "item-icon-fallback is-card" : isTbl ? "item-icon-fallback is-tbl" : "item-icon-fallback";
   if (!urls.length) {
     return `<span class="${badgeClass}" style="display:inline-flex;" aria-hidden="true">${badgeChar}</span>`;
   }
-  const fallbackList = JSON.stringify(urls.slice(1)).replace(/"/g, "&quot;");
-  const revealSetBtnJs = showSetIconBtn
-    ? "const r=this.closest('.manage-item-row');const b=r&&r.querySelector('.set-icon-badge-btn');if(b)b.classList.remove('hidden');"
-    : "";
   const potionInfo = !String(customIcon || "").trim() ? getPotionEffectInfo(itemName, category) : null;
   const potionTintStyle = potionInfo
     ? ` style="border-color:${escapeHtml(potionInfo.color)};box-shadow:0 0 10px ${escapeHtml(potionInfo.color)}66;filter:drop-shadow(0 0 4px ${escapeHtml(potionInfo.color)}88);"`
@@ -5071,7 +6265,8 @@ function externalItemIconHtml(itemName, className = "item-row-icon", category = 
   const potionApiUrls = potionInfo ? getSeparatePotionIconUrls(itemName, category, potionInfo) : [];
   const effectiveUrls = potionApiUrls.length ? [...potionApiUrls, ...urls] : urls;
   const effectiveFallbackList = JSON.stringify(effectiveUrls.slice(1)).replace(/"/g, "&quot;");
-  const imgTag = `<img class="${finalClass}" src="${escapeHtml(effectiveUrls[0])}" data-fallbacks="${effectiveFallbackList}" alt="" loading="lazy"${potionTintStyle} onload="handleItemIconLoad(this)" onerror="const fb=JSON.parse(this.dataset.fallbacks||'[]');if(fb.length){this.src=fb.shift();this.dataset.fallbacks=JSON.stringify(fb);}else{this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline-flex';${revealSetBtnJs}}" /><span class="${badgeClass}" style="display:none;" aria-hidden="true">${badgeChar}</span>`;
+  const revealAttr = showSetIconBtn ? ' data-reveal-set-icon="1"' : "";
+  const imgTag = `<img class="${finalClass}" src="${escapeHtml(effectiveUrls[0])}" data-mc-icon="1" data-fallbacks="${effectiveFallbackList}"${revealAttr} alt="" decoding="async"${potionTintStyle} /><span class="${badgeClass}" style="display:none;" aria-hidden="true">${badgeChar}</span>`;
   return potionOverlayHtml ? `<span class="potion-icon-wrap">${imgTag}${potionOverlayHtml}</span>` : imgTag;
 }
 
@@ -5166,17 +6361,89 @@ function buildPotionCatalogEntries() {
   return entries;
 }
 
+function buildEnchantedBookCatalogEntries() {
+  const maxLevels = {
+    "aqua affinity": "",
+    "bane of arthropods": "V",
+    "blast protection": "IV",
+    breach: "IV",
+    channeling: "",
+    cleaving: "III",
+    "curse of binding": "",
+    "curse of vanishing": "",
+    density: "V",
+    "depth strider": "III",
+    efficiency: "V",
+    "feather falling": "IV",
+    "fire aspect": "II",
+    "fire protection": "IV",
+    flame: "",
+    fortune: "III",
+    "frost walker": "II",
+    impaling: "V",
+    infinity: "",
+    knockback: "II",
+    looting: "III",
+    loyalty: "III",
+    "luck of the sea": "III",
+    lure: "III",
+    mending: "",
+    multishot: "",
+    piercing: "IV",
+    power: "V",
+    "projectile protection": "IV",
+    protection: "IV",
+    punch: "II",
+    "quick charge": "III",
+    respiration: "III",
+    riptide: "III",
+    sharpness: "V",
+    "silk touch": "",
+    smite: "V",
+    "soul speed": "III",
+    "sweeping edge": "III",
+    "swift sneak": "III",
+    thorns: "III",
+    unbreaking: "III",
+    "wind burst": "III"
+  };
+  const entries = [];
+  for (const ench of KNOWN_ENCHANTMENTS) {
+    const title = ench
+      .split(" ")
+      .map((w) => (w === "of" ? "of" : w[0].toUpperCase() + w.slice(1)))
+      .join(" ");
+    const lvl = maxLevels[ench] ? ` ${maxLevels[ench]}` : "";
+    const label = `${title}${lvl} Book`;
+    entries.push({
+      slug: ench.replace(/[^a-z0-9]+/g, "_") + "_book",
+      iconSlug: "enchanted_book",
+      label,
+      category: "Enchanted Books",
+      synthetic: true
+    });
+  }
+  return entries;
+}
+
 function searchVanillaRegistryItems(rawQuery, limit = 6) {
   const q = String(rawQuery || "").trim().toLowerCase();
   if (!q) return [];
   const qSlug = q.replace(/\s+/g, "_");
-  const combinedCatalog = [...(vanillaIconCatalog || []), ...buildPotionCatalogEntries()];
+  const combinedCatalog = [
+    ...(vanillaIconCatalog || []),
+    ...buildEnchantedBookCatalogEntries(),
+    ...buildPotionCatalogEntries().map((p) => ({ ...p, synthetic: true }))
+  ];
+  const seenLabels = new Set();
 
   const matches = [];
   for (const entry of combinedCatalog) {
     const labelLower = entry.label.toLowerCase();
+    if (seenLabels.has(labelLower)) continue;
     const slugLower = entry.slug.toLowerCase();
     if (labelLower.includes(q) || slugLower.includes(qSlug)) {
+      seenLabels.add(labelLower);
       let rank = 3;
       if (labelLower === q || slugLower === qSlug) rank = 0;
       else if (labelLower.startsWith(q) || slugLower.startsWith(qSlug)) rank = 1;
@@ -5223,13 +6490,16 @@ async function renderItemSuggestions() {
   suggestActiveIdx = -1;
   itemSuggestDropdown.innerHTML = matches
     .map((m, idx) => {
-      const cat = inferCategoryFromName(m.label) || inferCategoryFromName(m.slug) || "Other";
-      return `<button type="button" class="item-suggest-option" data-suggest-idx="${idx}" data-suggest-name="${escapeHtml(m.label)}" data-suggest-slug="${escapeHtml(m.slug)}" data-suggest-cat="${escapeHtml(cat)}">
+      const cat = m.category || inferCategoryFromName(m.label) || inferCategoryFromName(m.slug) || "Other";
+      const iconName = m.iconSlug || (m.synthetic ? m.label : m.slug);
+      const customOverride = m.synthetic ? (m.iconSlug || "") : m.slug;
+      const autoSlugAttr = m.synthetic ? "" : escapeHtml(m.slug);
+      return `<button type="button" class="item-suggest-option" data-suggest-idx="${idx}" data-suggest-name="${escapeHtml(m.label)}" data-suggest-slug="${autoSlugAttr}" data-suggest-cat="${escapeHtml(cat)}">
         <span class="custom-icon-opt-left">
-          ${externalItemIconHtml(m.slug, "item-row-icon", cat, m.slug, false)}
+          ${externalItemIconHtml(iconName, "item-row-icon", cat, customOverride, false, { preferFastCdn: true })}
           <span>${escapeHtml(m.label)}</span>
         </span>
-        <span class="item-suggest-meta">${escapeHtml(m.slug)}</span>
+        <span class="item-suggest-meta">${escapeHtml(m.iconSlug || m.slug)}</span>
       </button>`;
     })
     .join("");
@@ -5304,7 +6574,24 @@ const VANILLA_CATALOG_CACHE_KEY = "summitshops_item_db_26_4";
 const MC_ASSETS_26_4_BASE = "https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@26.4-pre-3/assets/minecraft/textures";
 const MC_ASSETS_26_3_BASE = "https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@26.3/assets/minecraft/textures";
 let vanillaIconCatalog = [];
+let vanillaSlugSet = new Set();
 let vanillaCatalogPromise = null;
+
+function rebuildVanillaSlugSet(list) {
+  const next = new Set(["enchanted_book", "goat_horn", "clock_00", "compass_16", "recovery_compass_16", "crossbow_standby", "potion", "splash_potion", "lingering_potion"]);
+  for (const entry of list || []) {
+    if (entry && entry.slug) next.add(String(entry.slug).toLowerCase());
+  }
+  vanillaSlugSet = next;
+}
+
+try {
+  const bootCached = JSON.parse(localStorage.getItem(VANILLA_CATALOG_CACHE_KEY) || "null");
+  if (Array.isArray(bootCached) && bootCached.length > 500) {
+    vanillaIconCatalog = bootCached;
+    rebuildVanillaSlugSet(bootCached);
+  }
+} catch {}
 
 function formatCatalogLabel(slug) {
   return String(slug || "")
@@ -5324,6 +6611,7 @@ async function ensureVanillaIconCatalog() {
       const cached = JSON.parse(localStorage.getItem(VANILLA_CATALOG_CACHE_KEY) || "null");
       if (Array.isArray(cached) && cached.length > 500) {
         vanillaIconCatalog = cached;
+        rebuildVanillaSlugSet(cached);
         return vanillaIconCatalog;
       }
     } catch {}
@@ -5407,6 +6695,7 @@ async function ensureVanillaIconCatalog() {
 
     if (slugMap.size > 0) {
       vanillaIconCatalog = Array.from(slugMap.values());
+      rebuildVanillaSlugSet(vanillaIconCatalog);
       try {
         localStorage.setItem(VANILLA_CATALOG_CACHE_KEY, JSON.stringify(vanillaIconCatalog));
       } catch {}
@@ -5581,12 +6870,14 @@ function findMatchingOtherShopListings(itemName, excludeShopId = null) {
     if (!nameLower) continue;
     if (nameLower === target || nameLower.includes(target) || target.includes(nameLower)) {
       const shop = shopById.get(it.shop_id) || {};
-      const key = `${it.shop_id}::${nameLower}::${it.quantity}::${it.price}::${it.currency}`;
+      const shopName = shop.shop_name || shop.mc_username || "Other Shop";
+      const cur = (it.currency || DEFAULT_CURRENCY).toLowerCase();
+      const key = `${shopName.toLowerCase()}::${it.quantity}::${it.price}::${cur}`;
       if (seen.has(key)) continue;
       seen.add(key);
       results.push({
         item: it,
-        shopName: shop.shop_name || shop.mc_username || "Other Shop",
+        shopName,
         exact: nameLower === target
       });
     }
@@ -6087,13 +7378,16 @@ if (adminItemNameEl && adminItemCatEl && adminItemSuggestEl) {
     adminSuggestIdx = -1;
     adminItemSuggestEl.innerHTML = matches
       .map((m, idx) => {
-        const cat = inferCategoryFromName(m.label) || inferCategoryFromName(m.slug) || "Other";
-        return `<button type="button" class="item-suggest-option" data-admin-suggest-idx="${idx}" data-suggest-name="${escapeHtml(m.label)}" data-suggest-cat="${escapeHtml(cat)}">
+        const cat = m.category || inferCategoryFromName(m.label) || inferCategoryFromName(m.slug) || "Other";
+        const iconName = m.iconSlug || (m.synthetic ? m.label : m.slug);
+        const customOverride = m.synthetic ? (m.iconSlug || "") : m.slug;
+        const autoSlugAttr = m.synthetic ? "" : escapeHtml(m.slug);
+        return `<button type="button" class="item-suggest-option" data-admin-suggest-idx="${idx}" data-suggest-name="${escapeHtml(m.label)}" data-suggest-slug="${autoSlugAttr}" data-suggest-cat="${escapeHtml(cat)}">
           <span class="custom-icon-opt-left">
-            ${externalItemIconHtml(m.slug, "item-row-icon", cat, m.slug, false)}
+            ${externalItemIconHtml(iconName, "item-row-icon", cat, customOverride, false, { preferFastCdn: true })}
             <span>${escapeHtml(m.label)}</span>
           </span>
-          <span class="item-suggest-meta">${escapeHtml(m.slug)}</span>
+          <span class="item-suggest-meta">${escapeHtml(m.iconSlug || m.slug)}</span>
         </button>`;
       })
       .join("");
@@ -6433,7 +7727,7 @@ document.getElementById("adminBulkDeleteItemsBtn")?.addEventListener("click", as
   if (!sb || !isAdmin()) return;
   const ids = getAdminSelectedItemIds();
   if (!ids.length) return;
-  if (!confirm(`Delete ${ids.length} selected item${ids.length === 1 ? "" : "s"}?`)) return;
+  if (!(await confirmAction({ title: `Delete ${ids.length} item${ids.length === 1 ? "" : "s"}?`, description: "Selected listings will be permanently removed from this shop.", confirmLabel: "Delete Items" }))) return;
   const { error } = await sb.from("items").delete().in("id", ids);
   if (error) return showToast("Bulk delete failed: " + error.message);
   await loadData();
@@ -6496,7 +7790,7 @@ if (adminShopItemsList) {
       if (saveBtnEl) saveBtnEl.textContent = "Publish Copy";
       if (cancelBtnEl) cancelBtnEl.classList.remove("hidden");
       const itemsColEl = document.getElementById("adminShopItemsPanel");
-      const modalBody = document.querySelector("#adminShopEditorBackdrop .admin-modal-body");
+      const modalBody = document.querySelector("#adminEditorDialog .admin-modal-body");
       requestAnimationFrame(() => {
         if (itemsColEl && adminItemFormEl && window.innerWidth > 900) {
           const colRect = itemsColEl.getBoundingClientRect();
@@ -6573,7 +7867,7 @@ if (adminShopItemsList) {
       if (keepLblEl) keepLblEl.classList.add("hidden");
       if (cancelBtnEl) cancelBtnEl.classList.remove("hidden");
       const itemsColEl = document.getElementById("adminShopItemsPanel");
-      const modalBody = document.querySelector("#adminShopEditorBackdrop .admin-modal-body");
+      const modalBody = document.querySelector("#adminEditorDialog .admin-modal-body");
       requestAnimationFrame(() => {
         if (itemsColEl && adminItemFormEl && window.innerWidth > 900) {
           const colRect = itemsColEl.getBoundingClientRect();
@@ -6600,7 +7894,7 @@ if (adminShopItemsList) {
 
     if (deleteItemIdBtn) {
       if (!isAdmin()) return;
-      if (!confirm("Admin: Remove this item post?")) return;
+      if (!(await confirmAction({ title: "Remove item listing?", description: "This item will be permanently removed from the shop.", confirmLabel: "Remove Item" }))) return;
       if (sb) {
         const { error } = await sb.from("items").delete().eq("id", deleteItemIdBtn);
         if (error) return showToast("Failed to remove post: " + error.message);
@@ -6615,42 +7909,81 @@ if (adminShopItemsList) {
     }
   });
 
-  adminShopItemsList.addEventListener("keydown", async (e) => {
+}
+
+function bindInlineStockEditor(listEl, { rowAttr, qtyAttr, priceAttr, curAttr, statusAttr, checkPermission }) {
+  if (!listEl) return;
+  const selector = `[${qtyAttr}], [${priceAttr}], [${curAttr}]`;
+
+  async function commitRow(itemId, targetEl) {
+    const existing = allItems.find((i) => String(i.id) === String(itemId));
+    if (!existing) return;
+    if (typeof checkPermission === "function" && !checkPermission(existing)) return;
+
+    const rowEl = listEl.querySelector(`[${rowAttr}="${CSS.escape(itemId)}"]`);
+    const qEl = rowEl?.querySelector(`[${qtyAttr}="${CSS.escape(itemId)}"]`);
+    const pEl = rowEl?.querySelector(`[${priceAttr}="${CSS.escape(itemId)}"]`);
+    const cEl = rowEl?.querySelector(`[${curAttr}="${CSS.escape(itemId)}"]`);
+
+    const nextQty = Math.max(1, parseInt(qEl?.value, 10) || existing.quantity);
+    const nextPrice = Number.isFinite(Number(pEl?.value)) && Number(pEl?.value) >= 0 ? Number(pEl?.value) : existing.price;
+    const nextCur = (cEl?.value || existing.currency || DEFAULT_CURRENCY).trim() || DEFAULT_CURRENCY;
+    if (nextQty === existing.quantity && nextPrice === Number(existing.price) && nextCur === (existing.currency || DEFAULT_CURRENCY)) {
+      return;
+    }
+
+    const snapshot = { ...existing };
+    allItems = allItems.map((it) =>
+      String(it.id) === String(itemId) ? { ...it, quantity: nextQty, price: nextPrice, currency: nextCur } : it
+    );
+    const titleEl = rowEl?.querySelector(".manage-item-info strong");
+    if (titleEl) titleEl.textContent = `${existing.item_name} (x${nextQty}) — ${nextPrice} ${nextCur}`;
+
+    if (sb) {
+      const { error } = await sb
+        .from("items")
+        .update({ quantity: nextQty, price: nextPrice, currency: nextCur, updated_at: new Date().toISOString() })
+        .eq("id", itemId);
+      if (error) {
+        allItems = allItems.map((it) => (String(it.id) === String(itemId) ? snapshot : it));
+        if (qEl) qEl.value = String(snapshot.quantity);
+        if (pEl) pEl.value = String(snapshot.price);
+        if (cEl) cEl.value = String(snapshot.currency || DEFAULT_CURRENCY);
+        if (titleEl) titleEl.textContent = `${snapshot.item_name} (x${snapshot.quantity}) — ${snapshot.price} ${snapshot.currency}`;
+        return showToast("Could not save item update. Reverted changes.");
+      }
+    }
+
+    const badgeEl = rowEl?.querySelector(`[${statusAttr}="${CSS.escape(itemId)}"]`);
+    if (badgeEl) {
+      badgeEl.textContent = "Saved";
+      badgeEl.classList.add("is-saved");
+      rowEl?.classList.add("is-saved-pulse");
+      setTimeout(() => {
+        badgeEl.textContent = "";
+        badgeEl.classList.remove("is-saved");
+        rowEl?.classList.remove("is-saved-pulse");
+      }, 1200);
+    }
+    renderHomePage();
+    renderBrowsePage();
+    if (targetEl) targetEl.blur();
+  }
+
+  listEl.addEventListener("keydown", (e) => {
     const t = e.target;
-    if (!t.matches("[data-admin-inline-qty-id], [data-admin-inline-price-id], [data-admin-inline-currency-id]")) return;
-    const itemId = t.dataset.adminInlineQtyId || t.dataset.adminInlinePriceId || t.dataset.adminInlineCurrencyId;
+    if (!t.matches(selector)) return;
+    const itemId = t.getAttribute(qtyAttr) || t.getAttribute(priceAttr) || t.getAttribute(curAttr);
     if (e.key === "Enter") {
       e.preventDefault();
-      const existing = allItems.find((i) => String(i.id) === String(itemId));
-      if (!existing) return;
-      const rowEl = adminShopItemsList.querySelector(`[data-admin-item-row-id="${CSS.escape(itemId)}"]`);
-      const qEl = rowEl?.querySelector(`[data-admin-inline-qty-id="${CSS.escape(itemId)}"]`);
-      const pEl = rowEl?.querySelector(`[data-admin-inline-price-id="${CSS.escape(itemId)}"]`);
-      const cEl = rowEl?.querySelector(`[data-admin-inline-currency-id="${CSS.escape(itemId)}"]`);
-      const nextQty = Math.max(1, parseInt(qEl?.value, 10) || existing.quantity);
-      const nextPrice = Number.isFinite(Number(pEl?.value)) && Number(pEl?.value) >= 0 ? Number(pEl?.value) : existing.price;
-      const nextCur = (cEl?.value || existing.currency || DEFAULT_CURRENCY).trim() || DEFAULT_CURRENCY;
-      const { error } = await sb.from("items").update({ quantity: nextQty, price: nextPrice, currency: nextCur, updated_at: new Date().toISOString() }).eq("id", itemId);
-      if (error) return showToast("Failed to update item: " + error.message);
-      allItems = allItems.map((it) => (it.id === itemId ? { ...it, quantity: nextQty, price: nextPrice, currency: nextCur } : it));
-      const titleEl = rowEl?.querySelector(".manage-item-info strong");
-      if (titleEl) titleEl.textContent = `${existing.item_name} (x${nextQty}) — ${nextPrice} ${nextCur}`;
-      const badgeEl = rowEl?.querySelector(`[data-admin-inline-status-id="${CSS.escape(itemId)}"]`);
-      if (badgeEl) {
-        badgeEl.textContent = "✓";
-        badgeEl.classList.add("is-saved"); const pulseRow = badgeEl.closest(".manage-item-row"); if (pulseRow) { pulseRow.classList.remove("is-saved-pulse"); void pulseRow.offsetWidth; pulseRow.classList.add("is-saved-pulse"); }
-        setTimeout(() => { badgeEl.textContent = ""; badgeEl.classList.remove("is-saved"); }, 1200);
-      }
-      renderHomePage();
-      renderBrowsePage();
-      t.blur();
+      commitRow(itemId, t);
     } else if (e.key === "Escape") {
       const existing = allItems.find((i) => String(i.id) === String(itemId));
-      const rowEl = adminShopItemsList.querySelector(`[data-admin-item-row-id="${CSS.escape(itemId)}"]`);
+      const rowEl = listEl.querySelector(`[${rowAttr}="${CSS.escape(itemId)}"]`);
       if (rowEl && existing) {
-        const qEl = rowEl.querySelector(`[data-admin-inline-qty-id="${CSS.escape(itemId)}"]`);
-        const pEl = rowEl.querySelector(`[data-admin-inline-price-id="${CSS.escape(itemId)}"]`);
-        const cEl = rowEl.querySelector(`[data-admin-inline-currency-id="${CSS.escape(itemId)}"]`);
+        const qEl = rowEl.querySelector(`[${qtyAttr}]`);
+        const pEl = rowEl.querySelector(`[${priceAttr}]`);
+        const cEl = rowEl.querySelector(`[${curAttr}]`);
         if (qEl) qEl.value = String(existing.quantity);
         if (pEl) pEl.value = String(existing.price);
         if (cEl) cEl.value = String(existing.currency || DEFAULT_CURRENCY);
@@ -6659,40 +7992,36 @@ if (adminShopItemsList) {
     }
   });
 
-  adminShopItemsList.addEventListener("focusout", async (e) => {
+  listEl.addEventListener("focusout", async (e) => {
     const t = e.target;
-    if (!t.matches("[data-admin-inline-qty-id], [data-admin-inline-price-id], [data-admin-inline-currency-id]")) return;
-    const itemId = t.dataset.adminInlineQtyId || t.dataset.adminInlinePriceId || t.dataset.adminInlineCurrencyId;
+    if (!t.matches(selector)) return;
+    const itemId = t.getAttribute(qtyAttr) || t.getAttribute(priceAttr) || t.getAttribute(curAttr);
     await new Promise((r) => setTimeout(r, 60));
-    const active = document.activeElement;
-    const rowEl = adminShopItemsList.querySelector(`[data-admin-item-row-id="${CSS.escape(itemId)}"]`);
-    if (rowEl && active && rowEl.contains(active) && active.matches("[data-admin-inline-qty-id], [data-admin-inline-price-id], [data-admin-inline-currency-id]")) {
+    const rowEl = listEl.querySelector(`[${rowAttr}="${CSS.escape(itemId)}"]`);
+    if (rowEl && document.activeElement && rowEl.contains(document.activeElement) && document.activeElement.matches(selector)) {
       return;
     }
-    const existing = allItems.find((i) => String(i.id) === String(itemId));
-    if (!existing) return;
-    const qEl = rowEl?.querySelector(`[data-admin-inline-qty-id="${CSS.escape(itemId)}"]`);
-    const pEl = rowEl?.querySelector(`[data-admin-inline-price-id="${CSS.escape(itemId)}"]`);
-    const cEl = rowEl?.querySelector(`[data-admin-inline-currency-id="${CSS.escape(itemId)}"]`);
-    const nextQty = Math.max(1, parseInt(qEl?.value, 10) || existing.quantity);
-    const nextPrice = Number.isFinite(Number(pEl?.value)) && Number(pEl?.value) >= 0 ? Number(pEl?.value) : existing.price;
-    const nextCur = (cEl?.value || existing.currency || DEFAULT_CURRENCY).trim() || DEFAULT_CURRENCY;
-    if (nextQty === existing.quantity && nextPrice === Number(existing.price) && nextCur === (existing.currency || DEFAULT_CURRENCY)) return;
-    const { error } = await sb.from("items").update({ quantity: nextQty, price: nextPrice, currency: nextCur, updated_at: new Date().toISOString() }).eq("id", itemId);
-    if (error) return showToast("Failed to update item: " + error.message);
-    allItems = allItems.map((it) => (it.id === itemId ? { ...it, quantity: nextQty, price: nextPrice, currency: nextCur } : it));
-    const titleEl = rowEl?.querySelector(".manage-item-info strong");
-    if (titleEl) titleEl.textContent = `${existing.item_name} (x${nextQty}) — ${nextPrice} ${nextCur}`;
-    const badgeEl = rowEl?.querySelector(`[data-admin-inline-status-id="${CSS.escape(itemId)}"]`);
-    if (badgeEl) {
-      badgeEl.textContent = "✓";
-      badgeEl.classList.add("is-saved"); const pulseRow = badgeEl.closest(".manage-item-row"); if (pulseRow) { pulseRow.classList.remove("is-saved-pulse"); void pulseRow.offsetWidth; pulseRow.classList.add("is-saved-pulse"); }
-      setTimeout(() => { badgeEl.textContent = ""; badgeEl.classList.remove("is-saved"); }, 1200);
-    }
-    renderHomePage();
-    renderBrowsePage();
+    commitRow(itemId, null);
   });
 }
+
+bindInlineStockEditor(myItemsListEl, {
+  rowAttr: "data-item-row-id",
+  qtyAttr: "data-inline-qty-id",
+  priceAttr: "data-inline-price-id",
+  curAttr: "data-inline-currency-id",
+  statusAttr: "data-inline-status-id",
+  checkPermission: (item) => canManageItem(item)
+});
+
+bindInlineStockEditor(adminShopItemsList, {
+  rowAttr: "data-admin-item-row-id",
+  qtyAttr: "data-admin-inline-qty-id",
+  priceAttr: "data-admin-inline-price-id",
+  curAttr: "data-admin-inline-currency-id",
+  statusAttr: "data-admin-inline-status-id",
+  checkPermission: () => isAdmin()
+});
 
 
 document.getElementById("admFlagShopForm")?.addEventListener("submit", (e) => {
@@ -6799,7 +8128,7 @@ document.getElementById("admMissingIconList")?.addEventListener("click", async (
       if (keepLblEl) keepLblEl.classList.add("hidden");
       if (cancelBtnEl) cancelBtnEl.classList.remove("hidden");
       const itemsColEl = document.getElementById("adminShopItemsPanel");
-      const modalBody = document.querySelector("#adminShopEditorBackdrop .admin-modal-body");
+      const modalBody = document.querySelector("#adminEditorDialog .admin-modal-body");
       requestAnimationFrame(() => {
         if (itemsColEl && adminItemFormEl && window.innerWidth > 900) {
           const colRect = itemsColEl.getBoundingClientRect();
@@ -6862,22 +8191,36 @@ document.getElementById("admMissingIconList")?.addEventListener("click", async (
 });
 
 
-document.getElementById("resetMarketFiltersBtn")?.addEventListener("click", () => {
+function resetAllMarketFilters() {
   searchInput.value = "";
   categoryFilter.value = "all";
   stockFilter.value = "all";
   sortFilter.value = "newest";
   activeShopFilterId = null;
   activeShopFilterBar.classList.add("hidden");
+  browseVisibleLimit = MARKET_PAGE_SIZE;
   renderBrowsePage();
-});
+  syncBrowseUrl("push");
+}
 
-// Active User Shortcut: Press `/` anywhere outside an input to focus the active page search
+document.getElementById("resetMarketFiltersBtn")?.addEventListener("click", resetAllMarketFilters);
+document.getElementById("emptyResetFiltersBtn")?.addEventListener("click", resetAllMarketFilters);
+
+// Keyboard shortcuts: Ctrl/Cmd+K for Quick Jump, `/` for active page search
 document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    if (cmdPaletteDialog?.open) closeCmdPalette();
+    else openCmdPalette();
+    return;
+  }
+
   if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (document.querySelector("dialog[open]")) return;
   const tag = (document.activeElement?.tagName || "").toLowerCase();
   if (tag === "input" || tag === "textarea" || tag === "select" || document.activeElement?.isContentEditable) return;
-  const route = (window.location.hash.replace("#", "") || "home");
+
+  const { route } = parseHashRoute();
   const targetInput =
     route === "browse" ? searchInput :
     route === "shops" ? shopSearchInput :
@@ -6891,16 +8234,175 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
+// ============================================================
+// QUICK JUMP COMMAND PALETTE (Ctrl+K / Cmd+K)
+// ============================================================
+const cmdPaletteDialog = document.getElementById("cmdPaletteDialog");
+const cmdPaletteInput = document.getElementById("cmdPaletteInput");
+const cmdPaletteResults = document.getElementById("cmdPaletteResults");
+let cmdMatches = [];
+let cmdActiveIdx = 0;
 
-document.getElementById("emptyResetFiltersBtn")?.addEventListener("click", () => {
-  searchInput.value = "";
-  categoryFilter.value = "all";
-  stockFilter.value = "all";
-  sortFilter.value = "newest";
-  activeShopFilterId = null;
-  activeShopFilterBar.classList.add("hidden");
-  renderBrowsePage();
+function openCmdPalette() {
+  if (!cmdPaletteDialog) return;
+  if (!cmdPaletteDialog.open) {
+    cmdPaletteDialog.showModal();
+    SummitMotion.animateDialog(cmdPaletteDialog);
+  }
+  if (cmdPaletteInput) {
+    cmdPaletteInput.value = "";
+    cmdPaletteInput.focus();
+  }
+  renderCmdPaletteResults();
+}
+
+function closeCmdPalette() {
+  if (cmdPaletteDialog?.open) cmdPaletteDialog.close();
+}
+
+function buildCmdEntries(rawQuery) {
+  const q = String(rawQuery || "").trim().toLowerCase();
+  const entries = [];
+
+  const navActions = [
+    { type: "Page", title: "Home", sub: "#home", run: () => navigate("home") },
+    { type: "Page", title: "Market Listings", sub: "#browse", run: () => navigate("browse") },
+    { type: "Page", title: "Shops Directory", sub: "#shops", run: () => navigate("shops") },
+    { type: "Page", title: "3D Spawn Map", sub: "#map", run: () => navigate("map") }
+  ];
+  if (currentUser) {
+    navActions.push({ type: "Page", title: "Profile & My Shops", sub: "#profile", run: () => navigate("profile") });
+  }
+  if (isAdmin()) {
+    navActions.push({ type: "Page", title: "Admin Control", sub: "#admin", run: () => navigate("admin") });
+  }
+
+  for (const act of navActions) {
+    if (!q || act.title.toLowerCase().includes(q) || act.sub.includes(q)) {
+      entries.push(act);
+    }
+  }
+
+  if (q) {
+    const shopMatches = allShops
+      .filter((s) =>
+        matchesSearchTokens([s.shop_name, s.mc_username, s.plot_number, s.coordinates].filter(Boolean).join(" ").toLowerCase(), q)
+      )
+      .sort((a, b) => {
+        const rA = getSearchRelevanceScore(a.shop_name, q);
+        const rB = getSearchRelevanceScore(b.shop_name, q);
+        if (rA !== rB) return rA - rB;
+        return String(a.shop_name || "").length - String(b.shop_name || "").length;
+      })
+      .slice(0, 5);
+    for (const s of shopMatches) {
+      entries.push({
+        type: "Shop",
+        title: s.shop_name,
+        sub: `${s.mc_username}${s.plot_number ? " · " + s.plot_number : ""}`,
+        run: () => openShopStock(s.id)
+      });
+      if (hasMapPin(s)) {
+        entries.push({
+          type: "3D Pin",
+          title: `Locate ${s.shop_name} on 3D Map`,
+          sub: formatDisplayCoords(s.coordinates, false),
+          run: () => locateShopOnMap(s.id)
+        });
+      }
+    }
+
+    const shopMap = new Map(allShops.map((s) => [s.id, s]));
+    const itemMatches = allItems
+      .filter((it) =>
+        matchesSearchTokens([it.item_name, it.category, it.notes].filter(Boolean).join(" ").toLowerCase(), q)
+      )
+      .sort((a, b) => {
+        const rA = getSearchRelevanceScore(a.item_name, q);
+        const rB = getSearchRelevanceScore(b.item_name, q);
+        if (rA !== rB) return rA - rB;
+        if (a.item_name.length !== b.item_name.length) return a.item_name.length - b.item_name.length;
+        return Number(a.price) - Number(b.price);
+      })
+      .slice(0, 6);
+    for (const it of itemMatches) {
+      const sh = shopMap.get(it.shop_id);
+      entries.push({
+        type: "Item",
+        title: `${it.item_name} (x${it.quantity})`,
+        sub: `${it.price} ${it.currency} · ${sh?.shop_name || "Shop"}`,
+        run: () => openItemShowcase(it.id)
+      });
+    }
+  }
+
+  return entries.slice(0, 12);
+}
+
+function renderCmdPaletteResults() {
+  if (!cmdPaletteResults) return;
+  cmdMatches = buildCmdEntries(cmdPaletteInput?.value || "");
+  cmdActiveIdx = 0;
+
+  if (!cmdMatches.length) {
+    cmdPaletteResults.innerHTML = `<div class="cmd-empty">No matching pages, shops, or items.</div>`;
+    return;
+  }
+
+  cmdPaletteResults.innerHTML = cmdMatches
+    .map(
+      (entry, idx) => `
+      <button type="button" class="cmd-item ${idx === cmdActiveIdx ? "is-active" : ""}" data-cmd-idx="${idx}" role="option">
+        <span class="cmd-item-left">
+          <span class="status-tag">${escapeHtml(entry.type)}</span>
+          <span class="cmd-item-title">${escapeHtml(entry.title)}</span>
+        </span>
+        <span class="cmd-item-sub">${escapeHtml(entry.sub)}</span>
+      </button>
+    `
+    )
+    .join("");
+}
+
+function syncCmdActiveVisual() {
+  if (!cmdPaletteResults) return;
+  cmdPaletteResults.querySelectorAll(".cmd-item").forEach((el, idx) => {
+    el.classList.toggle("is-active", idx === cmdActiveIdx);
+    if (idx === cmdActiveIdx) el.scrollIntoView({ block: "nearest" });
+  });
+}
+
+document.getElementById("openCmdPaletteBtn")?.addEventListener("click", openCmdPalette);
+cmdPaletteDialog?.addEventListener("mousedown", (e) => {
+  if (e.target === cmdPaletteDialog) closeCmdPalette();
 });
+cmdPaletteInput?.addEventListener("input", renderCmdPaletteResults);
+cmdPaletteInput?.addEventListener("keydown", (e) => {
+  if (!cmdMatches.length) return;
+  if (e.key === "ArrowDown") {
+    e.preventDefault();
+    cmdActiveIdx = (cmdActiveIdx + 1) % cmdMatches.length;
+    syncCmdActiveVisual();
+  } else if (e.key === "ArrowUp") {
+    e.preventDefault();
+    cmdActiveIdx = (cmdActiveIdx - 1 + cmdMatches.length) % cmdMatches.length;
+    syncCmdActiveVisual();
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    const chosen = cmdMatches[cmdActiveIdx];
+    closeCmdPalette();
+    if (chosen) chosen.run();
+  }
+});
+cmdPaletteResults?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-cmd-idx]");
+  if (!btn) return;
+  const idx = Number(btn.dataset.cmdIdx);
+  const chosen = cmdMatches[idx];
+  closeCmdPalette();
+  if (chosen) chosen.run();
+});
+
 
 
 attachPlayerDirectoryPicker(
@@ -6960,6 +8462,25 @@ document.addEventListener("click", async (e) => {
     const shopId = removeCoBtn.dataset.coOwnerShopId;
     await removeShopCoOwner(shopId, uid);
   }
+});
+
+
+let lastResponsiveGridCols = getGridColumnCount(null);
+let responsiveGridTimer = null;
+window.addEventListener("resize", () => {
+  clearTimeout(responsiveGridTimer);
+  responsiveGridTimer = setTimeout(() => {
+    const nextCols = getGridColumnCount(null);
+    if (nextCols === lastResponsiveGridCols) return;
+    lastResponsiveGridCols = nextCols;
+    if (!hasLoadedInitialData) return;
+    const { route, params } = parseHashRoute();
+    if (route === "home") {
+      renderHomePage();
+    } else if (route === "item") {
+      renderItemDetailPage(params.get("id") || params.get("item") || activeItemPageId);
+    }
+  }, 160);
 });
 
 initItemAutocomplete();
