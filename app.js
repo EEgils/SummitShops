@@ -14,18 +14,18 @@ const sb = isConfigured
   ? window.supabase.createClient(APP_CONFIG.SUPABASE_URL, APP_CONFIG.SUPABASE_ANON_KEY)
   : null;
 
-const DEFAULT_CURRENCY =
-  (typeof APP_CONFIG !== "undefined" && String(APP_CONFIG.DEFAULT_CURRENCY || "").trim()) || "au";
-const MARKET_VIEW_STORAGE_KEY = "summitshops_market_view_v1";
+function normalizeCurrencyAlias(val) {
+  const trimmed = String(val || "").trim();
+  if (!trimmed || /^raw[_\s-]?gold$/i.test(trimmed)) return "au";
+  return trimmed;
+}
+
+const DEFAULT_CURRENCY = normalizeCurrencyAlias(
+  typeof APP_CONFIG !== "undefined" ? APP_CONFIG.DEFAULT_CURRENCY : "au"
+);
 const MARKET_PAGE_SIZE = 72;
 let browseVisibleLimit = MARKET_PAGE_SIZE;
-let marketViewMode = (() => {
-  try {
-    const saved = localStorage.getItem(MARKET_VIEW_STORAGE_KEY);
-    if (saved === "grid" || saved === "table") return saved;
-  } catch {}
-  return "table";
-})();
+let marketViewMode = "grid";
 
 let currentUser = null;
 let allShops = [];
@@ -449,7 +449,7 @@ function updateCurrencyUI() {
 }
 
 function setCurrencyFormValue(currencyStr) {
-  const val = (currencyStr || DEFAULT_CURRENCY).trim();
+  const val = normalizeCurrencyAlias(currencyStr || DEFAULT_CURRENCY);
   if (!val || val.toLowerCase() === DEFAULT_CURRENCY.toLowerCase() || val.toLowerCase() === "au") {
     inputItemCurrencyType.value = DEFAULT_CURRENCY.toLowerCase() === "au" ? "au" : DEFAULT_CURRENCY;
     if (!inputItemCurrencyType.value) inputItemCurrencyType.value = "other";
@@ -472,6 +472,25 @@ function getSelectedCurrency() {
   return inputItemCurrencyType.value || DEFAULT_CURRENCY;
 }
 
+function setAdminCurrencyFormValue(currencyStr) {
+  const curTypeEl = document.getElementById("adminInputItemCurrencyType");
+  const curCustomEl = document.getElementById("adminInputItemCurrencyCustom");
+  const customRowEl = document.getElementById("adminCustomCurrencyRow");
+  if (!curTypeEl) return;
+  const val = normalizeCurrencyAlias(currencyStr || DEFAULT_CURRENCY);
+  if (!val || val.toLowerCase() === DEFAULT_CURRENCY.toLowerCase() || val.toLowerCase() === "au") {
+    curTypeEl.value = DEFAULT_CURRENCY.toLowerCase() === "au" ? "au" : DEFAULT_CURRENCY;
+    if (!curTypeEl.value) curTypeEl.value = "other";
+    if (curCustomEl) curCustomEl.value = curTypeEl.value === "other" ? val : "";
+  } else {
+    curTypeEl.value = "other";
+    if (curCustomEl) curCustomEl.value = val;
+  }
+  const isOther = curTypeEl.value === "other";
+  if (customRowEl) customRowEl.classList.toggle("hidden", !isOther);
+  if (curCustomEl) curCustomEl.required = isOther;
+}
+
 let toastTimer = null;
 const SummitMotion = (() => {
   const prefersReduced = () =>
@@ -485,22 +504,58 @@ const SummitMotion = (() => {
   return {
     animateHomeInitial() {
       if (hasAnimatedHomeHero || !hasGsap() || prefersReduced()) return;
-      const targets = document.querySelectorAll(
-        "#page-home .home-hero-copy > *, #page-home #homeSpotlightCard"
-      );
-      if (!targets.length) return;
+      const heroItems = document.querySelectorAll("#page-home .home-hero-copy > *");
+      const spotlightEl = document.querySelector("#page-home #homeSpotlightCard");
+      const stripItems = document.querySelectorAll("#homeCategoryPills .cat-tab");
+      if (!heroItems.length && !spotlightEl) return;
       hasAnimatedHomeHero = true;
+      const tl = window.gsap.timeline({ defaults: { ease: "power3.out" } });
+      if (heroItems.length) {
+        tl.addLabel("hero", 0).fromTo(
+          heroItems,
+          { y: 10, autoAlpha: 0 },
+          { y: 0, autoAlpha: 1, duration: 0.26, stagger: 0.04, clearProps: "transform,opacity,visibility" },
+          "hero"
+        );
+      }
+      if (spotlightEl) {
+        tl.addLabel("spotlight", 0.06).fromTo(
+          spotlightEl,
+          { y: 12, scale: 0.985, autoAlpha: 0 },
+          { y: 0, scale: 1, autoAlpha: 1, duration: 0.3, clearProps: "transform,opacity,visibility" },
+          "spotlight"
+        );
+      }
+      if (stripItems.length) {
+        tl.addLabel("strip", 0.14).fromTo(
+          stripItems,
+          { y: 6, autoAlpha: 0 },
+          { y: 0, autoAlpha: 1, duration: 0.2, stagger: 0.015, clearProps: "transform,opacity,visibility" },
+          "strip"
+        );
+      }
+    },
+    animateRouteView(viewEl) {
+      if (!viewEl || !hasGsap() || prefersReduced()) return;
       window.gsap.fromTo(
-        targets,
-        { y: 8, autoAlpha: 0 },
+        viewEl,
+        { y: 6, autoAlpha: 0 },
         {
           y: 0,
           autoAlpha: 1,
-          duration: 0.24,
-          stagger: 0.035,
-          ease: "power3.out",
+          duration: 0.18,
+          ease: "power2.out",
+          overwrite: "auto",
           clearProps: "transform,opacity,visibility"
         }
+      );
+    },
+    pulseChip(el) {
+      if (!el || !hasGsap() || prefersReduced()) return;
+      window.gsap.fromTo(
+        el,
+        { scale: 0.94 },
+        { scale: 1, duration: 0.24, ease: "back.out(2.2)", overwrite: "auto", clearProps: "transform" }
       );
     },
     countUpTelemetry(pairs) {
@@ -609,7 +664,29 @@ function stockLabel(status) {
   return "Out of Stock";
 }
 
-function copyText(text) {
+const copiedChipTimers = new WeakMap();
+function flashCopiedChip(btn) {
+  if (!btn || !(btn instanceof HTMLElement)) return;
+  if (!btn.dataset.origLabel) {
+    btn.dataset.origLabel = btn.textContent;
+  }
+  const prevTimer = copiedChipTimers.get(btn);
+  if (prevTimer) clearTimeout(prevTimer);
+  btn.textContent = "Copied ✓";
+  btn.classList.add("is-copied");
+  SummitMotion.pulseChip(btn);
+  const timer = setTimeout(() => {
+    if (btn.dataset.origLabel !== undefined) {
+      btn.textContent = btn.dataset.origLabel;
+    }
+    btn.classList.remove("is-copied");
+    copiedChipTimers.delete(btn);
+  }, 1100);
+  copiedChipTimers.set(btn, timer);
+}
+
+function copyText(text, sourceEl = null) {
+  if (sourceEl) flashCopiedChip(sourceEl);
   navigator.clipboard.writeText(text).then(
     () => showToast(`Copied: ${text}`),
     () => showToast("Could not copy to clipboard.")
@@ -690,7 +767,7 @@ function syncBrowseUrl(mode = "replace") {
   if (stockFilter.value && stockFilter.value !== "all") params.set("stock", stockFilter.value);
   if (sortFilter.value && sortFilter.value !== "newest") params.set("sort", sortFilter.value);
   if (activeShopFilterId) params.set("shop", activeShopFilterId);
-  if (marketViewMode === "grid") params.set("view", "grid");
+  if (marketViewMode === "table") params.set("view", "table");
 
   const nextHash = buildHashUrl("browse", params);
   if (window.location.hash === nextHash) return;
@@ -1012,10 +1089,24 @@ function renderItemDetailPage(itemId) {
   const fullCoords = formatDisplayCoords(shop.coordinates, true);
   if (shopCoordsBtn) {
     shopCoordsBtn.textContent = fullCoords;
-    shopCoordsBtn.onclick = () => copyText(shop.coordinates || fullCoords);
+    delete shopCoordsBtn.dataset.origLabel;
+    shopCoordsBtn.onclick = () => copyText(shop.coordinates || fullCoords, shopCoordsBtn);
   }
   if (shopOpenBtn) {
     shopOpenBtn.onclick = () => shop.id && openShopStock(shop.id);
+  }
+
+  const itemAdminEditBtn = document.getElementById("itemFocusAdminEditBtn");
+  if (itemAdminEditBtn) {
+    const canEdit = isAdmin();
+    itemAdminEditBtn.classList.toggle("hidden", !canEdit);
+    itemAdminEditBtn.onclick = canEdit ? () => openAdminItemEditor(item.id) : null;
+  }
+  const shopAdminEditBtn = document.getElementById("itemShopAdminEditBtn");
+  if (shopAdminEditBtn) {
+    const canEditShop = isAdmin() && Boolean(shop.id);
+    shopAdminEditBtn.classList.toggle("hidden", !canEditShop);
+    shopAdminEditBtn.onclick = canEditShop ? () => openAdminShopEditor(shop.id, { tab: "settings" }) : null;
   }
 
   // Bonus Square 3D Mini-Map (Right Column)
@@ -1050,7 +1141,8 @@ function renderItemDetailPage(itemId) {
   }
   if (miniFallbackCoords) {
     miniFallbackCoords.textContent = fullCoords;
-    miniFallbackCoords.onclick = () => copyText(shop.coordinates || fullCoords);
+    delete miniFallbackCoords.dataset.origLabel;
+    miniFallbackCoords.onclick = () => copyText(shop.coordinates || fullCoords, miniFallbackCoords);
   }
 
   if (pinned && miniMount && window.SummitMap) {
@@ -1364,7 +1456,8 @@ function applyShopDetailBanner(shop) {
 
   const fullCoordsLabel = formatDisplayCoords(shop.coordinates, true);
   activeShopFullCoordsBtn.textContent = fullCoordsLabel;
-  activeShopFullCoordsBtn.onclick = () => copyText(shop.coordinates || fullCoordsLabel);
+  delete activeShopFullCoordsBtn.dataset.origLabel;
+  activeShopFullCoordsBtn.onclick = () => copyText(shop.coordinates || fullCoordsLabel, activeShopFullCoordsBtn);
 
   if (hasMapPin(shop)) {
     activeShopMapBtn.classList.remove("hidden");
@@ -1375,6 +1468,13 @@ function applyShopDetailBanner(shop) {
 
   if (activeShopShareBtn) {
     activeShopShareBtn.onclick = () => shareShopLink(shop.id, "browse");
+  }
+
+  const activeShopAdminEditBtn = document.getElementById("activeShopAdminEditBtn");
+  if (activeShopAdminEditBtn) {
+    const canEdit = isAdmin();
+    activeShopAdminEditBtn.classList.toggle("hidden", !canEdit);
+    activeShopAdminEditBtn.onclick = canEdit ? () => openAdminShopEditor(shop.id, { tab: "settings" }) : null;
   }
 
   activeShopFilterBar.classList.remove("hidden");
@@ -1388,9 +1488,8 @@ function applyRouteParams(route, params) {
     if (params.has("stock")) stockFilter.value = params.get("stock") || "all";
     if (params.has("sort")) sortFilter.value = params.get("sort") || "newest";
     const viewParam = params.get("view");
-    if (viewParam === "grid" || viewParam === "table") {
-      setMarketViewMode(viewParam, false);
-    }
+    marketViewMode = viewParam === "table" ? "table" : "grid";
+    syncMarketViewToggleButtons();
     const shopParam = params.get("shop");
     if (shopParam) {
       activeShopFilterId = shopParam;
@@ -1418,6 +1517,9 @@ function renderRoute(route, params = null) {
     const activeTarget = route === "item" ? "browse" : route;
     link.classList.toggle("active", link.dataset.route === activeTarget);
   });
+  if (route !== "home" && pageViews[route]) {
+    SummitMotion.animateRouteView(pageViews[route]);
+  }
 
   if (route !== "item") {
     activeItemPageId = null;
@@ -1485,6 +1587,7 @@ function syncMapData() {
     items: allItems,
     userId: currentUser?.id || null,
     isAdmin: isAdmin(),
+    editableShopIds: allShops.filter((s) => canManageShopSettings(s)).map((s) => s.id),
     onViewStock: (shopId) => openShopStock(shopId),
     onCopyCoords: (coords) => copyText(coords),
     onShareShop: (shopId) => shareShopLink(shopId, "map"),
@@ -1590,7 +1693,7 @@ function openShopStock(shopId) {
   applyShopDetailBanner(shop);
   const params = new URLSearchParams();
   params.set("shop", String(shop.id));
-  if (marketViewMode === "grid") params.set("view", "grid");
+  if (marketViewMode === "table") params.set("view", "table");
   navigate("browse", params);
 }
 
@@ -1638,6 +1741,10 @@ async function init() {
   const title = APP_CONFIG.SERVER_NAME || "SummitShops";
   serverTitleEl.textContent = title;
   document.title = title;
+  try {
+    localStorage.removeItem("summitshops_market_view");
+    localStorage.removeItem("summitshops_market_view_v2");
+  } catch {}
   configureCurrencySelectForDefault(inputItemCurrencyType);
   configureCurrencySelectForDefault(document.getElementById("adminInputItemCurrencyType"));
   const bulkCurEl = document.getElementById("bulkDefaultCurrency");
@@ -2316,7 +2423,7 @@ function itemCardHtml(item, shopMap) {
   const plotLabel = cleanPlot ? ` · ${cleanPlot}` : "";
   const mapBtn = hasMapPin(shop)
     ? `<button type="button" class="locate-btn" data-locate-shop="${escapeHtml(shop.id || item.shop_id)}" title="Show on 3D Map">Map</button>`
-    : "";
+    : `<span class="tbl-map-spacer" aria-hidden="true"></span>`;
   const isEnchBook = isEnchantedBookItem(item.item_name, item.category);
   const cardClass = isEnchBook ? "card is-enchanted-book" : "card";
   const currencyStr = item.currency || DEFAULT_CURRENCY;
@@ -2372,7 +2479,7 @@ function itemCardHtml(item, shopMap) {
   `;
 }
 
-function shopCardHtml(shop, includeY = false) {
+function shopCardHtml(shop, includeY = false, isPreview = false) {
   const count = allItems.filter((i) => i.shop_id === shop.id).length;
   const safeImg = normalizeImgurUrl(shop.image_url);
   const cleanPlot = cleanPlotNumber(shop);
@@ -2389,23 +2496,27 @@ function shopCardHtml(shop, includeY = false) {
   const mapBtn = hasMapPin(shop)
     ? `<button type="button" class="locate-btn" data-locate-shop="${escapeHtml(shop.id)}">3D Map</button>`
     : "";
+  const adminEditBtn = (isAdmin() && !isPreview)
+    ? `<button type="button" class="shop-cover-admin-edit" data-global-admin-edit-shop="${escapeHtml(shop.id)}" title="Admin: Edit shop &amp; stock"><svg class="ui-ico" aria-hidden="true"><use href="#ico-edit" /></svg><span>Edit</span></button>`
+    : "";
   const cleanDesc = cleanShopDescription(shop);
+
+  const statusTagHtml = `<span class="status-tag ${shop.is_open ? "status-open" : "status-closed"}"><span class="status-dot"></span>${shop.is_open ? "Open" : "Closed"}</span>`;
+  const hallTagHtml = isPublicHall(shop) ? `<span class="status-tag status-hall">Public Hall</span>` : "";
 
   return `
     <article class="card">
-      ${coverHtml}
+      <div class="shop-cover-frame">
+        ${coverHtml}
+        ${adminEditBtn}
+        <div class="shop-cover-badges">${hallTagHtml}${statusTagHtml}</div>
+      </div>
       <div class="card-head">
         <div>
           <div class="card-title">
             <button type="button" class="shop-link-btn" data-filter-shop="${escapeHtml(shop.id)}">${escapeHtml(shop.shop_name)}</button>
           </div>
           <div class="card-sub">${escapeHtml(shop.mc_username)}${escapeHtml(plotPart)} &middot; <span class="nowrap">${count} item${count === 1 ? "" : "s"}</span></div>
-        </div>
-        <div class="card-head-badges">
-          ${isPublicHall(shop) ? `<span class="status-tag status-hall">Public Hall</span>` : ""}
-          <span class="status-tag ${shop.is_open ? "status-open" : "status-closed"}">
-            <span class="status-dot"></span>${shop.is_open ? "Open" : "Closed"}
-          </span>
         </div>
       </div>
 
@@ -2435,7 +2546,7 @@ function itemTableRowHtml(item, shopMap) {
   const plotPart = cleanPlot ? ` · ${cleanPlot}` : "";
   const mapBtn = hasMapPin(shop)
     ? `<button type="button" class="locate-btn" data-locate-shop="${escapeHtml(shop.id || item.shop_id)}" title="Show on 3D Map">Map</button>`
-    : "";
+    : `<span class="tbl-map-spacer" aria-hidden="true"></span>`;
   const isEnchBook = isEnchantedBookItem(item.item_name, item.category);
   const rowClass = isEnchBook ? "is-enchanted-book" : "";
   const cleanNotes = cleanOptionalText(item.notes);
@@ -2489,13 +2600,7 @@ function itemTableRowHtml(item, shopMap) {
   `;
 }
 
-function setMarketViewMode(mode, persist = true) {
-  marketViewMode = mode === "grid" ? "grid" : "table";
-  if (persist) {
-    try {
-      localStorage.setItem(MARKET_VIEW_STORAGE_KEY, marketViewMode);
-    } catch {}
-  }
+function syncMarketViewToggleButtons() {
   const tableBtn = document.getElementById("marketViewTableBtn");
   const gridBtn = document.getElementById("marketViewGridBtn");
   if (tableBtn) {
@@ -2506,8 +2611,13 @@ function setMarketViewMode(mode, persist = true) {
     gridBtn.classList.toggle("is-active", marketViewMode === "grid");
     gridBtn.setAttribute("aria-pressed", String(marketViewMode === "grid"));
   }
+}
+
+function setMarketViewMode(mode, syncUrl = true) {
+  marketViewMode = mode === "table" ? "table" : "grid";
+  syncMarketViewToggleButtons();
   renderBrowsePage();
-  if (persist) syncBrowseUrl("replace");
+  if (syncUrl) syncBrowseUrl("replace");
 }
 
 function renderAll() {
@@ -2579,6 +2689,10 @@ function renderHomeSpotlight() {
   const pinned = hasMapPin(shop);
 
   if (counterEl) counterEl.textContent = `${spotlightIndex + 1} / ${list.length}`;
+  const progressFillEl = document.getElementById("spotlightProgressFill");
+  if (progressFillEl) {
+    progressFillEl.style.width = `${((spotlightIndex + 1) / list.length) * 100}%`;
+  }
   if (prevBtn) prevBtn.disabled = list.length <= 1;
   if (nextBtn) nextBtn.disabled = list.length <= 1;
 
@@ -2928,13 +3042,18 @@ function renderProfilePage() {
   const myShops = getMyShops();
   const publicHalls = getPublicHalls();
   const accessibleIds = new Set([...myShops.map((s) => s.id), ...publicHalls.map((s) => s.id)]);
+  const myShopIdSet = new Set(myShops.map((s) => String(s.id)));
   const myTotalItems = allItems.filter(
-    (i) => i.seller_id === currentUser.id || (!i.seller_id && myShops.some((s) => s.id === i.shop_id))
+    (i) => myShopIdSet.has(String(i.shop_id)) || (currentUser && i.seller_id === currentUser.id)
   ).length;
 
   profileAvatar.src = avatar;
   profileName.textContent = name;
   profileStats.textContent = `${myShops.length} shop${myShops.length === 1 ? "" : "s"} · ${myTotalItems} item${myTotalItems === 1 ? "" : "s"} listed`;
+  const changePassBtn = document.getElementById("profileChangePassBtn");
+  if (changePassBtn) {
+    changePassBtn.classList.toggle("hidden", !Boolean(currentUser?.is_exception_account));
+  }
   if (profileMcIgnInput && document.activeElement !== profileMcIgnInput) {
     profileMcIgnInput.value = getSavedProfileIgn();
   }
@@ -3299,35 +3418,115 @@ async function transferShopOwnership(shopId, newOwnerId, newOwnerLabel = "") {
   showToast(`Transferred "${shop.shop_name}" to ${resolvedName}!`);
 }
 
+let profileActiveTab = "stock";
+let profileStockComposerMode = null;
+
+function setProfileWorkspaceTab(tab) {
+  profileActiveTab = tab === "settings" ? "settings" : "stock";
+  const stockBtn = document.getElementById("profileTabStockBtn");
+  const settingsBtn = document.getElementById("profileTabSettingsBtn");
+  if (stockBtn) {
+    stockBtn.classList.toggle("is-active", profileActiveTab === "stock");
+    stockBtn.setAttribute("aria-selected", String(profileActiveTab === "stock"));
+  }
+  if (settingsBtn) {
+    settingsBtn.classList.toggle("is-active", profileActiveTab === "settings");
+    settingsBtn.setAttribute("aria-selected", String(profileActiveTab === "settings"));
+  }
+  if (shopItemsPanel) shopItemsPanel.classList.toggle("hidden", profileActiveTab !== "stock");
+  if (shopEditorPanel) shopEditorPanel.classList.toggle("hidden", profileActiveTab !== "settings");
+}
+
+function setProfileStockComposerMode(mode) {
+  profileStockComposerMode = mode === "single" || mode === "bulk" ? mode : null;
+  const drawer = document.getElementById("profileStockComposerDrawer");
+  const singleBtn = document.getElementById("tabSingleItemBtn");
+  const bulkBtn = document.getElementById("tabBulkItemBtn");
+  if (!drawer) return;
+  if (!profileStockComposerMode) {
+    drawer.classList.add("hidden");
+    singleBtn?.classList.remove("is-active");
+    bulkBtn?.classList.remove("is-active");
+    hideProfileDupPrompt();
+    return;
+  }
+  drawer.classList.remove("hidden");
+  const isSingle = profileStockComposerMode === "single";
+  itemForm?.classList.toggle("hidden", !isSingle);
+  bulkItemForm?.classList.toggle("hidden", isSingle);
+  singleBtn?.classList.toggle("is-active", isSingle);
+  bulkBtn?.classList.toggle("is-active", !isSingle);
+  if (cancelEditItemBtn) cancelEditItemBtn.classList.remove("hidden");
+  if (!isSingle) bulkItemsTextarea?.focus();
+}
+
 function renderShopPreview() {
-  if (!shopLivePreviewEl) return;
   const existingShop = editShopId.value ? allShops.find((s) => String(s.id) === String(editShopId.value)) : null;
-  const draftShop = {
-    id: existingShop?.id || "preview-draft",
-    shop_name: inputShopName.value.trim() || "Untitled Shop",
-    mc_username: inputMcUsername.value.trim() || "Player",
-    coordinates: formatCoordsXYZ(inputCoordX.value, inputCoordY.value, inputCoordZ.value) || "0 0 0",
-    plot_number: inputPlotNumber.value.trim(),
-    image_url: inputImageUrl.value.trim(),
-    description: inputDescription.value.trim(),
-    is_open: inputIsOpen.checked,
-    is_public_hall: Boolean(inputIsPublicHall?.checked),
-    map_x: existingShop?.map_x ?? null,
-    map_y: existingShop?.map_y ?? null,
-    map_z: existingShop?.map_z ?? null
-  };
-  shopLivePreviewEl.innerHTML = shopCardHtml(draftShop, true);
+  const nextName = inputShopName.value.trim() || "Untitled Shop";
+  const nextIsOpen = Boolean(inputIsOpen.checked);
+  const nextIsHall = Boolean(inputIsPublicHall?.checked);
+  const safeImg = normalizeImgurUrl(inputImageUrl.value.trim());
+
+  const thumbEl = document.getElementById("profileCoverThumbPreview");
+  if (thumbEl) {
+    thumbEl.innerHTML = safeImg
+      ? `<img src="${escapeHtml(safeImg)}" alt="" referrerpolicy="no-referrer" />`
+      : `<svg class="ui-ico" aria-hidden="true"><use href="#ico-store" /></svg>`;
+  }
+
+  const wsTitleEl = document.getElementById("profileWorkspaceShopTitle");
+  const wsStatusEl = document.getElementById("profileWorkspaceStatusBadge");
+  const wsHallEl = document.getElementById("profileWorkspaceHallBadge");
+  if (wsTitleEl && editShopId.value) wsTitleEl.textContent = nextName;
+  if (wsStatusEl) {
+    wsStatusEl.className = `status-tag ${nextIsOpen ? "status-open" : "status-closed"}`;
+    wsStatusEl.innerHTML = `<span class="status-dot"></span>${nextIsOpen ? "Open" : "Closed"}`;
+  }
+  if (wsHallEl) wsHallEl.classList.toggle("hidden", !nextIsHall);
+
+  if (shopLivePreviewEl && existingShop) {
+    const draftShop = {
+      id: existingShop?.id || "preview-draft",
+      shop_name: nextName,
+      mc_username: inputMcUsername.value.trim() || "Player",
+      coordinates: formatCoordsXYZ(inputCoordX.value, inputCoordY.value, inputCoordZ.value) || "0 0 0",
+      plot_number: inputPlotNumber.value.trim(),
+      image_url: inputImageUrl.value.trim(),
+      description: inputDescription.value.trim(),
+      is_open: nextIsOpen,
+      is_public_hall: nextIsHall,
+      map_x: existingShop?.map_x ?? null,
+      map_y: existingShop?.map_y ?? null,
+      map_z: existingShop?.map_z ?? null
+    };
+    shopLivePreviewEl.innerHTML = shopCardHtml(draftShop, true, true);
+  }
   updateShopReadinessUI();
 }
 
 function populateShopWorkspace(myShops, publicHalls = []) {
   const allAccessible = [...myShops, ...publicHalls];
   const shop = allAccessible.find((s) => s.id === selectedProfileShopId) || null;
+  const wsHeader = document.getElementById("profileWorkspaceHeader");
+  const editorHead = document.getElementById("shopEditorPanelHeader");
+  const hallPanelHead = document.getElementById("publicHallPanelHead");
+  const newShopHint = document.getElementById("newShopPinHint");
+  const cancelNewBtn = document.getElementById("cancelNewShopBtn");
+  const setCamBtn = document.getElementById("setCameraFromProfileBtn");
+  const shopFormSub = document.getElementById("shopFormSub");
 
   if (!shop) {
+    if (wsHeader) wsHeader.classList.add("hidden");
     if (shopEditorPanel) shopEditorPanel.classList.remove("hidden");
+    if (editorHead) editorHead.classList.remove("hidden");
     if (publicHallMemberBanner) publicHallMemberBanner.classList.add("hidden");
-    shopFormTitle.textContent = "Create New Shop / Public Hall";
+    if (hallPanelHead) hallPanelHead.classList.add("hidden");
+    if (newShopHint) newShopHint.classList.remove("hidden");
+    if (cancelNewBtn) cancelNewBtn.classList.toggle("hidden", allAccessible.length === 0);
+    if (setCamBtn) setCamBtn.classList.add("hidden");
+    shopFormTitle.textContent = "Create New Shop";
+    if (shopFormSub) shopFormSub.textContent = "Fill in your shop basics and coordinates to publish it.";
+    if (saveShopBtn) saveShopBtn.textContent = "Create Shop";
     deleteShopBtn.classList.add("hidden");
     document.getElementById("profileOwnersBox")?.classList.add("hidden");
     profilePinRow.classList.add("hidden");
@@ -3342,26 +3541,38 @@ function populateShopWorkspace(myShops, publicHalls = []) {
 
   const owned = isShopOwner(shop);
   const hall = isPublicHall(shop);
+  if (newShopHint) newShopHint.classList.add("hidden");
+  if (cancelNewBtn) cancelNewBtn.classList.add("hidden");
 
   if (!owned && hall) {
+    if (wsHeader) wsHeader.classList.add("hidden");
     if (shopEditorPanel) shopEditorPanel.classList.add("hidden");
     if (publicHallMemberBanner) publicHallMemberBanner.classList.remove("hidden");
+    if (hallPanelHead) hallPanelHead.classList.remove("hidden");
     shopItemsPanel.classList.remove("hidden");
     renderRecentPriceChips();
     selectedShopItemsTitle.textContent = `Public Hall Stock — ${shop.shop_name}`;
     const subEl = document.getElementById("selectedShopItemsSub");
     if (subEl) {
-      subEl.textContent = `Hosted by ${shop.mc_username} · Loc: ${shop.coordinates}${shop.plot_number ? ` (${shop.plot_number})` : ""}`;
+      const cleanPlot = cleanPlotNumber(shop);
+      const plotPart = cleanPlot ? ` · ${cleanPlot}` : "";
+      subEl.textContent = `Hosted by ${shop.mc_username}${plotPart} · ${formatDisplayCoords(shop.coordinates, false)}`;
     }
     renderSelectedShopItems(shop.id);
     return;
   }
 
-  if (shopEditorPanel) shopEditorPanel.classList.remove("hidden");
+  if (wsHeader) wsHeader.classList.remove("hidden");
+  if (editorHead) editorHead.classList.remove("hidden");
+  if (hallPanelHead) hallPanelHead.classList.add("hidden");
   if (publicHallMemberBanner) publicHallMemberBanner.classList.toggle("hidden", !hall);
-  shopFormTitle.textContent = hall
-    ? `Public Trading Hall — ${shop.shop_name}`
-    : `Shop Details — ${shop.shop_name}`;
+  shopFormTitle.textContent = hall ? "Hall Settings" : "Shop Settings";
+  if (shopFormSub) {
+    shopFormSub.textContent = hall
+      ? "Update coordinates, cover image, ownership, and 3D pin for this public trading hall."
+      : "Update coordinates, cover image, ownership, and 3D pin.";
+  }
+  if (saveShopBtn) saveShopBtn.textContent = "Save Shop";
   deleteShopBtn.classList.remove("hidden");
   editShopId.value = shop.id;
   inputShopName.value = shop.shop_name || "";
@@ -3391,25 +3602,20 @@ function populateShopWorkspace(myShops, publicHalls = []) {
   profilePinRow.classList.remove("hidden");
   if (hasMapPin(shop)) {
     profilePinText.textContent = "Pin is active on the 3D Spawn Map.";
-    placePinFromProfileBtn.textContent = "Move Pin on 3D Map";
+    placePinFromProfileBtn.textContent = "Move Pin";
+    if (setCamBtn) setCamBtn.classList.remove("hidden");
     clearPinFromProfileBtn.classList.remove("hidden");
   } else {
     profilePinText.textContent = "No pin placed yet — drop one so players can find your shop visually.";
     placePinFromProfileBtn.textContent = "Drop Pin on 3D Map";
+    if (setCamBtn) setCamBtn.classList.add("hidden");
     clearPinFromProfileBtn.classList.add("hidden");
   }
 
-  shopItemsPanel.classList.remove("hidden");
   renderRecentPriceChips();
-  selectedShopItemsTitle.textContent = `Stock — ${shop.shop_name}`;
-  const subEl = document.getElementById("selectedShopItemsSub");
-  if (subEl) {
-    subEl.textContent = hall
-      ? "Public hall: members manage their own items; you manage your own listings here"
-      : "Add or update items for this shop";
-  }
   renderShopPreview();
   renderSelectedShopItems(shop.id);
+  setProfileWorkspaceTab(profileActiveTab);
 }
 
 const bulkManageBar = document.getElementById("bulkManageBar");
@@ -3471,10 +3677,22 @@ if (bulkDeleteItemsBtn) {
 function renderSelectedShopItems(shopId) {
   const shop = allShops.find((s) => String(s.id) === String(shopId)) || null;
   const hall = isPublicHall(shop);
-  const items = allItems.filter((i) => String(i.shop_id) === String(shopId));
+  const allShopItems = allItems.filter((i) => String(i.shop_id) === String(shopId));
+  const tabCountEl = document.getElementById("profileTabStockCount");
+  if (tabCountEl) tabCountEl.textContent = `${allShopItems.length}`;
+
+  const stockFilterQ = (document.getElementById("profileStockSearchInput")?.value || "").trim().toLowerCase();
+  const items = stockFilterQ
+    ? allShopItems.filter((it) =>
+        [it.item_name, it.category, it.notes, it.seller_name].filter(Boolean).join(" ").toLowerCase().includes(stockFilterQ)
+      )
+    : allShopItems;
+
   if (!items.length) {
     if (bulkManageBar) bulkManageBar.classList.add("hidden");
-    myItemsListEl.innerHTML = `<p class="muted" style="font-size:0.85rem;">No items in this ${hall ? "hall" : "shop"} yet.</p>`;
+    myItemsListEl.innerHTML = stockFilterQ
+      ? `<p class="muted" style="font-size:0.85rem;">No items in this ${hall ? "hall" : "shop"} match "${escapeHtml(stockFilterQ)}".</p>`
+      : `<p class="muted" style="font-size:0.85rem;">No items in this ${hall ? "hall" : "shop"} yet. Click <strong>Add Item</strong> or <strong>Bulk Paste</strong> above.</p>`;
     return;
   }
 
@@ -3645,9 +3863,128 @@ function resolvePlayerMcName(userId, profile = null) {
 }
 
 
+let adminActiveTab = "players";
+let adminShopsViewMode = "flat";
+let adminAccessSubTab = "admins";
+let adminEditorActiveTab = "stock";
+let adminStockComposerMode = null;
+
+const ADMIN_SEARCH_PLACEHOLDERS = {
+  players: "Search shops, owners, plots, or items...",
+  icons: "Filter missing-icon items, shop, category...",
+  health: "Filter flagged shops, issues, owner...",
+  access: "Filter admins, exceptions, blocked..."
+};
+
+function syncAdminSearchUI() {
+  if (adminUserSearch) {
+    adminUserSearch.placeholder = ADMIN_SEARCH_PLACEHOLDERS[adminActiveTab] || ADMIN_SEARCH_PLACEHOLDERS.players;
+  }
+  const clearBtn = document.getElementById("adminSearchClearBtn");
+  if (clearBtn && adminUserSearch) {
+    clearBtn.classList.toggle("hidden", !adminUserSearch.value.trim());
+  }
+}
+
+function setAdminShopsViewMode(mode) {
+  adminShopsViewMode = mode === "owners" ? "owners" : "flat";
+  const flatBtn = document.getElementById("admShopsModeFlatBtn");
+  const ownersBtn = document.getElementById("admShopsModeOwnersBtn");
+  const flatList = document.getElementById("adminFlatShopsList");
+  const ownersList = document.getElementById("adminAllUsersList");
+  const hideEmptyLbl = document.getElementById("admHideEmptyOwnersLabel");
+  const headingEl = document.getElementById("admShopsHeading");
+  const subEl = document.getElementById("admShopsSub");
+
+  if (flatBtn) {
+    flatBtn.classList.toggle("is-active", adminShopsViewMode === "flat");
+    flatBtn.setAttribute("aria-pressed", String(adminShopsViewMode === "flat"));
+  }
+  if (ownersBtn) {
+    ownersBtn.classList.toggle("is-active", adminShopsViewMode === "owners");
+    ownersBtn.setAttribute("aria-pressed", String(adminShopsViewMode === "owners"));
+  }
+  if (flatList) flatList.classList.toggle("hidden", adminShopsViewMode !== "flat");
+  if (ownersList) ownersList.classList.toggle("hidden", adminShopsViewMode !== "owners");
+  if (hideEmptyLbl) hideEmptyLbl.classList.toggle("hidden", adminShopsViewMode !== "owners");
+  if (headingEl) headingEl.textContent = adminShopsViewMode === "flat" ? "All shops" : "Players & shops";
+  if (subEl) {
+    subEl.textContent = adminShopsViewMode === "flat"
+      ? "Click Stock or Edit on any shop to manage items, details, or 3D map pins."
+      : "Expand any player row to manage their shops, roles, or 3D map pins.";
+  }
+  renderAdminPage();
+}
+
+function setAdminAccessSubTab(tab) {
+  adminAccessSubTab = ["admins", "exceptions", "blocked"].includes(tab) ? tab : "admins";
+  const sec = document.getElementById("adminAccessSection");
+  if (sec) sec.setAttribute("data-access-view", adminAccessSubTab);
+  document.querySelectorAll("[data-adm-access-tab]").forEach((btn) => {
+    const active = btn.dataset.admAccessTab === adminAccessSubTab;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-selected", String(active));
+  });
+}
+
+function setAdminEditorTab(tab) {
+  adminEditorActiveTab = tab === "settings" ? "settings" : "stock";
+  const stockTabBtn = document.getElementById("adminEditorTabStock");
+  const settingsTabBtn = document.getElementById("adminEditorTabSettings");
+  const stockPane = document.getElementById("adminEditorPaneStock");
+  const settingsPane = document.getElementById("adminEditorPaneSettings");
+  const settingsFooter = document.getElementById("adminEditorSettingsFooter");
+  const bodyEl = document.querySelector("#adminEditorDialog .adm-editor-body");
+
+  if (stockTabBtn) {
+    stockTabBtn.classList.toggle("is-active", adminEditorActiveTab === "stock");
+    stockTabBtn.setAttribute("aria-selected", String(adminEditorActiveTab === "stock"));
+  }
+  if (settingsTabBtn) {
+    settingsTabBtn.classList.toggle("is-active", adminEditorActiveTab === "settings");
+    settingsTabBtn.setAttribute("aria-selected", String(adminEditorActiveTab === "settings"));
+  }
+  if (stockPane) stockPane.classList.toggle("hidden", adminEditorActiveTab !== "stock");
+  if (settingsPane) settingsPane.classList.toggle("hidden", adminEditorActiveTab !== "settings");
+  if (settingsFooter) settingsFooter.classList.toggle("hidden", adminEditorActiveTab !== "settings");
+  if (bodyEl) bodyEl.scrollTop = 0;
+}
+
+function setAdminStockComposerMode(mode) {
+  adminStockComposerMode = mode === "single" || mode === "bulk" ? mode : null;
+  const drawer = document.getElementById("adminStockComposerDrawer");
+  const singleBtn = document.getElementById("adminTabSingleItemBtn");
+  const bulkBtn = document.getElementById("adminTabBulkItemBtn");
+  const singleForm = document.getElementById("adminItemForm");
+  const bulkForm = document.getElementById("adminBulkItemForm");
+  const cancelBtn = document.getElementById("adminCancelEditItemBtn");
+
+  if (!drawer) return;
+  if (!adminStockComposerMode) {
+    drawer.classList.add("hidden");
+    singleBtn?.classList.remove("is-active");
+    bulkBtn?.classList.remove("is-active");
+    hideAdminDupPrompt();
+    return;
+  }
+
+  drawer.classList.remove("hidden");
+  const isSingle = adminStockComposerMode === "single";
+  singleForm?.classList.toggle("hidden", !isSingle);
+  bulkForm?.classList.toggle("hidden", isSingle);
+  singleBtn?.classList.toggle("is-active", isSingle);
+  bulkBtn?.classList.toggle("is-active", !isSingle);
+  if (cancelBtn) cancelBtn.classList.remove("hidden");
+
+  if (!isSingle) {
+    document.getElementById("adminBulkItemsTextarea")?.focus();
+  }
+}
+
 document.querySelectorAll("#page-admin [data-adm-tab]").forEach((btn) => {
   btn.addEventListener("click", () => {
-    const tab = btn.dataset.admTab || "all";
+    const tab = btn.dataset.admTab || "players";
+    adminActiveTab = tab;
     const sectionEl = document.getElementById("page-admin");
     if (sectionEl) sectionEl.setAttribute("data-adm-view", tab);
     if (tab === "icons" && typeof ensureVanillaIconCatalog === "function") {
@@ -3656,7 +3993,61 @@ document.querySelectorAll("#page-admin [data-adm-tab]").forEach((btn) => {
     document.querySelectorAll("#page-admin [data-adm-tab]").forEach((b) => {
       b.classList.toggle("is-active", b === btn);
     });
+    syncAdminSearchUI();
+    renderAdminPage();
   });
+});
+
+document.querySelectorAll("[data-adm-access-tab]").forEach((btn) => {
+  btn.addEventListener("click", () => setAdminAccessSubTab(btn.dataset.admAccessTab));
+});
+document.getElementById("admShopsModeFlatBtn")?.addEventListener("click", () => setAdminShopsViewMode("flat"));
+document.getElementById("admShopsModeOwnersBtn")?.addEventListener("click", () => setAdminShopsViewMode("owners"));
+document.getElementById("admShopStatusFilter")?.addEventListener("change", () => renderAdminPage());
+document.getElementById("admHideEmptyOwnersCheck")?.addEventListener("change", () => renderAdminPage());
+document.getElementById("adminSearchClearBtn")?.addEventListener("click", () => {
+  if (!adminUserSearch) return;
+  adminUserSearch.value = "";
+  syncAdminSearchUI();
+  renderAdminPage();
+  adminUserSearch.focus();
+});
+
+document.getElementById("adminEditorTabStock")?.addEventListener("click", () => setAdminEditorTab("stock"));
+document.getElementById("adminEditorTabSettings")?.addEventListener("click", () => setAdminEditorTab("settings"));
+document.getElementById("adminStockSearchInput")?.addEventListener("input", () => {
+  if (selectedAdminShopId) renderAdminShopStockList(selectedAdminShopId);
+});
+document.getElementById("adminCancelBulkItemBtn")?.addEventListener("click", () => setAdminStockComposerMode(null));
+document.getElementById("adminViewLiveShopBtn")?.addEventListener("click", () => {
+  const sid = selectedAdminShopId || adminEditShopId?.value;
+  if (!sid) return;
+  setAdminEditorModalOpen(false);
+  openShopStock(sid);
+});
+document.getElementById("adminModalDeleteShopBtn")?.addEventListener("click", async () => {
+  const shopIdToDelete = adminEditShopId?.value || selectedAdminShopId;
+  if (!shopIdToDelete || !isAdmin()) return;
+  const targetShop = allShops.find((s) => String(s.id) === String(shopIdToDelete));
+  const deletedImgUrl = String(targetShop?.image_url || "").trim();
+  if (!(await confirmAction({ title: "Remove shop?", description: "This shop and all of its listed items will be permanently removed.", confirmLabel: "Remove Shop" }))) return;
+  const { error } = await sb.from("shops").delete().eq("id", shopIdToDelete);
+  if (error) return showToast("Failed to remove shop: " + error.message);
+  selectedAdminShopId = null;
+  setAdminEditorModalOpen(false);
+  await loadData();
+  if (deletedImgUrl) {
+    await deleteShopImageFromStorage(deletedImgUrl);
+  }
+  showToast("Shop removed.");
+});
+
+document.addEventListener("click", (e) => {
+  const quickEditBtn = e.target.closest("[data-global-admin-edit-shop]");
+  if (!quickEditBtn || !isAdmin()) return;
+  e.preventDefault();
+  e.stopPropagation();
+  openAdminShopEditor(quickEditBtn.dataset.globalAdminEditShop, { tab: "stock", focusForm: true });
 });
 
 
@@ -3728,18 +4119,43 @@ function itemHasKnownIconCandidate(item) {
   return false;
 }
 
+function formatCategoryLabel(cat) {
+  const raw = String(cat || "Other").trim();
+  if (raw.toLowerCase() === "pet items") return "Pet Items";
+  return raw || "Other";
+}
+
 function renderAdminTextureMonitor() {
   const listEl = document.getElementById("admMissingIconList");
   const countEl = document.getElementById("admMissingIconCount");
+  const railBadgeEl = document.getElementById("admRailIconsCount");
   if (!listEl) return;
 
   const shopMap = new Map((allShops || []).map((s) => [s.id, s]));
-  const missingItems = (allItems || []).filter((it) => !itemHasKnownIconCandidate(it));
+  const allMissing = (allItems || []).filter((it) => !itemHasKnownIconCandidate(it));
+  if (railBadgeEl) {
+    railBadgeEl.textContent = `${allMissing.length}`;
+    railBadgeEl.classList.toggle("hidden", allMissing.length === 0);
+  }
+
+  const filterQ = adminActiveTab === "icons" ? (adminUserSearch?.value || "").trim().toLowerCase() : "";
+  const missingItems = filterQ
+    ? allMissing.filter((it) => {
+        const sh = shopMap.get(it.shop_id);
+        return [it.item_name, it.category, sh?.shop_name, getItemCustomIcon(it)]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase()
+          .includes(filterQ);
+      })
+    : allMissing;
 
   if (countEl) countEl.textContent = `${missingItems.length}`;
 
   if (!missingItems.length) {
-    listEl.innerHTML = `<p class="muted" style="font-size:0.84rem;">All listed items have a matched vanilla texture or custom icon.</p>`;
+    listEl.innerHTML = filterQ
+      ? `<p class="muted" style="font-size:0.84rem;">No missing-icon items match "${escapeHtml(filterQ)}".</p>`
+      : `<p class="muted" style="font-size:0.84rem;">All listed items have a matched vanilla texture or custom icon.</p>`;
     return;
   }
 
@@ -3756,20 +4172,23 @@ function renderAdminTextureMonitor() {
             </span>
             <div class="adm-monitor-meta">
               <strong>${escapeHtml(it.item_name)}</strong>
-              <span>Shop: ${escapeHtml(shopLabel)} · Cat: ${escapeHtml(it.category || "Other")}</span>
+              <span>${escapeHtml(shopLabel)} · ${escapeHtml(formatCategoryLabel(it.category))}</span>
             </div>
           </div>
           <div class="adm-monitor-edit-group">
-            <input
-              type="text"
-              class="adm-monitor-slug-input"
-              data-monitor-icon-input="${escapeHtml(it.id)}"
-              value="${escapeHtml(curIcon)}"
-              placeholder="e.g. chest, shulker_box..."
-              autocomplete="off"
-            />
+            <div class="adm-monitor-input-wrap">
+              <input
+                type="text"
+                class="adm-monitor-slug-input"
+                data-monitor-icon-input="${escapeHtml(it.id)}"
+                value="${escapeHtml(curIcon)}"
+                placeholder="Slug (e.g. chest, bundle)..."
+                autocomplete="off"
+              />
+              <div class="item-suggest-dropdown custom-icon-dropdown hidden" data-monitor-suggest="${escapeHtml(it.id)}" role="listbox"></div>
+            </div>
             <button type="button" class="btn btn-sm btn-primary" data-monitor-save-icon="${escapeHtml(it.id)}">Save Icon</button>
-            <button type="button" class="btn btn-sm btn-ghost" data-admin-edit-item="${escapeHtml(it.id)}">Full Edit</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-admin-edit-item="${escapeHtml(it.id)}">Edit Item</button>
           </div>
         </div>
       `;
@@ -3816,6 +4235,7 @@ function getShopHealthIssues(shop) {
 function renderAdminStaffQueue() {
   const listEl = document.getElementById("admStaffQueueList");
   const countEl = document.getElementById("admQueueCount");
+  const railBadgeEl = document.getElementById("admRailQueueCount");
   const selectEl = document.getElementById("admFlagShopSelect");
   if (!listEl) return;
 
@@ -3832,24 +4252,42 @@ function renderAdminStaffQueue() {
   }
 
   const flagsMap = getStaffFlagsMap();
-  const queueRows = [];
+  const allQueueRows = [];
 
   for (const sh of allShops || []) {
     const flagEntry = flagsMap[sh.id] || null;
     const healthIssues = getShopHealthIssues(sh);
     if (!flagEntry && !healthIssues.length) continue;
 
-    queueRows.push({
+    allQueueRows.push({
       shop: sh,
       flagReason: flagEntry?.reason || "",
       healthIssues
     });
   }
 
+  if (railBadgeEl) {
+    railBadgeEl.textContent = `${allQueueRows.length}`;
+    railBadgeEl.classList.toggle("hidden", allQueueRows.length === 0);
+  }
+
+  const filterQ = adminActiveTab === "health" ? (adminUserSearch?.value || "").trim().toLowerCase() : "";
+  const queueRows = filterQ
+    ? allQueueRows.filter(({ shop, flagReason, healthIssues }) =>
+        [shop.shop_name, shop.mc_username, shop.plot_number, shop.coordinates, flagReason, ...healthIssues]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase()
+          .includes(filterQ)
+      )
+    : allQueueRows;
+
   if (countEl) countEl.textContent = `${queueRows.length}`;
 
   if (!queueRows.length) {
-    listEl.innerHTML = `<p class="muted" style="font-size:0.84rem;">No flagged shops or missing setup checks right now.</p>`;
+    listEl.innerHTML = filterQ
+      ? `<p class="muted" style="font-size:0.84rem;">No queue items match "${escapeHtml(filterQ)}".</p>`
+      : `<p class="muted" style="font-size:0.84rem;">No flagged shops or missing setup checks right now.</p>`;
     return;
   }
 
@@ -3859,19 +4297,22 @@ function renderAdminStaffQueue() {
         flagReason ? `<span class="adm-health-chip is-flag">Flagged: ${escapeHtml(flagReason)}</span>` : "",
         ...healthIssues.map((h) => `<span class="adm-health-chip">${escapeHtml(h)}</span>`)
       ].join("");
+      const cleanPlot = cleanPlotNumber(shop);
+      const metaParts = [formatDisplayCoords(shop.coordinates, false)];
+      if (cleanPlot) metaParts.unshift(cleanPlot);
 
       return `
         <div class="adm-monitor-row">
           <div class="adm-monitor-left">
             <div class="adm-monitor-meta">
-              <strong>${escapeHtml(shop.shop_name)} <span class="qty-tag">(${escapeHtml(shop.mc_username || "Unknown")})</span></strong>
-              <span>Loc: ${escapeHtml(shop.coordinates || "Unknown")}${shop.plot_number ? ` · ${escapeHtml(shop.plot_number)}` : ""}</span>
+              <strong>${escapeHtml(shop.shop_name)} <span class="qty-tag">${escapeHtml(shop.mc_username || "Unknown")}</span></strong>
+              <span>${escapeHtml(metaParts.join(" · "))}</span>
               <div class="adm-health-tags">${chipsHtml}</div>
             </div>
           </div>
           <div class="adm-monitor-edit-group">
-            <button type="button" class="btn btn-sm btn-ghost" data-admin-edit-shop="${escapeHtml(shop.id)}">Edit Shop</button>
-            <button type="button" class="btn btn-sm btn-ghost" data-admin-pin-shop="${escapeHtml(shop.id)}">Move Pin</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-admin-edit-shop="${escapeHtml(shop.id)}">Edit</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-admin-pin-shop="${escapeHtml(shop.id)}">Pin</button>
             ${flagReason ? `<button type="button" class="btn btn-sm btn-ghost" data-clear-shop-flag="${escapeHtml(shop.id)}">Clear Flag</button>` : ""}
           </div>
         </div>
@@ -4009,34 +4450,29 @@ function renderAdminPage() {
   }
 
   const searchQ = (adminUserSearch?.value || "").trim().toLowerCase();
-  const shopMatchesQuery = (s) =>
-    [s.shop_name, s.plot_number, s.coordinates].filter(Boolean).join(" ").toLowerCase().includes(searchQ);
+  syncAdminSearchUI();
 
-  const playerDirectMatches = searchQ
-    ? allUsersSorted.filter((u) =>
-        [u.display, u.mcName, u.handle, u.id].filter(Boolean).join(" ").toLowerCase().includes(searchQ)
-      )
-    : [];
+  const itemsByShop = new Map();
+  for (const it of allItems || []) {
+    const k = String(it.shop_id);
+    if (!itemsByShop.has(k)) itemsByShop.set(k, []);
+    itemsByShop.get(k).push(it);
+  }
 
-  const filteredUsers = allUsersSorted
-    .filter((u) => {
-      if (!searchQ) return true;
-      if (playerDirectMatches.length > 0) {
-        return [u.display, u.mcName, u.handle, u.id].filter(Boolean).join(" ").toLowerCase().includes(searchQ);
-      }
-      return u.shops.some(shopMatchesQuery);
-    })
-    .map((u) => {
-      if (!searchQ || playerDirectMatches.length > 0) return u;
-      return {
-        ...u,
-        shops: u.shops.filter(shopMatchesQuery),
-        _filteredByShop: true
-      };
-    });
+  const shopMatchesQuery = (s) => {
+    if (!searchQ) return true;
+    if ([s.shop_name, s.mc_username, s.owner_discord, s.plot_number, s.coordinates].filter(Boolean).join(" ").toLowerCase().includes(searchQ)) {
+      return true;
+    }
+    const shopItems = itemsByShop.get(String(s.id)) || [];
+    return shopItems.some((it) => String(it.item_name || "").toLowerCase().includes(searchQ));
+  };
+
+  const railShopsBadgeEl = document.getElementById("admRailShopsCount");
+  if (railShopsBadgeEl) railShopsBadgeEl.textContent = `${allShops.length}`;
 
   if (adminProfilesCount) {
-    adminProfilesCount.textContent = `${filteredUsers.length}`;
+    adminProfilesCount.textContent = `${allUsersSorted.length}`;
   }
   if (adminShopsCount) {
     adminShopsCount.textContent = `${allShops.length}`;
@@ -4050,22 +4486,138 @@ function renderAdminPage() {
     admBlockedCntEl.textContent = `${blockedUsers.length}`;
   }
 
+  // Flat Shops list (default Shops view)
+  const flatShopsListEl = document.getElementById("adminFlatShopsList");
+  const statusFilterVal = document.getElementById("admShopStatusFilter")?.value || "all";
+  const resultCountEl = document.getElementById("admShopsResultCount");
+  if (flatShopsListEl) {
+    const filteredShops = allShops
+      .filter((s) => {
+        if (adminActiveTab === "players" && searchQ && !shopMatchesQuery(s)) return false;
+        if (statusFilterVal === "open") return s.is_open !== false;
+        if (statusFilterVal === "closed") return s.is_open === false;
+        if (statusFilterVal === "hall") return isPublicHall(s);
+        if (statusFilterVal === "issues") return getShopHealthIssues(s).length > 0;
+        return true;
+      })
+      .sort((a, b) => {
+        if (isPublicHall(a) !== isPublicHall(b)) return isPublicHall(a) ? -1 : 1;
+        if ((a.is_open !== false) !== (b.is_open !== false)) return a.is_open !== false ? -1 : 1;
+        return String(a.shop_name || "").localeCompare(String(b.shop_name || ""));
+      });
+
+    if (adminShopsViewMode === "flat" && resultCountEl) {
+      resultCountEl.textContent = `${filteredShops.length} of ${allShops.length} shop${allShops.length === 1 ? "" : "s"}`;
+    }
+
+    if (!filteredShops.length) {
+      flatShopsListEl.innerHTML = `<p class="muted" style="font-size:0.85rem;">No shops match your current search or filter.</p>`;
+    } else {
+      flatShopsListEl.innerHTML = filteredShops
+        .map((s) => {
+          const shopItems = itemsByShop.get(String(s.id)) || [];
+          const safeImg = normalizeImgurUrl(s.image_url);
+          const thumbHtml = safeImg
+            ? `<img src="${escapeHtml(safeImg)}" alt="" loading="lazy" referrerpolicy="no-referrer" />`
+            : `<svg class="ui-ico" aria-hidden="true"><use href="#ico-store" /></svg>`;
+          const cleanPlot = cleanPlotNumber(s);
+          const metaParts = [s.mc_username || "Owner"];
+          if (cleanPlot) metaParts.push(cleanPlot);
+          metaParts.push(formatDisplayCoords(s.coordinates, false));
+          const issues = getShopHealthIssues(s).filter((x) => x !== "Closed");
+          const issueChip = issues.length ? `<span class="adm-health-chip">${escapeHtml(issues[0])}${issues.length > 1 ? ` +${issues.length - 1}` : ""}</span>` : "";
+          const hallTag = isPublicHall(s) ? `<span class="status-tag status-hall">Public Hall</span>` : "";
+          const statusTag = `<span class="status-tag ${s.is_open !== false ? "status-open" : "status-closed"}"><span class="status-dot"></span>${s.is_open !== false ? "Open" : "Closed"}</span>`;
+          let matchHint = "";
+          if (adminActiveTab === "players" && searchQ) {
+            const matchedItem = shopItems.find((it) => String(it.item_name || "").toLowerCase().includes(searchQ));
+            if (matchedItem) {
+              matchHint = `<span class="adm-shop-match-hint">Matches: ${escapeHtml(matchedItem.item_name)} (${escapeHtml(matchedItem.price)} ${escapeHtml(matchedItem.currency || DEFAULT_CURRENCY)})</span>`;
+            }
+          }
+          const editingClass = selectedAdminShopId === s.id ? "is-editing" : "";
+          return `
+            <div class="adm-shop-row ${editingClass}">
+              <div class="adm-shop-row-main">
+                <div class="adm-shop-thumb" aria-hidden="true">${thumbHtml}</div>
+                <div class="adm-shop-meta">
+                  <div class="adm-shop-title-line">
+                    <strong>${escapeHtml(s.shop_name)}</strong>
+                    ${statusTag}
+                    ${hallTag}
+                    <span class="qty-tag" style="margin-left:0;">${shopItems.length} item${shopItems.length === 1 ? "" : "s"}</span>
+                    ${issueChip}
+                  </div>
+                  <span class="adm-shop-sub">${escapeHtml(metaParts.join(" · "))}</span>
+                  ${matchHint}
+                </div>
+              </div>
+              <div class="admin-row-actions">
+                <button type="button" class="btn btn-sm btn-primary" data-admin-open-stock="${escapeHtml(s.id)}">Stock</button>
+                <button type="button" class="btn btn-sm btn-ghost" data-admin-edit-shop="${escapeHtml(s.id)}">Edit</button>
+                <button type="button" class="btn btn-sm btn-ghost" data-admin-pin-shop="${escapeHtml(s.id)}">Pin</button>
+                <button type="button" class="btn btn-sm btn-danger" data-admin-delete-shop="${escapeHtml(s.id)}">Remove</button>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    }
+  }
+
+  const hideEmptyOwners = Boolean(document.getElementById("admHideEmptyOwnersCheck")?.checked);
+  const ownerFilterQ = adminActiveTab === "players" ? searchQ : "";
+  const playerDirectMatches = ownerFilterQ
+    ? allUsersSorted.filter((u) =>
+        [u.display, u.mcName, u.handle, u.id].filter(Boolean).join(" ").toLowerCase().includes(ownerFilterQ)
+      )
+    : [];
+
+  const filteredUsers = allUsersSorted
+    .filter((u) => {
+      if (!ownerFilterQ && hideEmptyOwners && u.shopCount === 0) return false;
+      if (statusFilterVal !== "all") {
+        const hasMatchingShop = u.shops.some((s) => {
+          if (statusFilterVal === "open") return s.is_open !== false;
+          if (statusFilterVal === "closed") return s.is_open === false;
+          if (statusFilterVal === "hall") return isPublicHall(s);
+          if (statusFilterVal === "issues") return getShopHealthIssues(s).length > 0;
+          return true;
+        });
+        if (!hasMatchingShop) return false;
+      }
+      if (!ownerFilterQ) return true;
+      if (playerDirectMatches.length > 0) {
+        return [u.display, u.mcName, u.handle, u.id].filter(Boolean).join(" ").toLowerCase().includes(ownerFilterQ);
+      }
+      return u.shops.some(shopMatchesQuery);
+    })
+    .map((u) => {
+      if (!ownerFilterQ || playerDirectMatches.length > 0) return u;
+      return {
+        ...u,
+        shops: u.shops.filter(shopMatchesQuery),
+        _filteredByShop: true
+      };
+    });
+
+  if (adminShopsViewMode === "owners" && resultCountEl) {
+    resultCountEl.textContent = `${filteredUsers.length} of ${allUsersSorted.length} owner${allUsersSorted.length === 1 ? "" : "s"}`;
+  }
+
   if (adminAllUsersList) {
     if (!filteredUsers.length) {
-      adminAllUsersList.innerHTML = `<p class="muted" style="font-size:0.85rem;">No players or shops match your search.</p>`;
+      adminAllUsersList.innerHTML = `<p class="muted" style="font-size:0.85rem;">No owners or shops match your search.</p>`;
     } else {
       adminAllUsersList.innerHTML = filteredUsers
         .map((u) => {
-          const isSelf = u.id === currentUser.id;
+          const isSelf = String(u.id).toLowerCase() === String(currentUser.id).toLowerCase();
           const granted = isUserGrantedAdminById(u.id);
           const blocked = isUserBlockedById(u.id);
 
           const matchedShopDirectly =
-            Boolean(searchQ) &&
-            (Boolean(u._filteredByShop) ||
-              u.shops.some((s) =>
-                [s.shop_name, s.plot_number, s.coordinates].filter(Boolean).join(" ").toLowerCase().includes(searchQ)
-              ));
+            Boolean(ownerFilterQ) &&
+            (Boolean(u._filteredByShop) || u.shops.some(shopMatchesQuery));
           const isExpanded = expandedAdminPlayerIds.has(u.id) || Boolean(matchedShopDirectly);
 
           const subParts = [];
@@ -4085,12 +4637,12 @@ function renderAdminPage() {
             .join(" ");
 
           const actionsHtml = isSelf
-            ? `<span class="muted" style="font-size:0.8rem;">You</span>`
+            ? `<span class="status-tag status-open">Current session</span>`
             : `
-              <button type="button" class="btn btn-sm ${granted ? "btn-primary" : "btn-ghost"}" data-dir-toggle-grant="${escapeHtml(u.id)}" data-dir-user-name="${escapeHtml(u.display)}">
+              <button type="button" class="btn btn-sm ${granted ? "btn-danger" : "btn-ghost"}" data-dir-toggle-grant="${escapeHtml(u.id)}" data-dir-user-name="${escapeHtml(u.display)}">
                 ${granted ? "Revoke Admin" : "Make Admin"}
               </button>
-              <button type="button" class="btn btn-sm ${blocked ? "btn-primary" : "btn-ghost"}" data-dir-toggle-block="${escapeHtml(u.id)}" data-dir-user-name="${escapeHtml(u.display)}">
+              <button type="button" class="btn btn-sm btn-ghost" data-dir-toggle-block="${escapeHtml(u.id)}" data-dir-user-name="${escapeHtml(u.display)}">
                 ${blocked ? "Unblock" : "Block"}
               </button>
             `;
@@ -4107,20 +4659,21 @@ function renderAdminPage() {
               const shopsRowsHtml = u.shops
                 .map((s) => {
                   const cleanPlot = cleanPlotNumber(s);
-        const plotPart = cleanPlot ? ` · ${cleanPlot}` : "";
-                  const itemCount = allItems.filter((i) => i.shop_id === s.id).length;
+                  const plotPart = cleanPlot ? ` · ${cleanPlot}` : "";
+                  const itemCount = (itemsByShop.get(String(s.id)) || []).length;
                   const editingClass = selectedAdminShopId === s.id ? "is-editing" : "";
                   const hallTag = isPublicHall(s) ? ` <span class="status-tag status-hall">Public Hall</span>` : "";
                   return `
                     <div class="admin-nested-shop-row ${editingClass}">
                       <div class="admin-nested-shop-meta">
                         <strong>${escapeHtml(s.shop_name)} <span class="qty-tag">${itemCount} item${itemCount === 1 ? "" : "s"}</span>${hallTag}</strong>
-                        <span>IGN: ${escapeHtml(s.mc_username)}${escapeHtml(plotPart)} · Loc: ${escapeHtml(s.coordinates)}</span>
+                        <span>${escapeHtml(s.mc_username)}${escapeHtml(plotPart)} · ${escapeHtml(formatDisplayCoords(s.coordinates, false))}</span>
                       </div>
                       <div class="admin-row-actions">
-                        <button type="button" class="btn btn-sm btn-ghost" data-admin-edit-shop="${escapeHtml(s.id)}">Manage Shop</button>
-                        <button type="button" class="btn btn-sm btn-ghost" data-admin-pin-shop="${escapeHtml(s.id)}">Move Pin</button>
-                        <button type="button" class="btn btn-sm btn-danger" data-admin-delete-shop="${escapeHtml(s.id)}">Remove Shop</button>
+                        <button type="button" class="btn btn-sm btn-primary" data-admin-open-stock="${escapeHtml(s.id)}">Stock</button>
+                        <button type="button" class="btn btn-sm btn-ghost" data-admin-edit-shop="${escapeHtml(s.id)}">Edit</button>
+                        <button type="button" class="btn btn-sm btn-ghost" data-admin-pin-shop="${escapeHtml(s.id)}">Pin</button>
+                        <button type="button" class="btn btn-sm btn-danger" data-admin-delete-shop="${escapeHtml(s.id)}">Remove</button>
                       </div>
                     </div>
                   `;
@@ -4152,21 +4705,44 @@ function renderAdminPage() {
     }
   }
 
-  if (!grantedAdmins.length) {
-    adminUsersList.innerHTML = `<p class="muted" style="font-size:0.82rem;">Primary admin: <code>the.acidic</code>. No extra granted admins.</p>`;
+  const accessQ = adminActiveTab === "access" ? searchQ : "";
+  const selfUid = String(currentUser.id || "").toLowerCase();
+  const mergedExc = getAllExceptionAccountsMerged();
+
+  const admCntEl = document.getElementById("admAccessAdminsCount");
+  const excCntEl = document.getElementById("admAccessExcCount");
+  const blkCntEl = document.getElementById("admAccessBlockedCount");
+  if (admCntEl) admCntEl.textContent = `${grantedAdmins.length}`;
+  if (excCntEl) excCntEl.textContent = `${mergedExc.length}`;
+  if (blkCntEl) blkCntEl.textContent = `${blockedUsers.length}`;
+
+  const visibleAdmins = accessQ
+    ? grantedAdmins.filter((a) => {
+        const entry = userDirectory.get(a.user_id);
+        return [entry?.display, entry?.handle, a.discord_username, a.user_id].filter(Boolean).join(" ").toLowerCase().includes(accessQ);
+      })
+    : grantedAdmins;
+
+  if (!visibleAdmins.length) {
+    adminUsersList.innerHTML = accessQ
+      ? `<p class="muted" style="font-size:0.82rem;">No admins match "${escapeHtml(accessQ)}".</p>`
+      : `<p class="muted" style="font-size:0.82rem;">Primary admin: <code>the.acidic</code>. No extra granted admins.</p>`;
   } else {
-    adminUsersList.innerHTML = grantedAdmins
+    adminUsersList.innerHTML = visibleAdmins
       .map((a) => {
         const entry = userDirectory.get(a.user_id);
         const label = entry?.display || a.discord_username || a.user_id;
+        const isSelfRow = String(a.user_id || "").toLowerCase() === selfUid;
         return `
           <div class="admin-row">
             <div class="admin-row-meta">
               <strong>${escapeHtml(label)} <span class="status-tag status-open">Admin</span></strong>
-              <span>ID: ${escapeHtml(a.user_id)}</span>
+              <span><button type="button" class="adm-uuid-chip" data-copy="${escapeHtml(a.user_id)}" title="Click to copy UUID: ${escapeHtml(a.user_id)}">${escapeHtml(a.user_id)}</button></span>
             </div>
             <div class="admin-row-actions">
-              <button type="button" class="btn btn-sm btn-danger" data-revoke-admin="${escapeHtml(a.user_id)}">Revoke</button>
+              ${isSelfRow
+                ? `<span class="status-tag status-open">Current session</span>`
+                : `<button type="button" class="btn btn-sm btn-danger" data-revoke-admin="${escapeHtml(a.user_id)}">Revoke</button>`}
             </div>
           </div>
         `;
@@ -4174,19 +4750,28 @@ function renderAdminPage() {
       .join("");
   }
 
-  if (!blockedUsers.length) {
-    adminBlockedList.innerHTML = `<p class="muted" style="font-size:0.82rem;">No blocked players.</p>`;
+  const visibleBlocked = accessQ
+    ? blockedUsers.filter((b) => {
+        const entry = userDirectory.get(b.user_id);
+        return [entry?.display, b.discord_username, b.reason, b.user_id].filter(Boolean).join(" ").toLowerCase().includes(accessQ);
+      })
+    : blockedUsers;
+
+  if (!visibleBlocked.length) {
+    adminBlockedList.innerHTML = accessQ
+      ? `<p class="muted" style="font-size:0.82rem;">No blocked players match "${escapeHtml(accessQ)}".</p>`
+      : `<p class="muted" style="font-size:0.82rem;">No blocked players.</p>`;
   } else {
-    adminBlockedList.innerHTML = blockedUsers
+    adminBlockedList.innerHTML = visibleBlocked
       .map((b) => {
         const entry = userDirectory.get(b.user_id);
         const label = entry?.display || b.discord_username || b.user_id;
-        const reasonText = b.reason ? ` · ${b.reason}` : "";
+        const reasonPart = b.reason ? ` · ${escapeHtml(b.reason)}` : "";
         return `
           <div class="admin-row">
             <div class="admin-row-meta">
               <strong>${escapeHtml(label)}</strong>
-              <span>ID: ${escapeHtml(b.user_id)}${escapeHtml(reasonText)}</span>
+              <span><button type="button" class="adm-uuid-chip" data-copy="${escapeHtml(b.user_id)}" title="Click to copy UUID: ${escapeHtml(b.user_id)}">${escapeHtml(b.user_id)}</button>${reasonPart}</span>
             </div>
             <div class="admin-row-actions">
               <button type="button" class="btn btn-sm btn-ghost" data-unblock-user="${escapeHtml(b.user_id)}">Unblock</button>
@@ -4199,25 +4784,32 @@ function renderAdminPage() {
 
   const excListEl = document.getElementById("adminExceptionAccountsList");
   if (excListEl) {
-    const mergedExc = getAllExceptionAccountsMerged();
-    if (!mergedExc.length) {
-      excListEl.innerHTML = `<p class="muted" style="font-size:0.82rem;">No exception accounts created yet.</p>`;
+    const visibleExc = accessQ
+      ? mergedExc.filter((acc) => [acc.username, acc.mc_username, acc.id].filter(Boolean).join(" ").toLowerCase().includes(accessQ))
+      : mergedExc;
+    if (!visibleExc.length) {
+      excListEl.innerHTML = accessQ
+        ? `<p class="muted" style="font-size:0.82rem;">No exception accounts match "${escapeHtml(accessQ)}".</p>`
+        : `<p class="muted" style="font-size:0.82rem;">No exception accounts created yet.</p>`;
     } else {
-      excListEl.innerHTML = mergedExc
-        .map(
-          (acc) => `
+      excListEl.innerHTML = visibleExc
+        .map((acc) => {
+          const isSelfRow = String(acc.id || "").toLowerCase() === selfUid;
+          return `
           <div class="admin-row">
             <div class="admin-row-meta">
-              <strong>${escapeHtml(acc.username)} <span class="status-tag status-open">Exception</span></strong>
-              <span>IGN: ${escapeHtml(acc.mc_username || acc.username)} · ID: ${escapeHtml(acc.id)}</span>
+              <strong>${escapeHtml(acc.username)} <span class="status-tag status-hall">Exception</span></strong>
+              <span>IGN: ${escapeHtml(acc.mc_username || acc.username)} · <button type="button" class="adm-uuid-chip" data-copy="${escapeHtml(acc.id)}" title="Click to copy UUID: ${escapeHtml(acc.id)}">${escapeHtml(acc.id)}</button></span>
             </div>
             <div class="admin-row-actions">
               <button type="button" class="btn btn-sm btn-ghost" data-reset-exc-id="${escapeHtml(acc.id)}" data-reset-exc-user="${escapeHtml(acc.username)}">Change Password</button>
-              <button type="button" class="btn btn-sm btn-danger" data-delete-exc-id="${escapeHtml(acc.id)}" data-delete-exc-user="${escapeHtml(acc.username)}">Delete</button>
+              ${isSelfRow
+                ? `<span class="status-tag status-open">Current session</span>`
+                : `<button type="button" class="btn btn-sm btn-danger" data-delete-exc-id="${escapeHtml(acc.id)}" data-delete-exc-user="${escapeHtml(acc.username)}">Delete</button>`}
             </div>
           </div>
-        `
-        )
+        `;
+        })
         .join("");
     }
   }
@@ -4243,29 +4835,32 @@ function renderAdminPage() {
 
 
 function renderAdminShopLivePreview() {
-  const previewEl = document.getElementById("adminShopLivePreview");
+  const thumbEl = document.getElementById("adminCoverThumbPreview");
   const shopIdVal = document.getElementById("adminEditShopId")?.value;
-  if (!previewEl || !shopIdVal) return;
-  const existingShop = allShops.find((s) => String(s.id) === String(shopIdVal)) || {};
-  const draftShop = {
-    id: existingShop.id || shopIdVal,
-    shop_name: (document.getElementById("adminInputShopName")?.value || "").trim() || "Untitled Shop",
-    mc_username: (document.getElementById("adminInputMcUsername")?.value || "").trim() || "Player",
-    coordinates: formatCoordsXYZ(
-      document.getElementById("adminInputCoordX")?.value,
-      document.getElementById("adminInputCoordY")?.value,
-      document.getElementById("adminInputCoordZ")?.value
-    ) || "0 0 0",
-    plot_number: (document.getElementById("adminInputPlotNumber")?.value || "").trim(),
-    image_url: (document.getElementById("adminInputImageUrl")?.value || "").trim(),
-    description: (document.getElementById("adminInputDescription")?.value || "").trim(),
-    is_open: Boolean(document.getElementById("adminInputIsOpen")?.checked),
-    is_public_hall: Boolean(document.getElementById("adminInputIsPublicHall")?.checked),
-    map_x: existingShop.map_x ?? null,
-    map_y: existingShop.map_y ?? null,
-    map_z: existingShop.map_z ?? null
-  };
-  previewEl.innerHTML = shopCardHtml(draftShop, true);
+  if (!shopIdVal) return;
+
+  const nextName = (document.getElementById("adminInputShopName")?.value || "").trim() || "Untitled Shop";
+  const nextIsOpen = Boolean(document.getElementById("adminInputIsOpen")?.checked);
+  const nextIsHall = Boolean(document.getElementById("adminInputIsPublicHall")?.checked);
+  const rawImg = (document.getElementById("adminInputImageUrl")?.value || "").trim();
+  const safeImg = normalizeImgurUrl(rawImg);
+
+  if (adminEditShopHeading) adminEditShopHeading.textContent = nextName;
+  const statusBadgeEl = document.getElementById("adminEditShopStatusBadge");
+  if (statusBadgeEl) {
+    statusBadgeEl.className = `status-tag ${nextIsOpen ? "status-open" : "status-closed"}`;
+    statusBadgeEl.innerHTML = `<span class="status-dot"></span>${nextIsOpen ? "Open" : "Closed"}`;
+  }
+  const hallBadgeEl = document.getElementById("adminEditShopHallBadge");
+  if (hallBadgeEl) hallBadgeEl.classList.toggle("hidden", !nextIsHall);
+
+  if (thumbEl) {
+    if (safeImg) {
+      thumbEl.innerHTML = `<img src="${escapeHtml(safeImg)}" alt="" referrerpolicy="no-referrer" />`;
+    } else {
+      thumbEl.innerHTML = `<svg class="ui-ico" aria-hidden="true"><use href="#ico-store" /></svg>`;
+    }
+  }
 }
 
 function getAdminSelectedItemIds() {
@@ -4331,12 +4926,7 @@ function resetAdminItemForm(keepSettings = false) {
     if (curCustomEl) curCustomEl.required = isOther;
   } else {
     if (qtyEl) qtyEl.value = 1;
-    if (curTypeEl) curTypeEl.value = DEFAULT_CURRENCY.toLowerCase() === "au" ? "au" : DEFAULT_CURRENCY;
-    if (curCustomEl) {
-      curCustomEl.value = "";
-      curCustomEl.required = false;
-    }
-    if (customRowEl) customRowEl.classList.add("hidden");
+    setAdminCurrencyFormValue(DEFAULT_CURRENCY);
   }
 
   const adminCustomIconEl = document.getElementById("adminInputItemCustomIcon");
@@ -4358,12 +4948,24 @@ function renderAdminShopStockList(shopId) {
   const selectAllEl = document.getElementById("adminSelectAllItemsCheck");
   const countEl = document.getElementById("adminSelectedItemsCount");
   const delBtn = document.getElementById("adminBulkDeleteItemsBtn");
+  const tabCountEl = document.getElementById("adminEditorStockCount");
   if (!listEl) return;
 
-  const items = allItems.filter((i) => String(i.shop_id) === String(shopId));
+  const allShopItems = allItems.filter((i) => String(i.shop_id) === String(shopId));
+  if (tabCountEl) tabCountEl.textContent = `${allShopItems.length}`;
+
+  const stockFilterQ = (document.getElementById("adminStockSearchInput")?.value || "").trim().toLowerCase();
+  const items = stockFilterQ
+    ? allShopItems.filter((it) =>
+        [it.item_name, it.category, it.notes].filter(Boolean).join(" ").toLowerCase().includes(stockFilterQ)
+      )
+    : allShopItems;
+
   if (!items.length) {
     if (bulkBar) bulkBar.classList.add("hidden");
-    listEl.innerHTML = `<p class="muted" style="font-size:0.85rem;">No items in this shop yet.</p>`;
+    listEl.innerHTML = stockFilterQ
+      ? `<p class="muted" style="font-size:0.85rem;">No items in this shop match "${escapeHtml(stockFilterQ)}".</p>`
+      : `<p class="muted" style="font-size:0.85rem;">No items in this shop yet. Click <strong>Add Item</strong> or <strong>Bulk Paste</strong> above.</p>`;
     return;
   }
 
@@ -4466,16 +5068,26 @@ function setAdminEditorModalOpen(isOpen) {
   }
 }
 
-function openAdminShopEditor(shopId, focusForm = true) {
+function openAdminShopEditor(shopId, opts = true) {
+  const options = typeof opts === "object" && opts !== null ? opts : { focusForm: Boolean(opts), tab: "stock" };
+  const targetTab = options.tab === "settings" ? "settings" : "stock";
+  const focusForm = options.focusForm !== false;
   const shop = allShops.find((s) => String(s.id) === String(shopId));
   if (!shop) return;
   selectedAdminShopId = shop.id;
 
-  setAdminEditorModalOpen(true);
+  if (focusForm) {
+    setAdminEditorModalOpen(true);
+  }
+
   adminEditShopHeading.textContent = shop.shop_name;
   const subEl = document.getElementById("adminEditShopSub");
   if (subEl) {
-    subEl.textContent = `Owner: ${shop.mc_username || shop.owner_discord || shop.owner_id || "Player"}`;
+    const cleanPlot = cleanPlotNumber(shop);
+    const parts = [shop.mc_username || shop.owner_discord || shop.owner_id || "Player"];
+    if (cleanPlot) parts.push(cleanPlot);
+    parts.push(formatDisplayCoords(shop.coordinates, true));
+    subEl.textContent = parts.join(" · ");
   }
   adminEditShopId.value = shop.id;
   adminInputShopName.value = shop.shop_name || "";
@@ -4513,25 +5125,76 @@ function openAdminShopEditor(shopId, focusForm = true) {
     clearPinBtnEl.classList.toggle("hidden", !hasMapPin(shop));
   }
 
-  const itemsTitleEl = document.getElementById("adminShopItemsTitle");
-  if (itemsTitleEl) {
-    itemsTitleEl.textContent = `Stock — ${shop.shop_name}`;
-  }
+  const stockSearchEl = document.getElementById("adminStockSearchInput");
+  if (focusForm && stockSearchEl) stockSearchEl.value = "";
 
   renderAdminShopLivePreview();
   resetAdminItemForm(false);
+  if (focusForm) {
+    setAdminStockComposerMode(null);
+    setAdminEditorTab(targetTab);
+  }
   renderAdminShopStockList(shop.id);
 
-  requestAnimationFrame(() => {
-    const gridEl = document.querySelector("#adminEditorDialog .adm-editor-grid");
-    if (gridEl) {
-      gridEl.querySelectorAll(".adm-editor-col").forEach((c) => { c.scrollTop = 0; });
-    }
-  });
-
-  if (focusForm) {
-    setAdminEditorModalOpen(true);
+  if (options.editItemId) {
+    loadAdminItemIntoEditor(options.editItemId);
   }
+
+  requestAnimationFrame(() => {
+    const bodyEl = document.querySelector("#adminEditorDialog .adm-editor-body");
+    if (bodyEl && focusForm) bodyEl.scrollTop = 0;
+  });
+}
+
+function loadAdminItemIntoEditor(itemId, customIconOverride = null, focusCustomIcon = false) {
+  const item = allItems.find((it) => String(it.id) === String(itemId));
+  if (!item) return false;
+  if (adminEditItemIdEl) adminEditItemIdEl.value = item.id;
+  if (adminItemNameEl) adminItemNameEl.value = item.item_name || "";
+  if (adminItemCatEl) adminItemCatEl.value = item.category || "Other";
+  if (adminInputItemQtyEl) adminInputItemQtyEl.value = item.quantity ?? 1;
+  if (adminInputItemPriceEl) adminInputItemPriceEl.value = item.price ?? 0;
+  setAdminCurrencyFormValue(item.currency || DEFAULT_CURRENCY);
+  const stockSel = document.getElementById("adminInputItemStock");
+  if (stockSel) stockSel.value = item.stock_status || "in_stock";
+  if (adminInputItemNotesEl) adminInputItemNotesEl.value = item.notes || "";
+  const adminCustomIconEl = document.getElementById("adminInputItemCustomIcon");
+  const adminIconPrevEl = document.getElementById("adminInputItemIconPreview");
+  const chosenIcon = customIconOverride !== null ? customIconOverride : getItemCustomIcon(item);
+  if (adminCustomIconEl) adminCustomIconEl.value = chosenIcon;
+  updateItemIconPreview(adminItemNameEl, adminCustomIconEl, adminIconPrevEl, adminItemCatEl);
+  setAdminEditorTab("stock");
+  setAdminStockComposerMode("single");
+  const headingEl = document.getElementById("adminItemFormHeading");
+  const saveBtnEl = document.getElementById("adminSaveItemBtn");
+  const cancelBtnEl = document.getElementById("adminCancelEditItemBtn");
+  const keepLblEl = document.getElementById("adminKeepSettingsLabel");
+  if (headingEl) headingEl.textContent = "Edit Item";
+  if (saveBtnEl) saveBtnEl.textContent = "Update Item";
+  if (keepLblEl) keepLblEl.classList.add("hidden");
+  if (cancelBtnEl) cancelBtnEl.classList.remove("hidden");
+  const bodyEl = document.querySelector("#adminEditorDialog .adm-editor-body");
+  if (bodyEl) bodyEl.scrollTop = 0;
+  if (focusCustomIcon) {
+    setTimeout(() => {
+      adminCustomIconEl?.focus();
+      adminCustomIconEl?.select();
+    }, 100);
+  } else {
+    adminItemNameEl?.focus();
+  }
+  return true;
+}
+
+function openAdminItemEditor(itemId, customIconOverride = null, focusCustomIcon = false) {
+  if (!isAdmin()) return;
+  const targetItem = allItems.find((it) => String(it.id) === String(itemId));
+  if (!targetItem?.shop_id) {
+    showToast("Could not find the shop for this item.");
+    return;
+  }
+  openAdminShopEditor(targetItem.shop_id, { tab: "stock", focusForm: true });
+  loadAdminItemIntoEditor(targetItem.id, customIconOverride, focusCustomIcon);
 }
 
 async function setUserBlocked(userId, block, labelName = "") {
@@ -4782,92 +5445,104 @@ adminBlockedList.addEventListener("click", async (e) => {
 if (adminUserSearch) {
   adminUserSearch.addEventListener("input", renderAdminPage);
 }
-if (adminAllUsersList) {
-  adminAllUsersList.addEventListener("click", async (e) => {
-    const grantBtn = e.target.closest("[data-dir-toggle-grant]");
-    if (grantBtn) {
-      e.stopPropagation();
-      const grantUid = grantBtn.dataset.dirToggleGrant;
-      const userName = grantBtn.dataset.dirUserName || "";
-      const currentlyGranted = isUserGrantedAdminById(grantUid);
-      await setUserAdmin(grantUid, !currentlyGranted, userName);
-      return;
-    }
+async function handleAdminShopRowActionClick(e) {
+  const grantBtn = e.target.closest("[data-dir-toggle-grant]");
+  if (grantBtn) {
+    e.stopPropagation();
+    const grantUid = grantBtn.dataset.dirToggleGrant;
+    const userName = grantBtn.dataset.dirUserName || "";
+    const currentlyGranted = isUserGrantedAdminById(grantUid);
+    await setUserAdmin(grantUid, !currentlyGranted, userName);
+    return;
+  }
 
-    const blockBtn = e.target.closest("[data-dir-toggle-block]");
-    if (blockBtn) {
-      e.stopPropagation();
-      const blockUid = blockBtn.dataset.dirToggleBlock;
-      const userName = blockBtn.dataset.dirUserName || "";
-      const currentlyBlocked = isUserBlockedById(blockUid);
-      await setUserBlocked(blockUid, !currentlyBlocked, userName);
-      return;
-    }
+  const blockBtn = e.target.closest("[data-dir-toggle-block]");
+  if (blockBtn) {
+    e.stopPropagation();
+    const blockUid = blockBtn.dataset.dirToggleBlock;
+    const userName = blockBtn.dataset.dirUserName || "";
+    const currentlyBlocked = isUserBlockedById(blockUid);
+    await setUserBlocked(blockUid, !currentlyBlocked, userName);
+    return;
+  }
 
-    const editShopBtn = e.target.closest("[data-admin-edit-shop]");
-    if (editShopBtn) {
-      e.stopPropagation();
-      openAdminShopEditor(editShopBtn.dataset.adminEditShop, true);
-      renderAdminPage();
-      return;
-    }
+  const openStockBtn = e.target.closest("[data-admin-open-stock]");
+  if (openStockBtn) {
+    e.stopPropagation();
+    openAdminShopEditor(openStockBtn.dataset.adminOpenStock, { tab: "stock", focusForm: true });
+    renderAdminPage();
+    return;
+  }
 
-    const pinShopBtn = e.target.closest("[data-admin-pin-shop]");
-    if (pinShopBtn) {
-      e.stopPropagation();
-      const shop = allShops.find((s) => String(s.id) === String(pinShopBtn.dataset.adminPinShop));
-      if (!shop) return;
-      navigate("map");
-      if (window.SummitMap) {
-        syncMapData();
-        window.SummitMap.startPinPlacement(
-          shop,
-          async (shopId, coords) => {
-            await saveShopPin(shopId, coords);
-            navigate("admin");
-          },
-          () => {
-            navigate("admin");
-          }
-        );
-      }
-      return;
-    }
+  const editShopBtn = e.target.closest("[data-admin-edit-shop]");
+  if (editShopBtn) {
+    e.stopPropagation();
+    openAdminShopEditor(editShopBtn.dataset.adminEditShop, { tab: "settings", focusForm: true });
+    renderAdminPage();
+    return;
+  }
 
-    const delShopBtn = e.target.closest("[data-admin-delete-shop]");
-    if (delShopBtn) {
-      e.stopPropagation();
-      const deleteShopIdBtn = delShopBtn.dataset.adminDeleteShop;
-      const targetShop = allShops.find((s) => String(s.id) === String(deleteShopIdBtn));
-      const deletedImgUrl = String(targetShop?.image_url || "").trim();
-      if (!(await confirmAction({ title: "Remove shop?", description: "This shop and all of its listed items will be permanently removed.", confirmLabel: "Remove Shop" }))) return;
-      const { error } = await sb.from("shops").delete().eq("id", deleteShopIdBtn);
-      if (error) return showToast("Failed to remove shop: " + error.message);
-      if (selectedAdminShopId === deleteShopIdBtn) {
-        selectedAdminShopId = null;
-        setAdminEditorModalOpen(false);
-      }
-      await loadData();
-      if (deletedImgUrl) {
-        await deleteShopImageFromStorage(deletedImgUrl);
-      }
-      showToast("Shop removed.");
-      return;
+  const pinShopBtn = e.target.closest("[data-admin-pin-shop]");
+  if (pinShopBtn) {
+    e.stopPropagation();
+    const shop = allShops.find((s) => String(s.id) === String(pinShopBtn.dataset.adminPinShop));
+    if (!shop) return;
+    setAdminEditorModalOpen(false);
+    navigate("map");
+    if (window.SummitMap) {
+      syncMapData();
+      window.SummitMap.startPinPlacement(
+        shop,
+        async (shopId, coords) => {
+          await saveShopPin(shopId, coords);
+          navigate("admin");
+        },
+        () => {
+          navigate("admin");
+        }
+      );
     }
+    return;
+  }
 
-    const playerHeader = e.target.closest("[data-toggle-admin-player]");
-    if (playerHeader) {
-      const uid = playerHeader.dataset.toggleAdminPlayer;
-      if (!uid) return;
-      if (expandedAdminPlayerIds.has(uid)) {
-        expandedAdminPlayerIds.delete(uid);
-      } else {
-        expandedAdminPlayerIds.add(uid);
-      }
-      renderAdminPage();
+  const delShopBtn = e.target.closest("[data-admin-delete-shop]");
+  if (delShopBtn) {
+    e.stopPropagation();
+    const deleteShopIdBtn = delShopBtn.dataset.adminDeleteShop;
+    const targetShop = allShops.find((s) => String(s.id) === String(deleteShopIdBtn));
+    const deletedImgUrl = String(targetShop?.image_url || "").trim();
+    if (!(await confirmAction({ title: "Remove shop?", description: "This shop and all of its listed items will be permanently removed.", confirmLabel: "Remove Shop" }))) return;
+    const { error } = await sb.from("shops").delete().eq("id", deleteShopIdBtn);
+    if (error) return showToast("Failed to remove shop: " + error.message);
+    if (selectedAdminShopId === deleteShopIdBtn) {
+      selectedAdminShopId = null;
+      setAdminEditorModalOpen(false);
     }
-  });
+    await loadData();
+    if (deletedImgUrl) {
+      await deleteShopImageFromStorage(deletedImgUrl);
+    }
+    showToast("Shop removed.");
+    return;
+  }
+
+  const playerHeader = e.target.closest("[data-toggle-admin-player]");
+  if (playerHeader) {
+    const uid = playerHeader.dataset.toggleAdminPlayer;
+    if (!uid) return;
+    if (expandedAdminPlayerIds.has(uid)) {
+      expandedAdminPlayerIds.delete(uid);
+    } else {
+      expandedAdminPlayerIds.add(uid);
+    }
+    renderAdminPage();
+  }
 }
+
+if (adminAllUsersList) {
+  adminAllUsersList.addEventListener("click", handleAdminShopRowActionClick);
+}
+document.getElementById("adminFlatShopsList")?.addEventListener("click", handleAdminShopRowActionClick);
 
 adminCloseEditorBtn.addEventListener("click", async () => {
   await cleanupUnusedSessionUploads();
@@ -4897,7 +5572,7 @@ adminShopEditForm.addEventListener("submit", async (e) => {
   if (!shopId) return showToast("No shop selected to save.");
   if (sb && !isAdmin()) return showToast("Admin access required to edit shops.");
 
-  const saveBtn = adminShopEditForm.querySelector('button[type="submit"]');
+  const saveBtn = document.getElementById("adminModalSaveShopBtn") || adminShopEditForm.querySelector('button[type="submit"]');
   if (saveBtn) saveBtn.disabled = true;
 
   try {
@@ -4958,6 +5633,7 @@ adminShopEditForm.addEventListener("submit", async (e) => {
 adminMovePinBtn.addEventListener("click", () => {
   const shop = allShops.find((s) => String(s.id) === String(adminEditShopId.value));
   if (!shop) return;
+  setAdminEditorModalOpen(false);
   navigate("map");
   if (window.SummitMap) {
     syncMapData();
@@ -4981,6 +5657,7 @@ newShopBtn.addEventListener("click", () => {
   cleanupUnusedSessionUploads();
   clearNewShopDraft();
   selectedProfileShopId = null;
+  setProfileStockComposerMode(null);
   resetItemForm();
   renderProfilePage();
   inputShopName.focus();
@@ -4991,6 +5668,10 @@ async function handleProfileShopSelect(e) {
   if (!btn) return;
   await cleanupUnusedSessionUploads();
   selectedProfileShopId = btn.dataset.selectShop;
+  profileActiveTab = "stock";
+  setProfileStockComposerMode(null);
+  const searchEl = document.getElementById("profileStockSearchInput");
+  if (searchEl) searchEl.value = "";
   resetItemForm();
   renderProfilePage();
 }
@@ -4998,6 +5679,131 @@ myShopsListEl.addEventListener("click", handleProfileShopSelect);
 if (publicHallsListEl) {
   publicHallsListEl.addEventListener("click", handleProfileShopSelect);
 }
+
+document.getElementById("profileTabStockBtn")?.addEventListener("click", () => setProfileWorkspaceTab("stock"));
+document.getElementById("profileTabSettingsBtn")?.addEventListener("click", () => setProfileWorkspaceTab("settings"));
+document.getElementById("profileStockSearchInput")?.addEventListener("input", () => {
+  if (selectedProfileShopId) renderSelectedShopItems(selectedProfileShopId);
+});
+document.getElementById("profileViewLiveShopBtn")?.addEventListener("click", () => {
+  if (selectedProfileShopId) openShopStock(selectedProfileShopId);
+});
+document.getElementById("cancelNewShopBtn")?.addEventListener("click", () => {
+  const fallback = getMyShops()[0]?.id || getPublicHalls()[0]?.id || null;
+  selectedProfileShopId = fallback;
+  profileActiveTab = "stock";
+  renderProfilePage();
+});
+document.getElementById("cancelBulkItemBtn")?.addEventListener("click", () => setProfileStockComposerMode(null));
+
+// Exception account self-service password change
+function openProfileChangePasswordDialog() {
+  if (!currentUser?.is_exception_account) return;
+  const dlg = document.getElementById("profileChangePasswordDialog");
+  const subEl = document.getElementById("changePassDialogSub");
+  const errEl = document.getElementById("excChangePassError");
+  const formEl = document.getElementById("profileChangePassForm");
+  if (!dlg || !formEl) return;
+  formEl.reset();
+  if (subEl) subEl.textContent = `Update password for "${currentUser.exception_username || currentUser.mc_username || "account"}"`;
+  if (errEl) {
+    errEl.textContent = "";
+    errEl.classList.add("hidden");
+  }
+  if (!dlg.open) {
+    dlg.showModal();
+    SummitMotion.animateDialog(dlg);
+  }
+  setTimeout(() => document.getElementById("excCurrentPassInput")?.focus(), 40);
+}
+
+function closeProfileChangePasswordDialog() {
+  const dlg = document.getElementById("profileChangePasswordDialog");
+  if (dlg?.open) dlg.close();
+}
+
+document.getElementById("profileChangePassBtn")?.addEventListener("click", openProfileChangePasswordDialog);
+document.getElementById("closeChangePassDialogBtn")?.addEventListener("click", closeProfileChangePasswordDialog);
+document.getElementById("cancelChangePassBtn")?.addEventListener("click", closeProfileChangePasswordDialog);
+document.getElementById("profileChangePasswordDialog")?.addEventListener("mousedown", (e) => {
+  if (e.target.id === "profileChangePasswordDialog") closeProfileChangePasswordDialog();
+});
+
+document.getElementById("profileChangePassForm")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!currentUser?.is_exception_account) return;
+  const errEl = document.getElementById("excChangePassError");
+  const submitBtn = document.getElementById("submitChangePassBtn");
+  const showErr = (msg) => {
+    if (!errEl) return;
+    errEl.textContent = msg;
+    errEl.classList.remove("hidden");
+  };
+  if (errEl) {
+    errEl.textContent = "";
+    errEl.classList.add("hidden");
+  }
+
+  const currentPass = String(document.getElementById("excCurrentPassInput")?.value || "");
+  const newPass = String(document.getElementById("excNewPassInput")?.value || "");
+  const confirmPass = String(document.getElementById("excConfirmPassInput")?.value || "");
+
+  if (!currentPass) return showErr("Enter your current password.");
+  if (newPass.length < 4) return showErr("New password must be at least 4 characters.");
+  if (newPass !== confirmPass) return showErr("New passwords do not match.");
+
+  if (submitBtn) submitBtn.disabled = true;
+  try {
+    const currentHash = await hashExceptionPassword(currentPass);
+    let record = null;
+    if (sb) {
+      try {
+        const { data } = await sb
+          .from("exception_accounts")
+          .select("*")
+          .eq("id", currentUser.id)
+          .limit(1);
+        if (Array.isArray(data) && data.length > 0) record = data[0];
+      } catch {}
+    }
+    if (!record) {
+      record = getAllExceptionAccountsMerged().find(
+        (a) =>
+          String(a.id) === String(currentUser.id) ||
+          String(a.username || "").toLowerCase() === String(currentUser.exception_username || "").toLowerCase()
+      ) || null;
+    }
+
+    if (!record || record.password_hash !== currentHash) {
+      return showErr("Current password is incorrect.");
+    }
+
+    const nextHash = await hashExceptionPassword(newPass);
+    let dbErr = "";
+    if (sb) {
+      const { error } = await sb
+        .from("exception_accounts")
+        .update({ password_hash: nextHash })
+        .eq("id", record.id);
+      if (error) dbErr = error.message;
+    }
+
+    exceptionAccounts = exceptionAccounts.map((a) =>
+      String(a.id) === String(record.id) ? { ...a, password_hash: nextHash } : a
+    );
+    const nextLocal = loadLocalExceptionAccounts().map((a) =>
+      String(a.id) === String(record.id) ||
+      String(a.username || "").toLowerCase() === String(record.username || "").toLowerCase()
+        ? { ...a, password_hash: nextHash }
+        : a
+    );
+    saveLocalExceptionAccounts(nextLocal);
+    closeProfileChangePasswordDialog();
+    showToast(dbErr ? `Password updated locally (Supabase: ${dbErr})` : "Password updated successfully.");
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
+  }
+});
 
 placePinFromProfileBtn.addEventListener("click", () => {
   if (isCurrentUserBlocked()) return showToast("Your account is blocked from modifying shops.");
@@ -5008,8 +5814,27 @@ placePinFromProfileBtn.addEventListener("click", () => {
     syncMapData();
     window.SummitMap.startPinPlacement(
       shop,
-      async (shopId, coords) => {
-        await saveShopPin(shopId, coords);
+      async (shopId, coords, camOffset) => {
+        await saveShopPin(shopId, coords, camOffset);
+      },
+      () => {
+        navigate("profile");
+      }
+    );
+  }
+});
+
+document.getElementById("setCameraFromProfileBtn")?.addEventListener("click", () => {
+  if (isCurrentUserBlocked()) return showToast("Your account is blocked from modifying shops.");
+  const shop = getMyShops().find((s) => s.id === selectedProfileShopId);
+  if (!shop || !hasMapPin(shop)) return;
+  navigate("map");
+  if (window.SummitMap) {
+    syncMapData();
+    window.SummitMap.startViewAngleEdit(
+      shop,
+      async (shopId, camOffset) => {
+        await saveShopCameraView(shopId, camOffset);
       },
       () => {
         navigate("profile");
@@ -5335,17 +6160,12 @@ myItemsListEl.addEventListener("click", async (e) => {
     inputItemNotes.value = item.notes || "";
     if (inputItemCustomIcon) inputItemCustomIcon.value = getItemCustomIcon(item);
     updateItemIconPreview(inputItemName, inputItemCustomIcon, inputItemIconPreview, inputItemCategory);
-    if (tabSingleItemBtn && tabBulkItemBtn) {
-      tabSingleItemBtn.classList.add("active");
-      tabBulkItemBtn.classList.remove("active");
-      itemForm.classList.remove("hidden");
-      bulkItemForm.classList.add("hidden");
-    }
+    setProfileStockComposerMode("single");
     if (keepSettingsLabel) keepSettingsLabel.classList.remove("hidden");
     itemFormHeading.textContent = "Copy Item (Rename & Publish)";
     saveItemBtn.textContent = "Publish Copy";
     cancelEditItemBtn.classList.remove("hidden");
-    itemForm.scrollIntoView({ behavior: "smooth" });
+    document.getElementById("profileStockComposerDrawer")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     inputItemName.focus();
     inputItemName.select();
     return;
@@ -5391,17 +6211,12 @@ myItemsListEl.addEventListener("click", async (e) => {
     inputItemNotes.value = item.notes || "";
     if (inputItemCustomIcon) inputItemCustomIcon.value = getItemCustomIcon(item);
     updateItemIconPreview(inputItemName, inputItemCustomIcon, inputItemIconPreview, inputItemCategory);
-    if (tabSingleItemBtn && tabBulkItemBtn) {
-      tabSingleItemBtn.classList.add("active");
-      tabBulkItemBtn.classList.remove("active");
-      itemForm.classList.remove("hidden");
-      bulkItemForm.classList.add("hidden");
-    }
+    setProfileStockComposerMode("single");
     if (keepSettingsLabel) keepSettingsLabel.classList.add("hidden");
     itemFormHeading.textContent = "Edit Item";
     saveItemBtn.textContent = "Update Item";
     cancelEditItemBtn.classList.remove("hidden");
-    itemForm.scrollIntoView({ behavior: "smooth" });
+    document.getElementById("profileStockComposerDrawer")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     if (setIconId && inputItemCustomIcon) {
       setTimeout(() => {
         inputItemCustomIcon.focus();
@@ -5437,7 +6252,7 @@ homeSearchForm.addEventListener("submit", (e) => {
   categoryFilter.value = "all";
   const params = new URLSearchParams();
   if (q) params.set("q", q);
-  if (marketViewMode === "grid") params.set("view", "grid");
+  if (marketViewMode === "table") params.set("view", "table");
   navigate("browse", params);
 });
 
@@ -5450,7 +6265,7 @@ homeCategoryPills.addEventListener("click", (e) => {
   categoryFilter.value = pill.dataset.cat;
   const params = new URLSearchParams();
   params.set("cat", pill.dataset.cat);
-  if (marketViewMode === "grid") params.set("view", "grid");
+  if (marketViewMode === "table") params.set("view", "table");
   navigate("browse", params);
 });
 
@@ -5529,7 +6344,7 @@ clearShopFilterBtn.addEventListener("click", () => {
 document.addEventListener("click", (e) => {
   const copyBtn = e.target.closest("[data-copy]");
   if (copyBtn) {
-    copyText(copyBtn.dataset.copy);
+    copyText(copyBtn.dataset.copy, copyBtn);
     return;
   }
 
@@ -5632,7 +6447,10 @@ if (profileIgnForm) {
   });
 }
 
-cancelEditItemBtn.addEventListener("click", resetItemForm);
+cancelEditItemBtn.addEventListener("click", () => {
+  resetItemForm(false);
+  setProfileStockComposerMode(null);
+});
 
 
 const SHOP_IMAGES_BUCKET = (typeof APP_CONFIG !== "undefined" && APP_CONFIG.SHOP_IMAGES_BUCKET) || "shop-images";
@@ -7027,18 +7845,21 @@ if (quickQtyBar) {
 
 if (tabSingleItemBtn && tabBulkItemBtn) {
   tabSingleItemBtn.addEventListener("click", () => {
-    tabSingleItemBtn.classList.add("active");
-    tabBulkItemBtn.classList.remove("active");
-    itemForm.classList.remove("hidden");
-    bulkItemForm.classList.add("hidden");
+    if (profileStockComposerMode === "single" && !editItemId.value) {
+      setProfileStockComposerMode(null);
+      return;
+    }
+    resetItemForm(false);
+    setProfileStockComposerMode("single");
+    inputItemName?.focus();
   });
 
   tabBulkItemBtn.addEventListener("click", () => {
-    tabBulkItemBtn.classList.add("active");
-    tabSingleItemBtn.classList.remove("active");
-    bulkItemForm.classList.remove("hidden");
-    itemForm.classList.add("hidden");
-    bulkItemsTextarea.focus();
+    if (profileStockComposerMode === "bulk") {
+      setProfileStockComposerMode(null);
+      return;
+    }
+    setProfileStockComposerMode("bulk");
   });
 }
 
@@ -7201,6 +8022,7 @@ if (adminImageLinkInfoBtn && adminImageLinkInfoBox) {
 if (adminInputIsOpen) {
   adminInputIsOpen.addEventListener("change", renderAdminShopLivePreview);
 }
+document.getElementById("adminInputIsPublicHall")?.addEventListener("change", renderAdminShopLivePreview);
 
 const adminClearPinBtnEl = document.getElementById("adminClearPinBtn");
 if (adminClearPinBtnEl) {
@@ -7225,17 +8047,20 @@ const adminItemFormEl = document.getElementById("adminItemForm");
 const adminBulkItemFormEl = document.getElementById("adminBulkItemForm");
 if (adminTabSingleBtn && adminTabBulkBtn && adminItemFormEl && adminBulkItemFormEl) {
   adminTabSingleBtn.addEventListener("click", () => {
-    adminTabSingleBtn.classList.add("active");
-    adminTabBulkBtn.classList.remove("active");
-    adminItemFormEl.classList.remove("hidden");
-    adminBulkItemFormEl.classList.add("hidden");
+    if (adminStockComposerMode === "single" && !adminEditItemIdEl?.value) {
+      setAdminStockComposerMode(null);
+      return;
+    }
+    resetAdminItemForm(false);
+    setAdminStockComposerMode("single");
+    adminItemNameEl?.focus();
   });
   adminTabBulkBtn.addEventListener("click", () => {
-    adminTabBulkBtn.classList.add("active");
-    adminTabSingleBtn.classList.remove("active");
-    adminBulkItemFormEl.classList.remove("hidden");
-    adminItemFormEl.classList.add("hidden");
-    document.getElementById("adminBulkItemsTextarea")?.focus();
+    if (adminStockComposerMode === "bulk") {
+      setAdminStockComposerMode(null);
+      return;
+    }
+    setAdminStockComposerMode("bulk");
   });
 }
 
@@ -7319,17 +8144,8 @@ if (adminItemNameEl && adminItemCatEl && adminItemSuggestEl) {
       if (!chip) return;
       if (chip.dataset.fillQty && adminInputItemQtyEl) adminInputItemQtyEl.value = chip.dataset.fillQty;
       if (chip.dataset.fillPrice !== undefined && adminInputItemPriceEl) adminInputItemPriceEl.value = chip.dataset.fillPrice;
-      if (chip.dataset.fillCurrency && adminCurTypeEl && adminCurCustomEl && adminCurRowEl) {
-        const cur = chip.dataset.fillCurrency;
-        if (!cur || cur.toLowerCase() === DEFAULT_CURRENCY.toLowerCase() || cur.toLowerCase() === "au") {
-          adminCurTypeEl.value = DEFAULT_CURRENCY.toLowerCase() === "au" ? "au" : DEFAULT_CURRENCY;
-          adminCurCustomEl.value = "";
-          adminCurRowEl.classList.add("hidden");
-        } else {
-          adminCurTypeEl.value = "other";
-          adminCurCustomEl.value = cur;
-          adminCurRowEl.classList.remove("hidden");
-        }
+      if (chip.dataset.fillCurrency) {
+        setAdminCurrencyFormValue(chip.dataset.fillCurrency);
       }
       if (chip.dataset.fillCat && !adminEditItemIdEl?.value && adminItemCatEl) adminItemCatEl.value = chip.dataset.fillCat;
       if (chip.dataset.fillNotes && adminInputItemNotesEl && !adminInputItemNotesEl.value) adminInputItemNotesEl.value = chip.dataset.fillNotes;
@@ -7428,7 +8244,10 @@ if (adminItemNameEl && adminItemCatEl && adminItemSuggestEl) {
   });
 }
 
-document.getElementById("adminCancelEditItemBtn")?.addEventListener("click", () => resetAdminItemForm(false));
+document.getElementById("adminCancelEditItemBtn")?.addEventListener("click", () => {
+  resetAdminItemForm(false);
+  setAdminStockComposerMode(null);
+});
 
 let adminPendingDupState = null;
 const adminDupBoxEl = document.getElementById("adminDuplicateItemPrompt");
@@ -7763,18 +8582,7 @@ if (adminShopItemsList) {
       if (adminItemCatEl) adminItemCatEl.value = item.category;
       if (adminInputItemQtyEl) adminInputItemQtyEl.value = item.quantity;
       if (adminInputItemPriceEl) adminInputItemPriceEl.value = item.price;
-      if (adminCurTypeEl && adminCurCustomEl && adminCurRowEl) {
-        const cur = item.currency || DEFAULT_CURRENCY;
-        if (!cur || cur.toLowerCase() === DEFAULT_CURRENCY.toLowerCase() || cur.toLowerCase() === "au") {
-          adminCurTypeEl.value = DEFAULT_CURRENCY.toLowerCase() === "au" ? "au" : DEFAULT_CURRENCY;
-          adminCurCustomEl.value = "";
-          adminCurRowEl.classList.add("hidden");
-        } else {
-          adminCurTypeEl.value = "other";
-          adminCurCustomEl.value = cur;
-          adminCurRowEl.classList.remove("hidden");
-        }
-      }
+      setAdminCurrencyFormValue(item.currency || DEFAULT_CURRENCY);
       const stockSel = document.getElementById("adminInputItemStock");
       if (stockSel) stockSel.value = item.stock_status;
       if (adminInputItemNotesEl) adminInputItemNotesEl.value = item.notes || "";
@@ -7782,30 +8590,15 @@ if (adminShopItemsList) {
       const adminIconPrevEl = document.getElementById("adminInputItemIconPreview");
       if (adminCustomIconEl) adminCustomIconEl.value = getItemCustomIcon(item);
       updateItemIconPreview(adminItemNameEl, adminCustomIconEl, adminIconPrevEl, adminItemCatEl);
-      adminTabSingleBtn?.click();
+      setAdminStockComposerMode("single");
       const headingEl = document.getElementById("adminItemFormHeading");
       const saveBtnEl = document.getElementById("adminSaveItemBtn");
       const cancelBtnEl = document.getElementById("adminCancelEditItemBtn");
       if (headingEl) headingEl.textContent = "Copy Item (Rename & Publish)";
       if (saveBtnEl) saveBtnEl.textContent = "Publish Copy";
       if (cancelBtnEl) cancelBtnEl.classList.remove("hidden");
-      const itemsColEl = document.getElementById("adminShopItemsPanel");
-      const modalBody = document.querySelector("#adminEditorDialog .admin-modal-body");
-      requestAnimationFrame(() => {
-        if (itemsColEl && adminItemFormEl && window.innerWidth > 900) {
-          const colRect = itemsColEl.getBoundingClientRect();
-          const formRect = adminItemFormEl.getBoundingClientRect();
-          const delta = (formRect.top - colRect.top) - 10;
-          itemsColEl.scrollTop = Math.max(0, itemsColEl.scrollTop + delta);
-        } else if (modalBody && adminItemFormEl) {
-          const bodyRect = modalBody.getBoundingClientRect();
-          const formRect = adminItemFormEl.getBoundingClientRect();
-          const targetTop = Math.max(0, (formRect.top - bodyRect.top) + modalBody.scrollTop - 12);
-          modalBody.scrollTop = targetTop;
-        } else {
-          adminItemFormEl?.scrollIntoView({ behavior: "instant" });
-        }
-      });
+      const bodyEl = document.querySelector("#adminEditorDialog .adm-editor-body");
+      if (bodyEl) bodyEl.scrollTop = 0;
       adminItemNameEl?.focus();
       adminItemNameEl?.select();
       return;
@@ -7831,64 +8624,7 @@ if (adminShopItemsList) {
     }
 
     if (editId) {
-      const item = allItems.find((i) => String(i.id) === String(editId));
-      if (!item) return;
-      if (adminEditItemIdEl) adminEditItemIdEl.value = item.id;
-      if (adminItemNameEl) adminItemNameEl.value = item.item_name;
-      if (adminItemCatEl) adminItemCatEl.value = item.category;
-      if (adminInputItemQtyEl) adminInputItemQtyEl.value = item.quantity;
-      if (adminInputItemPriceEl) adminInputItemPriceEl.value = item.price;
-      if (adminCurTypeEl && adminCurCustomEl && adminCurRowEl) {
-        const cur = item.currency || DEFAULT_CURRENCY;
-        if (!cur || cur.toLowerCase() === DEFAULT_CURRENCY.toLowerCase() || cur.toLowerCase() === "au") {
-          adminCurTypeEl.value = DEFAULT_CURRENCY.toLowerCase() === "au" ? "au" : DEFAULT_CURRENCY;
-          adminCurCustomEl.value = "";
-          adminCurRowEl.classList.add("hidden");
-        } else {
-          adminCurTypeEl.value = "other";
-          adminCurCustomEl.value = cur;
-          adminCurRowEl.classList.remove("hidden");
-        }
-      }
-      const stockSel = document.getElementById("adminInputItemStock");
-      if (stockSel) stockSel.value = item.stock_status;
-      if (adminInputItemNotesEl) adminInputItemNotesEl.value = item.notes || "";
-      const adminCustomIconEl = document.getElementById("adminInputItemCustomIcon");
-      const adminIconPrevEl = document.getElementById("adminInputItemIconPreview");
-      if (adminCustomIconEl) adminCustomIconEl.value = getItemCustomIcon(item);
-      updateItemIconPreview(adminItemNameEl, adminCustomIconEl, adminIconPrevEl, adminItemCatEl);
-      adminTabSingleBtn?.click();
-      const headingEl = document.getElementById("adminItemFormHeading");
-      const saveBtnEl = document.getElementById("adminSaveItemBtn");
-      const cancelBtnEl = document.getElementById("adminCancelEditItemBtn");
-      const keepLblEl = document.getElementById("adminKeepSettingsLabel");
-      if (headingEl) headingEl.textContent = "Edit Item";
-      if (saveBtnEl) saveBtnEl.textContent = "Update Item";
-      if (keepLblEl) keepLblEl.classList.add("hidden");
-      if (cancelBtnEl) cancelBtnEl.classList.remove("hidden");
-      const itemsColEl = document.getElementById("adminShopItemsPanel");
-      const modalBody = document.querySelector("#adminEditorDialog .admin-modal-body");
-      requestAnimationFrame(() => {
-        if (itemsColEl && adminItemFormEl && window.innerWidth > 900) {
-          const colRect = itemsColEl.getBoundingClientRect();
-          const formRect = adminItemFormEl.getBoundingClientRect();
-          const delta = (formRect.top - colRect.top) - 10;
-          itemsColEl.scrollTop = Math.max(0, itemsColEl.scrollTop + delta);
-        } else if (modalBody && adminItemFormEl) {
-          const bodyRect = modalBody.getBoundingClientRect();
-          const formRect = adminItemFormEl.getBoundingClientRect();
-          const targetTop = Math.max(0, (formRect.top - bodyRect.top) + modalBody.scrollTop - 12);
-          modalBody.scrollTop = targetTop;
-        } else {
-          adminItemFormEl?.scrollIntoView({ behavior: "instant" });
-        }
-      });
-      if (adminSetIconId) {
-        setTimeout(() => {
-          adminCustomIconEl?.focus();
-          adminCustomIconEl?.select();
-        }, 150);
-      }
+      loadAdminItemIntoEditor(editId, null, Boolean(adminSetIconId));
       return;
     }
 
@@ -8048,7 +8784,7 @@ document.getElementById("admStaffQueueList")?.addEventListener("click", async (e
 
   const editShopBtn = e.target.closest("[data-admin-edit-shop]");
   if (editShopBtn) {
-    openAdminShopEditor(editShopBtn.dataset.adminEditShop, true);
+    openAdminShopEditor(editShopBtn.dataset.adminEditShop, { tab: "settings", focusForm: true });
     renderAdminPage();
     return;
   }
@@ -8078,76 +8814,74 @@ document.getElementById("admMissingIconList")?.addEventListener("input", (e) => 
   const inputEl = e.target.closest("[data-monitor-icon-input]");
   if (!inputEl) return;
   const itemId = inputEl.dataset.monitorIconInput;
-  const item = (allItems || []).find((it) => it.id === itemId);
+  const item = (allItems || []).find((it) => String(it.id) === String(itemId));
   const previewWrap = document.querySelector(`[data-monitor-preview-id="${CSS.escape(itemId)}"]`);
   if (!previewWrap || !item) return;
   const typedIcon = String(inputEl.value || "").trim();
   previewWrap.innerHTML = externalItemIconHtml(item.item_name, "item-row-icon", item.category, typedIcon, false);
+
+  const dropEl = document.querySelector(`[data-monitor-suggest="${CSS.escape(itemId)}"]`);
+  if (!dropEl) return;
+  const q = typedIcon.toLowerCase().replace(/\s+/g, "_");
+  if (!q || !Array.isArray(vanillaIconCatalog) || !vanillaIconCatalog.length) {
+    dropEl.classList.add("hidden");
+    dropEl.innerHTML = "";
+    return;
+  }
+  const matches = vanillaIconCatalog
+    .filter((entry) => entry.slug.includes(q) || entry.label.toLowerCase().includes(typedIcon.toLowerCase()))
+    .slice(0, 7);
+  if (!matches.length) {
+    dropEl.classList.add("hidden");
+    dropEl.innerHTML = "";
+    return;
+  }
+  dropEl.innerHTML = matches
+    .map(
+      (entry) => `
+        <button type="button" class="item-suggest-opt" data-monitor-pick-slug="${escapeHtml(entry.slug)}" data-monitor-pick-item="${escapeHtml(itemId)}">
+          ${externalItemIconHtml(entry.slug, "suggest-icon", "", entry.slug, false)}
+          <span class="suggest-name">${escapeHtml(entry.label)}</span>
+          <span class="suggest-cat">${escapeHtml(entry.slug)}</span>
+        </button>
+      `
+    )
+    .join("");
+  dropEl.classList.remove("hidden");
+});
+
+document.getElementById("admMissingIconList")?.addEventListener("focusout", (e) => {
+  const inputEl = e.target.closest("[data-monitor-icon-input]");
+  if (!inputEl) return;
+  const itemId = inputEl.dataset.monitorIconInput;
+  setTimeout(() => {
+    const dropEl = document.querySelector(`[data-monitor-suggest="${CSS.escape(itemId)}"]`);
+    if (dropEl) dropEl.classList.add("hidden");
+  }, 150);
 });
 
 document.getElementById("admMissingIconList")?.addEventListener("click", async (e) => {
+  const pickBtn = e.target.closest("[data-monitor-pick-slug]");
+  if (pickBtn) {
+    const slug = pickBtn.dataset.monitorPickSlug;
+    const itemId = pickBtn.dataset.monitorPickItem;
+    const inputEl = document.querySelector(`[data-monitor-icon-input="${CSS.escape(itemId)}"]`);
+    const dropEl = document.querySelector(`[data-monitor-suggest="${CSS.escape(itemId)}"]`);
+    if (inputEl) {
+      inputEl.value = slug;
+      inputEl.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    if (dropEl) dropEl.classList.add("hidden");
+    return;
+  }
+
   const fullEditBtn = e.target.closest("[data-admin-edit-item]");
   if (fullEditBtn) {
     const targetItemId = fullEditBtn.dataset.adminEditItem;
+    const rowInputEl = document.querySelector(`[data-monitor-icon-input="${CSS.escape(targetItemId)}"]`);
     const targetItem = allItems.find((it) => String(it.id) === String(targetItemId));
-    if (targetItem?.shop_id) {
-      openAdminShopEditor(targetItem.shop_id, true);
-      if (adminEditItemIdEl) adminEditItemIdEl.value = targetItem.id;
-      if (adminItemNameEl) adminItemNameEl.value = targetItem.item_name || "";
-      if (adminItemCatEl) adminItemCatEl.value = targetItem.category || "Other";
-      if (adminInputItemQtyEl) adminInputItemQtyEl.value = targetItem.quantity ?? 1;
-      if (adminInputItemPriceEl) adminInputItemPriceEl.value = targetItem.price ?? 0;
-      if (adminCurTypeEl && adminCurCustomEl && adminCurRowEl) {
-        const cur = targetItem.currency || DEFAULT_CURRENCY;
-        if (!cur || cur.toLowerCase() === DEFAULT_CURRENCY.toLowerCase() || cur.toLowerCase() === "au") {
-          adminCurTypeEl.value = DEFAULT_CURRENCY.toLowerCase() === "au" ? "au" : DEFAULT_CURRENCY;
-          adminCurCustomEl.value = "";
-          adminCurRowEl.classList.add("hidden");
-        } else {
-          adminCurTypeEl.value = "other";
-          adminCurCustomEl.value = cur;
-          adminCurRowEl.classList.remove("hidden");
-        }
-      }
-      const stockSel = document.getElementById("adminInputItemStock");
-      if (stockSel) stockSel.value = targetItem.stock_status || "in_stock";
-      if (adminInputItemNotesEl) adminInputItemNotesEl.value = targetItem.notes || "";
-      const adminCustomIconEl = document.getElementById("adminInputItemCustomIcon");
-      const adminIconPrevEl = document.getElementById("adminInputItemIconPreview");
-      const rowInputEl = document.querySelector(`[data-monitor-icon-input="${CSS.escape(targetItemId)}"]`);
-      const chosenIcon = (rowInputEl?.value || "").trim() || getItemCustomIcon(targetItem);
-      if (adminCustomIconEl) adminCustomIconEl.value = chosenIcon;
-      updateItemIconPreview(adminItemNameEl, adminCustomIconEl, adminIconPrevEl, adminItemCatEl);
-      adminTabSingleBtn?.click();
-      const headingEl = document.getElementById("adminItemFormHeading");
-      const saveBtnEl = document.getElementById("adminSaveItemBtn");
-      const cancelBtnEl = document.getElementById("adminCancelEditItemBtn");
-      const keepLblEl = document.getElementById("adminKeepSettingsLabel");
-      if (headingEl) headingEl.textContent = "Edit Item";
-      if (saveBtnEl) saveBtnEl.textContent = "Update Item";
-      if (keepLblEl) keepLblEl.classList.add("hidden");
-      if (cancelBtnEl) cancelBtnEl.classList.remove("hidden");
-      const itemsColEl = document.getElementById("adminShopItemsPanel");
-      const modalBody = document.querySelector("#adminEditorDialog .admin-modal-body");
-      requestAnimationFrame(() => {
-        if (itemsColEl && adminItemFormEl && window.innerWidth > 900) {
-          const colRect = itemsColEl.getBoundingClientRect();
-          const formRect = adminItemFormEl.getBoundingClientRect();
-          const delta = (formRect.top - colRect.top) - 10;
-          itemsColEl.scrollTop = Math.max(0, itemsColEl.scrollTop + delta);
-        } else if (modalBody && adminItemFormEl) {
-          const bodyRect = modalBody.getBoundingClientRect();
-          const formRect = adminItemFormEl.getBoundingClientRect();
-          const targetTop = Math.max(0, (formRect.top - bodyRect.top) + modalBody.scrollTop - 12);
-          modalBody.scrollTop = targetTop;
-        } else {
-          adminItemFormEl?.scrollIntoView({ behavior: "instant" });
-        }
-      });
-      adminItemNameEl?.focus();
-    } else {
-      showToast("Could not find the shop for this item.");
-    }
+    const chosenIcon = (rowInputEl?.value || "").trim() || getItemCustomIcon(targetItem);
+    openAdminItemEditor(targetItemId, chosenIcon, false);
     return;
   }
 
@@ -8284,42 +9018,63 @@ function buildCmdEntries(rawQuery) {
   }
 
   if (q) {
+    const adminEditIntent = isAdmin() && q.startsWith("edit ");
+    const effectiveQ = adminEditIntent ? q.slice(5).trim() : q;
+    const matchQ = effectiveQ || q;
+
     const shopMatches = allShops
       .filter((s) =>
-        matchesSearchTokens([s.shop_name, s.mc_username, s.plot_number, s.coordinates].filter(Boolean).join(" ").toLowerCase(), q)
+        matchesSearchTokens([s.shop_name, s.mc_username, s.plot_number, s.coordinates].filter(Boolean).join(" ").toLowerCase(), matchQ)
       )
       .sort((a, b) => {
-        const rA = getSearchRelevanceScore(a.shop_name, q);
-        const rB = getSearchRelevanceScore(b.shop_name, q);
+        const rA = getSearchRelevanceScore(a.shop_name, matchQ);
+        const rB = getSearchRelevanceScore(b.shop_name, matchQ);
         if (rA !== rB) return rA - rB;
         return String(a.shop_name || "").length - String(b.shop_name || "").length;
       })
       .slice(0, 5);
     for (const s of shopMatches) {
-      entries.push({
-        type: "Shop",
-        title: s.shop_name,
-        sub: `${s.mc_username}${s.plot_number ? " · " + s.plot_number : ""}`,
-        run: () => openShopStock(s.id)
-      });
-      if (hasMapPin(s)) {
+      if (adminEditIntent) {
         entries.push({
-          type: "3D Pin",
-          title: `Locate ${s.shop_name} on 3D Map`,
-          sub: formatDisplayCoords(s.coordinates, false),
-          run: () => locateShopOnMap(s.id)
+          type: "Admin Edit",
+          title: `Edit ${s.shop_name}`,
+          sub: `${s.mc_username}${s.plot_number ? " · " + s.plot_number : ""}`,
+          run: () => openAdminShopEditor(s.id, { tab: "stock", focusForm: true })
         });
+      } else {
+        entries.push({
+          type: "Shop",
+          title: s.shop_name,
+          sub: `${s.mc_username}${s.plot_number ? " · " + s.plot_number : ""}`,
+          run: () => openShopStock(s.id)
+        });
+        if (isAdmin()) {
+          entries.push({
+            type: "Admin Edit",
+            title: `Edit ${s.shop_name}`,
+            sub: "Open shop stock & settings editor",
+            run: () => openAdminShopEditor(s.id, { tab: "stock", focusForm: true })
+          });
+        }
+        if (hasMapPin(s)) {
+          entries.push({
+            type: "3D Pin",
+            title: `Locate ${s.shop_name} on 3D Map`,
+            sub: formatDisplayCoords(s.coordinates, false),
+            run: () => locateShopOnMap(s.id)
+          });
+        }
       }
     }
 
     const shopMap = new Map(allShops.map((s) => [s.id, s]));
     const itemMatches = allItems
       .filter((it) =>
-        matchesSearchTokens([it.item_name, it.category, it.notes].filter(Boolean).join(" ").toLowerCase(), q)
+        matchesSearchTokens([it.item_name, it.category, it.notes].filter(Boolean).join(" ").toLowerCase(), matchQ)
       )
       .sort((a, b) => {
-        const rA = getSearchRelevanceScore(a.item_name, q);
-        const rB = getSearchRelevanceScore(b.item_name, q);
+        const rA = getSearchRelevanceScore(a.item_name, matchQ);
+        const rB = getSearchRelevanceScore(b.item_name, matchQ);
         if (rA !== rB) return rA - rB;
         if (a.item_name.length !== b.item_name.length) return a.item_name.length - b.item_name.length;
         return Number(a.price) - Number(b.price);
@@ -8327,12 +9082,21 @@ function buildCmdEntries(rawQuery) {
       .slice(0, 6);
     for (const it of itemMatches) {
       const sh = shopMap.get(it.shop_id);
-      entries.push({
-        type: "Item",
-        title: `${it.item_name} (x${it.quantity})`,
-        sub: `${it.price} ${it.currency} · ${sh?.shop_name || "Shop"}`,
-        run: () => openItemShowcase(it.id)
-      });
+      if (adminEditIntent) {
+        entries.push({
+          type: "Admin Edit",
+          title: `Edit ${it.item_name} (x${it.quantity})`,
+          sub: `${it.price} ${it.currency} · ${sh?.shop_name || "Shop"}`,
+          run: () => openAdminItemEditor(it.id)
+        });
+      } else {
+        entries.push({
+          type: "Item",
+          title: `${it.item_name} (x${it.quantity})`,
+          sub: `${it.price} ${it.currency} · ${sh?.shop_name || "Shop"}`,
+          run: () => openItemShowcase(it.id)
+        });
+      }
     }
   }
 
@@ -8482,6 +9246,29 @@ window.addEventListener("resize", () => {
     }
   }, 160);
 });
+
+// Single delegated pointer-tracked specular rim sheen for fine-pointer desktops
+if (window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+  let sheenRaf = 0;
+  let lastSheenEvent = null;
+  document.addEventListener(
+    "pointermove",
+    (e) => {
+      const card = e.target instanceof Element ? e.target.closest(".card") : null;
+      if (!card) return;
+      lastSheenEvent = { card, x: e.clientX, y: e.clientY };
+      if (sheenRaf) return;
+      sheenRaf = requestAnimationFrame(() => {
+        sheenRaf = 0;
+        if (!lastSheenEvent) return;
+        const rect = lastSheenEvent.card.getBoundingClientRect();
+        lastSheenEvent.card.style.setProperty("--mx", `${(lastSheenEvent.x - rect.left).toFixed(1)}px`);
+        lastSheenEvent.card.style.setProperty("--my", `${(lastSheenEvent.y - rect.top).toFixed(1)}px`);
+      });
+    },
+    { passive: true }
+  );
+}
 
 initItemAutocomplete();
 init();

@@ -14,8 +14,8 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cstyle%3Erect.bg%7Bfill:%23111316%7Drect.mk%7Bfill:%23e4b455%7D@media(prefers-color-scheme:light)%7Brect.bg%7Bfill:%23181a1f%7D%7D%3C/style%3E%3Crect class='bg' width='32' height='32' rx='6'/%3E%3Crect class='mk' x='8' y='8' width='16' height='16' rx='2'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=20261222j" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css?v=20261223g" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script type="importmap">
     {
@@ -107,6 +107,15 @@
     <symbol id="ico-arrow-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
       <path d="M19 12H5M12 19l-7-7 7-7" />
     </symbol>
+    <symbol id="ico-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5z" />
+    </symbol>
+    <symbol id="ico-brand-cube" viewBox="0 0 24 24" fill="none">
+      <polygon points="12,2.5 21,7.5 12,12.5 3,7.5" fill="currentColor" />
+      <polygon points="3,7.5 12,12.5 12,21.5 3,16.5" fill="currentColor" fill-opacity="0.72" />
+      <polygon points="21,7.5 12,12.5 12,21.5 21,16.5" fill="currentColor" fill-opacity="0.45" />
+    </symbol>
   </svg>
 
   <div id="setupBanner" class="setup-banner hidden">
@@ -118,7 +127,7 @@
     <div class="container topbar-inner">
       <div class="topbar-left">
         <a href="#home" class="brand" id="brandLink">
-          <span class="brand-mark" aria-hidden="true"></span>
+          <svg class="brand-mark-svg" aria-hidden="true"><use href="#ico-brand-cube" /></svg>
           <span id="serverTitle">SummitShops</span>
         </a>
 
@@ -206,6 +215,9 @@
                 </button>
               </div>
             </div>
+            <div class="spotlight-progress-track" aria-hidden="true">
+              <div class="spotlight-progress-fill" id="spotlightProgressFill"></div>
+            </div>
 
             <div id="homeSpotlightBody" class="spotlight-body">
               <div class="spotlight-skeleton"></div>
@@ -287,13 +299,13 @@
           <span class="count-readout" id="browseCount">0 items</span>
         </div>
         <div class="view-toggle-group" role="group" aria-label="Display layout">
-          <button type="button" class="seg-btn is-active" id="marketViewTableBtn" data-market-view="table" aria-pressed="true">
-            <svg class="ui-ico" aria-hidden="true"><use href="#ico-table" /></svg>
-            <span>Table</span>
-          </button>
-          <button type="button" class="seg-btn" id="marketViewGridBtn" data-market-view="grid" aria-pressed="false">
+          <button type="button" class="seg-btn is-active" id="marketViewGridBtn" data-market-view="grid" aria-pressed="true">
             <svg class="ui-ico" aria-hidden="true"><use href="#ico-grid" /></svg>
             <span>Grid</span>
+          </button>
+          <button type="button" class="seg-btn" id="marketViewTableBtn" data-market-view="table" aria-pressed="false">
+            <svg class="ui-ico" aria-hidden="true"><use href="#ico-table" /></svg>
+            <span>Table</span>
           </button>
         </div>
       </div>
@@ -360,13 +372,17 @@
                 <svg class="ui-ico" aria-hidden="true"><use href="#ico-link" /></svg>
                 <span>Copy Link</span>
               </button>
+              <button type="button" class="btn btn-sm admin-quick-edit-btn hidden" id="activeShopAdminEditBtn" title="Admin: Edit this shop and stock">
+                <svg class="ui-ico" aria-hidden="true"><use href="#ico-edit" /></svg>
+                <span>Edit Shop</span>
+              </button>
             </div>
           </div>
         </div>
         <button type="button" id="clearShopFilterBtn" class="btn btn-sm btn-ghost">All Items</button>
       </div>
 
-      <div id="itemsTableWrap" class="market-table-wrap">
+      <div id="itemsTableWrap" class="market-table-wrap hidden">
         <table class="market-table" aria-label="Market listings">
           <thead>
             <tr>
@@ -392,7 +408,7 @@
         </table>
       </div>
 
-      <div id="itemsGrid" class="item-grid hidden"></div>
+      <div id="itemsGrid" class="item-grid"></div>
 
       <div id="marketPaginationBar" class="pagination-bar hidden" aria-live="polite">
         <span id="marketPaginationInfo" class="pagination-info">Showing 0 items</span>
@@ -475,10 +491,16 @@
           <span class="breadcrumb-current" id="itemBreadcrumbName">Item</span>
         </div>
 
-        <button type="button" class="btn btn-sm btn-ghost" id="itemPageCopyLinkBtn">
-          <svg class="ui-ico" aria-hidden="true"><use href="#ico-link" /></svg>
-          <span>Copy Item Link</span>
-        </button>
+        <div class="item-page-top-actions">
+          <button type="button" class="btn btn-sm admin-quick-edit-btn hidden" id="itemFocusAdminEditBtn" title="Admin: Edit this item listing">
+            <svg class="ui-ico" aria-hidden="true"><use href="#ico-edit" /></svg>
+            <span>Edit Item</span>
+          </button>
+          <button type="button" class="btn btn-sm btn-ghost" id="itemPageCopyLinkBtn">
+            <svg class="ui-ico" aria-hidden="true"><use href="#ico-link" /></svg>
+            <span>Copy Item Link</span>
+          </button>
+        </div>
       </div>
 
       <div id="itemPageLoading" class="empty-box hidden">
@@ -544,6 +566,10 @@
                 <p id="itemShopDesc" class="card-note hidden"></p>
                 <div class="item-shop-actions">
                   <button type="button" class="coords-btn" id="itemShopCoordsBtn" title="Copy full coordinates">x: 0 y: 0 z: 0</button>
+                  <button type="button" class="btn btn-sm admin-quick-edit-btn hidden" id="itemShopAdminEditBtn" title="Admin: Edit this shop">
+                    <svg class="ui-ico" aria-hidden="true"><use href="#ico-edit" /></svg>
+                    <span>Edit Shop</span>
+                  </button>
                   <button type="button" class="btn btn-sm btn-primary" id="itemShopOpenBtn">View Full Shop</button>
                 </div>
               </div>
@@ -622,7 +648,7 @@
       <div class="page-topbar map-header">
         <div>
           <h1 class="page-title">3D Spawn Map</h1>
-          <p class="muted" id="mapStats">Drag to orbit · Scroll to zoom · WASD to move · Space / Shift vertical · Ctrl sprint</p>
+          <p class="muted" id="mapStats">Click any pin to inspect a shop &middot; Switch camera views on the right</p>
         </div>
         <div class="map-toolbar">
           <div class="search-input-shell map-search-input">
@@ -634,8 +660,26 @@
               autocomplete="off"
             />
           </div>
-          <button type="button" class="btn btn-sm btn-ghost" id="mapTopViewBtn">Top View</button>
-          <button type="button" class="btn btn-sm btn-ghost" id="mapResetViewBtn">Reset View</button>
+          <div class="view-toggle-group map-view-switch" role="group" aria-label="3D map camera view">
+            <button type="button" class="seg-btn is-active" id="mapOrbitViewBtn" data-map-view="orbit" aria-pressed="true" title="3D overview angle">3D View</button>
+            <button type="button" class="seg-btn" id="mapTopViewBtn" data-map-view="top" aria-pressed="false" title="Overhead bird's-eye map">Top-Down</button>
+            <button type="button" class="seg-btn" id="mapStreetViewBtn" data-map-view="street" aria-pressed="false" title="Drop to street walk level">Street</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-ghost" id="mapResetViewBtn" title="Reset camera to full spawn overview">Reset</button>
+          <div class="map-help-wrap">
+            <button type="button" class="btn btn-sm btn-ghost" id="mapControlsHelpBtn" aria-expanded="false" aria-controls="mapControlsPopover" title="Camera and keyboard controls">
+              <svg class="ui-ico" aria-hidden="true"><use href="#ico-info" /></svg>
+              <span>Controls</span>
+            </button>
+            <div id="mapControlsPopover" class="map-controls-popover hidden" role="region" aria-label="3D map controls">
+              <div class="map-help-row"><kbd>Drag</kbd><span>Orbit camera</span></div>
+              <div class="map-help-row"><kbd>Scroll</kbd><span>Zoom in / out</span></div>
+              <div class="map-help-row"><kbd>W A S D</kbd><span>Move / walk</span></div>
+              <div class="map-help-row"><kbd>Space / Shift</kbd><span>Fly up / down</span></div>
+              <div class="map-help-row"><kbd>Ctrl</kbd><span>Sprint faster</span></div>
+              <div class="map-help-row"><kbd>G</kbd><span>Snap to ground</span></div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -646,7 +690,7 @@
           <span id="pinModeHint">Click directly on your shop building in the 3D map to drop a pin.</span>
         </div>
         <div class="pin-mode-actions">
-          <button type="button" class="btn btn-sm btn-ghost hidden" id="setViewAngleBtn">Capture Angle</button>
+          <button type="button" class="btn btn-sm btn-ghost hidden" id="resetViewAngleBtn">Default Angle</button>
           <button type="button" class="btn btn-sm btn-primary hidden" id="confirmPinBtn">Save Pin</button>
           <button type="button" class="btn btn-sm btn-ghost" id="cancelPinBtn">Cancel</button>
         </div>
@@ -656,6 +700,11 @@
         <div id="mapViewport" class="map-viewport">
           <canvas id="mapCanvas"></canvas>
           <div id="mapPinsLayer" class="map-pins-layer"></div>
+
+          <div class="map-zoom-controls" aria-label="Zoom controls">
+            <button type="button" class="map-zoom-btn" id="mapZoomInBtn" aria-label="Zoom in" title="Zoom in">+</button>
+            <button type="button" class="map-zoom-btn" id="mapZoomOutBtn" aria-label="Zoom out" title="Zoom out">&minus;</button>
+          </div>
 
           <div id="streetMobilePad" class="street-mobile-pad" aria-label="Walk controls">
             <button type="button" class="walk-pad-btn" data-walk-dir="forward" aria-label="Move forward">
@@ -707,12 +756,16 @@
               <button type="button" class="coords-btn" id="popupShopCoords">0, 0</button>
             </div>
             <div class="popup-actions">
-              <button type="button" class="btn btn-sm btn-primary" id="popupViewStockBtn">View Stock</button>
-              <button type="button" class="btn btn-sm btn-ghost" id="popupShareShopBtn" title="Copy direct link to pin">
-                <svg class="ui-ico" aria-hidden="true"><use href="#ico-link" /></svg>
-              </button>
-              <button type="button" class="btn btn-sm btn-ghost hidden" id="popupEditViewBtn">Edit View</button>
-              <button type="button" class="btn btn-sm btn-ghost hidden" id="popupMovePinBtn">Move Pin</button>
+              <div class="popup-actions-primary">
+                <button type="button" class="btn btn-sm btn-primary" id="popupViewStockBtn">View Stock</button>
+                <button type="button" class="btn btn-sm btn-ghost" id="popupShareShopBtn" title="Copy direct link to pin" aria-label="Copy link to shop pin">
+                  <svg class="ui-ico" aria-hidden="true"><use href="#ico-link" /></svg>
+                </button>
+              </div>
+              <div class="popup-actions-manage hidden" id="popupManageRow">
+                <button type="button" class="btn btn-sm btn-ghost hidden" id="popupEditViewBtn">Set Camera</button>
+                <button type="button" class="btn btn-sm btn-ghost hidden" id="popupMovePinBtn">Move Pin</button>
+              </div>
             </div>
           </div>
 
@@ -760,6 +813,7 @@
               <svg class="ui-ico" aria-hidden="true"><use href="#ico-plus" /></svg>
               <span>New Shop</span>
             </button>
+            <button type="button" class="btn btn-ghost hidden" id="profileChangePassBtn">Change Password</button>
             <button type="button" class="btn btn-ghost" id="profileSignOutBtn">Sign Out</button>
           </div>
         </div>
@@ -775,19 +829,43 @@
           </aside>
 
           <div class="profile-workspace">
-            <div id="shopEditorPanel" class="panel">
-              <div class="panel-header">
-                <div>
-                  <h2 id="shopFormTitle">Create Shop</h2>
+            <!-- Tabbed Header for Existing Owned/Co-owned Shops -->
+            <div id="profileWorkspaceHeader" class="profile-workspace-card hidden">
+              <div class="profile-workspace-head">
+                <div class="adm-editor-title-block">
+                  <div class="adm-editor-title-row">
+                    <h2 id="profileWorkspaceShopTitle">Shop</h2>
+                    <span id="profileWorkspaceStatusBadge" class="status-tag status-open"><span class="status-dot"></span>Open</span>
+                    <span id="profileWorkspaceHallBadge" class="status-tag status-hall hidden">Public Hall</span>
+                  </div>
                   <div id="shopReadinessBar" class="readiness-strip" aria-label="Shop setup progress">
                     <div class="readiness-track"><div id="shopReadinessFill" class="readiness-fill" style="width: 25%;"></div></div>
                     <span id="shopReadinessText" class="readiness-label">Step 1/4: Shop basics</span>
                   </div>
                 </div>
+                <button type="button" class="btn btn-sm btn-ghost" id="profileViewLiveShopBtn">View Shop</button>
+              </div>
+              <div class="adm-editor-tabs profile-workspace-tabs" role="tablist" aria-label="Shop workspace sections">
+                <button type="button" class="adm-editor-tab is-active" id="profileTabStockBtn" data-profile-tab="stock" role="tab" aria-selected="true">
+                  <span>Stock</span>
+                  <span class="adm-tab-count" id="profileTabStockCount">0</span>
+                </button>
+                <button type="button" class="adm-editor-tab" id="profileTabSettingsBtn" data-profile-tab="settings" role="tab" aria-selected="false">
+                  <span>Shop Settings</span>
+                </button>
+              </div>
+            </div>
+
+            <div id="shopEditorPanel" class="panel">
+              <div class="panel-header" id="shopEditorPanelHeader">
+                <div>
+                  <h2 id="shopFormTitle">Create Shop</h2>
+                  <p class="muted" id="shopFormSub">Fill in your shop basics and coordinates to publish it.</p>
+                </div>
                 <button type="button" id="deleteShopBtn" class="btn btn-sm btn-danger hidden">Delete Shop</button>
               </div>
 
-              <form id="shopProfileForm" class="form-stack">
+              <form id="shopProfileForm" class="form-stack adm-settings-form">
                 <input type="hidden" id="editShopId" value="" />
                 <div class="form-grid-2">
                   <label>
@@ -813,16 +891,15 @@
                     Z Coordinate
                     <input type="number" id="inputCoordZ" required step="any" placeholder="-25" />
                   </label>
+                  <label>
+                    Plot Number
+                    <input type="text" id="inputPlotNumber" maxlength="32" placeholder="e.g., D-02" />
+                  </label>
                 </div>
-
-                <label>
-                  Plot Number
-                  <input type="text" id="inputPlotNumber" maxlength="32" placeholder="e.g., Plot D-02" />
-                </label>
 
                 <div class="field-with-info">
                   <div class="field-label-row">
-                    <span>Shop Image (upload or direct URL, optional)</span>
+                    <span>Shop Cover Image (upload or direct URL, optional)</span>
                     <button
                       type="button"
                       class="info-icon-btn"
@@ -834,10 +911,13 @@
                       <svg class="ui-ico" aria-hidden="true"><use href="#ico-info" /></svg>
                     </button>
                   </div>
-                  <div class="image-upload-row">
-                    <input type="url" id="inputImageUrl" maxlength="300" placeholder="https://i.redd.it/... or upload file" />
-                    <input type="file" id="inputImageFile" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" />
-                    <button type="button" class="btn btn-sm btn-ghost" id="uploadShopImageBtn">Upload Image</button>
+                  <div class="adm-cover-preview-row">
+                    <div id="profileCoverThumbPreview" class="adm-cover-thumb" aria-hidden="true"></div>
+                    <div class="image-upload-row" style="flex:1; min-width:0;">
+                      <input type="url" id="inputImageUrl" maxlength="300" placeholder="https://i.redd.it/... or upload file" />
+                      <input type="file" id="inputImageFile" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" />
+                      <button type="button" class="btn btn-sm btn-ghost" id="uploadShopImageBtn">Upload Image</button>
+                    </div>
                   </div>
                   <div id="imageLinkInfoBox" class="info-callout hidden">
                     <p><strong>Direct image links only:</strong> Right-click the image and select <strong>Copy image address</strong> (such as <code>i.redd.it</code> or <code>i.imgur.com</code>).</p>
@@ -876,12 +956,18 @@
                   </div>
                 </div>
 
+                <div id="newShopPinHint" class="pin-onboarding-hint hidden">
+                  <svg class="ui-ico" aria-hidden="true"><use href="#ico-map" /></svg>
+                  <span>After creating your shop, you can drop a 3D map pin and choose its camera view on the 3D Spawn Map.</span>
+                </div>
+
                 <div id="profilePinRow" class="pin-status-row hidden">
                   <div>
                     <strong class="pin-status-title">3D Map Pin</strong>
                     <span class="muted" id="profilePinText">No pin placed yet</span>
                   </div>
                   <div class="pin-status-actions">
+                    <button type="button" class="btn btn-sm btn-ghost hidden" id="setCameraFromProfileBtn">Set Camera View</button>
                     <button type="button" class="btn btn-sm btn-ghost" id="placePinFromProfileBtn">Drop Pin on 3D Map</button>
                     <button type="button" class="btn btn-sm btn-danger hidden" id="clearPinFromProfileBtn">Remove Pin</button>
                   </div>
@@ -898,30 +984,19 @@
                       <span>Public trading hall</span>
                     </label>
                   </div>
-                  <button type="submit" class="btn btn-primary" id="saveShopBtn">Save Shop</button>
+                  <div class="adm-inline-btns">
+                    <button type="button" class="btn btn-ghost hidden" id="cancelNewShopBtn">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="saveShopBtn">Save Shop</button>
+                  </div>
                 </div>
               </form>
-
-              <div class="shop-preview-box">
-                <div class="shop-preview-label">Card preview</div>
-                <div id="shopLivePreview" class="shop-preview-slot"></div>
-              </div>
             </div>
 
             <div id="shopItemsPanel" class="panel hidden">
-              <div class="panel-header">
+              <div class="panel-header hidden" id="publicHallPanelHead">
                 <div>
                   <h2 id="selectedShopItemsTitle">Stock</h2>
                   <p class="muted" id="selectedShopItemsSub">Add or update items for this shop</p>
-                </div>
-                <div id="bulkManageBar" class="bulk-inline-controls hidden">
-                  <label class="bulk-select-all-pill">
-                    <input type="checkbox" id="selectAllItemsCheck" />
-                    <span>All</span>
-                  </label>
-                  <button type="button" class="btn btn-sm btn-danger" id="bulkDeleteItemsBtn" disabled>
-                    Delete (<span id="selectedItemsCount">0</span>)
-                  </button>
                 </div>
               </div>
 
@@ -930,207 +1005,230 @@
                 <span>You can post listings here and edit or remove your own items.</span>
               </div>
 
-              <div class="item-mode-tabs">
-                <button type="button" class="mode-tab active" id="tabSingleItemBtn">Single Item</button>
-                <button type="button" class="mode-tab" id="tabBulkItemBtn">Bulk Paste</button>
+              <div class="adm-stock-toolbar">
+                <div class="search-input-shell adm-stock-search">
+                  <svg class="ui-ico search-leading-ico" aria-hidden="true"><use href="#ico-search" /></svg>
+                  <input type="text" id="profileStockSearchInput" placeholder="Filter items in this shop..." autocomplete="off" />
+                </div>
+                <div class="adm-stock-toolbar-actions">
+                  <button type="button" class="btn btn-sm btn-primary" id="tabSingleItemBtn">
+                    <svg class="ui-ico" aria-hidden="true"><use href="#ico-plus" /></svg>
+                    <span>Add Item</span>
+                  </button>
+                  <button type="button" class="btn btn-sm btn-ghost" id="tabBulkItemBtn">Bulk Paste</button>
+                  <div id="bulkManageBar" class="bulk-inline-controls hidden">
+                    <label class="bulk-select-all-pill">
+                      <input type="checkbox" id="selectAllItemsCheck" />
+                      <span>All</span>
+                    </label>
+                    <button type="button" class="btn btn-sm btn-danger" id="bulkDeleteItemsBtn" disabled>
+                      Delete (<span id="selectedItemsCount">0</span>)
+                    </button>
+                  </div>
+                </div>
               </div>
 
-              <form id="itemForm" class="form-stack sub-form">
-                <input type="hidden" id="editItemId" value="" />
-                <div class="form-header-row">
-                  <span class="sub-form-title" id="itemFormHeading">Add Item</span>
-                  <button type="button" id="cancelEditItemBtn" class="btn btn-sm btn-ghost hidden">Cancel Edit</button>
-                </div>
-
-                <div class="form-grid-2">
-                  <div class="item-suggest-wrap">
-                    <label>
-                      Item Name
-                      <input
-                        type="text"
-                        id="inputItemName"
-                        required
-                        maxlength="80"
-                        placeholder="Type or select item..."
-                        autocomplete="off"
-                      />
-                    </label>
-                    <div id="itemSuggestDropdown" class="item-suggest-dropdown hidden" role="listbox"></div>
+              <div id="profileStockComposerDrawer" class="adm-composer-drawer hidden">
+                <form id="itemForm" class="form-stack sub-form">
+                  <input type="hidden" id="editItemId" value="" />
+                  <div class="form-header-row">
+                    <span class="sub-form-title" id="itemFormHeading">Add Item</span>
+                    <button type="button" id="cancelEditItemBtn" class="btn btn-sm btn-ghost">Close</button>
                   </div>
-                  <label>
-                    Category
-                    <select id="inputItemCategory">
-                      <option value="Blocks">Blocks</option>
-                      <option value="Ingots">Ingots</option>
-                      <option value="Tools & Armor">Tools &amp; Armor</option>
-                      <option value="Enchanted Books">Enchanted Books</option>
-                      <option value="Redstone">Redstone</option>
-                      <option value="Food & Potions">Food &amp; Potions</option>
-                      <option value="Mob Drops">Mob Drops</option>
-                      <option value="Pet items">Pet Items</option>
-                      <option value="Plants">Plants</option>
-                      <option value="Collectibles & Rare">Collectibles &amp; Rare</option>
-                      <option value="Other" selected>Other</option>
-                    </select>
-                  </label>
-                </div>
 
-                <div class="form-grid-3">
-                  <div class="qty-field-wrap">
+                  <div class="form-grid-2">
+                    <div class="item-suggest-wrap">
+                      <label>
+                        Item Name
+                        <input
+                          type="text"
+                          id="inputItemName"
+                          required
+                          maxlength="80"
+                          placeholder="Type or select item..."
+                          autocomplete="off"
+                        />
+                      </label>
+                      <div id="itemSuggestDropdown" class="item-suggest-dropdown hidden" role="listbox"></div>
+                    </div>
                     <label>
-                      Quantity
-                      <input type="number" id="inputItemQty" required min="1" max="9999" value="1" />
+                      Category
+                      <select id="inputItemCategory">
+                        <option value="Blocks">Blocks</option>
+                        <option value="Ingots">Ingots</option>
+                        <option value="Tools & Armor">Tools &amp; Armor</option>
+                        <option value="Enchanted Books">Enchanted Books</option>
+                        <option value="Redstone">Redstone</option>
+                        <option value="Food & Potions">Food &amp; Potions</option>
+                        <option value="Mob Drops">Mob Drops</option>
+                        <option value="Pet items">Pet Items</option>
+                        <option value="Plants">Plants</option>
+                        <option value="Collectibles & Rare">Collectibles &amp; Rare</option>
+                        <option value="Other" selected>Other</option>
+                      </select>
                     </label>
-                    <div class="quick-qty-bar" id="quickQtyBar">
-                      <button type="button" class="qty-chip" data-set-qty="1">1</button>
-                      <button type="button" class="qty-chip" data-set-qty="16">16</button>
-                      <button type="button" class="qty-chip" data-set-qty="64">64</button>
-                      <button type="button" class="qty-chip" data-set-qty="1728">Shulker</button>
+                  </div>
+
+                  <div class="form-grid-3">
+                    <div class="qty-field-wrap">
+                      <label>
+                        Quantity
+                        <input type="number" id="inputItemQty" required min="1" max="9999" value="1" />
+                      </label>
+                      <div class="quick-qty-bar" id="quickQtyBar">
+                        <button type="button" class="qty-chip" data-set-qty="1">1</button>
+                        <button type="button" class="qty-chip" data-set-qty="16">16</button>
+                        <button type="button" class="qty-chip" data-set-qty="64">64</button>
+                        <button type="button" class="qty-chip" data-set-qty="1728">Shulker</button>
+                      </div>
+                    </div>
+                    <div class="qty-field-wrap">
+                      <label>
+                        Price
+                        <input type="number" id="inputItemPrice" required min="0" step="any" placeholder="4" />
+                      </label>
+                      <div class="quick-qty-bar" id="recentPriceBar"></div>
+                    </div>
+                    <label>
+                      Currency
+                      <select id="inputItemCurrencyType">
+                        <option value="au" selected>au</option>
+                        <option value="other">Other</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <div id="otherShopListingsBox" class="other-listings-box hidden"></div>
+
+                  <div id="customCurrencyRow" class="hidden">
+                    <label>
+                      Other Currency Name
+                      <input type="text" id="inputItemCurrencyCustom" maxlength="25" placeholder="e.g., diamonds, heavy_core" />
+                    </label>
+                  </div>
+
+                  <div class="form-grid-2">
+                    <label>
+                      Stock Status
+                      <select id="inputItemStock">
+                        <option value="in_stock">In Stock</option>
+                        <option value="low_stock">Low Stock</option>
+                        <option value="out_of_stock">Out of Stock</option>
+                      </select>
+                    </label>
+                    <label>
+                      Notes / Enchantments
+                      <input type="text" id="inputItemNotes" maxlength="120" placeholder="Optional details..." />
+                    </label>
+                  </div>
+
+                  <div class="custom-icon-field-wrap item-suggest-wrap">
+                    <label>
+                      <span class="custom-icon-label-line">Custom Icon <span class="custom-icon-subhint">(optional vanilla override)</span></span>
+                      <div class="custom-icon-input-row">
+                        <span id="inputItemIconPreview" class="custom-icon-preview-box" title="Live icon preview"></span>
+                        <input
+                          type="text"
+                          id="inputItemCustomIcon"
+                          maxlength="60"
+                          placeholder="Vanilla slug (e.g., shulker_box)..."
+                          autocomplete="off"
+                        />
+                      </div>
+                    </label>
+                    <div id="inputItemCustomIconDropdown" class="item-suggest-dropdown custom-icon-dropdown hidden" role="listbox"></div>
+                  </div>
+
+                  <div class="form-footer">
+                    <label class="checkbox-row" id="keepSettingsLabel">
+                      <input type="checkbox" id="keepItemSettingsCheck" checked />
+                      <span>Keep category, qty &amp; currency after adding</span>
+                    </label>
+                    <button type="submit" class="btn btn-primary" id="saveItemBtn">Publish &amp; Next</button>
+                  </div>
+                </form>
+
+                <form id="bulkItemForm" class="form-stack sub-form hidden">
+                  <div class="form-header-row">
+                    <span class="sub-form-title">Bulk Add Items (One Per Line)</span>
+                    <div class="adm-inline-btns">
+                      <button type="button" class="btn btn-sm btn-ghost" id="bulkFillExampleBtn">Insert Example</button>
+                      <button type="button" class="btn btn-sm btn-ghost" id="cancelBulkItemBtn">Close</button>
                     </div>
                   </div>
-                  <div class="qty-field-wrap">
+
+                  <p class="field-hint">
+                    Paste one <strong>Item Name</strong> per line, or separate with commas/pipes: <code>Name, Qty, Price, Notes</code> (or <code>Name, Price</code>).
+                  </p>
+
+                  <div class="form-grid-3">
                     <label>
-                      Price
-                      <input type="number" id="inputItemPrice" required min="0" step="any" placeholder="4" />
+                      Default Qty
+                      <input type="number" id="bulkDefaultQty" min="1" max="9999" value="1" />
                     </label>
-                    <div class="quick-qty-bar" id="recentPriceBar"></div>
+                    <label>
+                      Default Price
+                      <input type="number" id="bulkDefaultPrice" min="0" step="any" value="1" placeholder="1" />
+                    </label>
+                    <label>
+                      Currency
+                      <input type="text" id="bulkDefaultCurrency" maxlength="25" value="au" placeholder="au" />
+                    </label>
                   </div>
+
+                  <div class="form-grid-2">
+                    <label>
+                      Fallback Category
+                      <select id="bulkDefaultCategory">
+                        <option value="Blocks">Blocks</option>
+                        <option value="Ingots">Ingots</option>
+                        <option value="Tools & Armor">Tools &amp; Armor</option>
+                        <option value="Enchanted Books">Enchanted Books</option>
+                        <option value="Redstone">Redstone</option>
+                        <option value="Food & Potions">Food &amp; Potions</option>
+                        <option value="Mob Drops">Mob Drops</option>
+                        <option value="Pet items">Pet Items</option>
+                        <option value="Plants">Plants</option>
+                        <option value="Collectibles & Rare">Collectibles &amp; Rare</option>
+                        <option value="Other" selected>Other</option>
+                      </select>
+                    </label>
+                    <label>
+                      Stock Status
+                      <select id="bulkDefaultStock">
+                        <option value="in_stock">In Stock</option>
+                        <option value="low_stock">Low Stock</option>
+                        <option value="out_of_stock">Out of Stock</option>
+                      </select>
+                    </label>
+                  </div>
+
                   <label>
-                    Currency
-                    <select id="inputItemCurrencyType">
-                      <option value="au" selected>au</option>
-                      <option value="other">Other</option>
-                    </select>
+                    Items List
+                    <textarea
+                      id="bulkItemsTextarea"
+                      rows="6"
+                      placeholder="Mending Book&#10;Unbreaking III Book&#10;Fortune III Book | 5&#10;Golden Carrots | 64 | 1 | Left chest"
+                    ></textarea>
                   </label>
-                </div>
 
-                <div id="otherShopListingsBox" class="other-listings-box hidden"></div>
+                  <div class="form-footer">
+                    <span class="muted" id="bulkParsedCount">0 valid lines ready</span>
+                    <button type="submit" class="btn btn-primary" id="publishBulkBtn">Publish All Items</button>
+                  </div>
+                </form>
 
-                <div id="customCurrencyRow" class="hidden">
-                  <label>
-                    Other Currency Name
-                    <input type="text" id="inputItemCurrencyCustom" maxlength="25" placeholder="e.g., diamonds, heavy_core" />
-                  </label>
-                </div>
-
-                <div class="form-grid-2">
-                  <label>
-                    Stock Status
-                    <select id="inputItemStock">
-                      <option value="in_stock">In Stock</option>
-                      <option value="low_stock">Low Stock</option>
-                      <option value="out_of_stock">Out of Stock</option>
-                    </select>
-                  </label>
-                  <label>
-                    Notes / Enchantments
-                    <input type="text" id="inputItemNotes" maxlength="120" placeholder="Optional details..." />
-                  </label>
-                </div>
-
-                <div class="custom-icon-field-wrap item-suggest-wrap">
-                  <label>
-                    <span class="custom-icon-label-line">Custom Icon <span class="custom-icon-subhint">(optional vanilla override)</span></span>
-                    <div class="custom-icon-input-row">
-                      <span id="inputItemIconPreview" class="custom-icon-preview-box" title="Live icon preview"></span>
-                      <input
-                        type="text"
-                        id="inputItemCustomIcon"
-                        maxlength="60"
-                        placeholder="Vanilla slug (e.g., shulker_box)..."
-                        autocomplete="off"
-                      />
-                    </div>
-                  </label>
-                  <div id="inputItemCustomIconDropdown" class="item-suggest-dropdown custom-icon-dropdown hidden" role="listbox"></div>
-                </div>
-
-                <div class="form-footer">
-                  <label class="checkbox-row" id="keepSettingsLabel">
-                    <input type="checkbox" id="keepItemSettingsCheck" checked />
-                    <span>Keep category, qty &amp; currency after adding</span>
-                  </label>
-                  <button type="submit" class="btn btn-primary" id="saveItemBtn">Publish &amp; Next</button>
-                </div>
-              </form>
-
-              <form id="bulkItemForm" class="form-stack sub-form hidden">
-                <div class="form-header-row">
-                  <span class="sub-form-title">Bulk Add Items (One Per Line)</span>
-                  <button type="button" class="btn btn-sm btn-ghost" id="bulkFillExampleBtn">Insert Example</button>
-                </div>
-
-                <p class="field-hint">
-                  Paste one <strong>Item Name</strong> per line, or separate with commas/pipes: <code>Name, Qty, Price, Notes</code> (or <code>Name, Price</code>).
-                </p>
-
-                <div class="form-grid-3">
-                  <label>
-                    Default Qty
-                    <input type="number" id="bulkDefaultQty" min="1" max="9999" value="1" />
-                  </label>
-                  <label>
-                    Default Price
-                    <input type="number" id="bulkDefaultPrice" min="0" step="any" value="1" placeholder="1" />
-                  </label>
-                  <label>
-                    Currency
-                    <input type="text" id="bulkDefaultCurrency" maxlength="25" value="au" placeholder="au" />
-                  </label>
-                </div>
-
-                <div class="form-grid-2">
-                  <label>
-                    Fallback Category
-                    <select id="bulkDefaultCategory">
-                      <option value="Blocks">Blocks</option>
-                      <option value="Ingots">Ingots</option>
-                      <option value="Tools & Armor">Tools &amp; Armor</option>
-                      <option value="Enchanted Books">Enchanted Books</option>
-                      <option value="Redstone">Redstone</option>
-                      <option value="Food & Potions">Food &amp; Potions</option>
-                      <option value="Mob Drops">Mob Drops</option>
-                      <option value="Pet items">Pet Items</option>
-                      <option value="Plants">Plants</option>
-                      <option value="Collectibles & Rare">Collectibles &amp; Rare</option>
-                      <option value="Other" selected>Other</option>
-                    </select>
-                  </label>
-                  <label>
-                    Stock Status
-                    <select id="bulkDefaultStock">
-                      <option value="in_stock">In Stock</option>
-                      <option value="low_stock">Low Stock</option>
-                      <option value="out_of_stock">Out of Stock</option>
-                    </select>
-                  </label>
-                </div>
-
-                <label>
-                  Items List
-                  <textarea
-                    id="bulkItemsTextarea"
-                    rows="6"
-                    placeholder="Mending Book&#10;Unbreaking III Book&#10;Fortune III Book | 5&#10;Golden Carrots | 64 | 1 | Left chest"
-                  ></textarea>
-                </label>
-
-                <div class="form-footer">
-                  <span class="muted" id="bulkParsedCount">0 valid lines ready</span>
-                  <button type="submit" class="btn btn-primary" id="publishBulkBtn">Publish All Items</button>
-                </div>
-              </form>
-
-              <div id="duplicateItemPrompt" class="dup-prompt-box hidden" role="region" aria-live="polite">
-                <div class="dup-prompt-body">
-                  <strong id="duplicatePromptTitle">Duplicate items detected</strong>
-                  <p id="duplicatePromptDesc" class="field-hint"></p>
-                  <div id="duplicatePromptList" class="dup-prompt-list"></div>
-                </div>
-                <div class="dup-prompt-actions">
-                  <button type="button" class="btn btn-sm btn-primary" id="dupAddAnywayBtn">Add Anyway</button>
-                  <button type="button" class="btn btn-sm btn-ghost" id="dupIgnoreBtn">Ignore Duplicates</button>
-                  <button type="button" class="btn btn-sm btn-ghost" id="dupCancelBtn">Cancel</button>
+                <div id="duplicateItemPrompt" class="dup-prompt-box hidden" role="region" aria-live="polite">
+                  <div class="dup-prompt-body">
+                    <strong id="duplicatePromptTitle">Duplicate items detected</strong>
+                    <p id="duplicatePromptDesc" class="field-hint"></p>
+                    <div id="duplicatePromptList" class="dup-prompt-list"></div>
+                  </div>
+                  <div class="dup-prompt-actions">
+                    <button type="button" class="btn btn-sm btn-primary" id="dupAddAnywayBtn">Add Anyway</button>
+                    <button type="button" class="btn btn-sm btn-ghost" id="dupIgnoreBtn">Ignore Duplicates</button>
+                    <button type="button" class="btn btn-sm btn-ghost" id="dupCancelBtn">Cancel</button>
+                  </div>
                 </div>
               </div>
 
@@ -1151,17 +1249,20 @@
       <div id="adminPanelContent" class="hidden">
         <div class="adm-shell">
           <aside class="adm-rail" aria-label="Admin sections">
-            <button type="button" class="adm-rail-btn is-active" data-adm-tab="players" title="Players and Shops">
+            <button type="button" class="adm-rail-btn is-active" data-adm-tab="players" title="Shops &amp; Owners">
               <svg class="ui-ico adm-rail-ico" aria-hidden="true"><use href="#ico-store" /></svg>
               <span class="adm-rail-txt">Shops</span>
+              <span class="adm-rail-badge" id="admRailShopsCount">0</span>
             </button>
             <button type="button" class="adm-rail-btn" data-adm-tab="icons" title="Textureless Items Monitor">
               <svg class="ui-ico adm-rail-ico" aria-hidden="true"><use href="#ico-alert" /></svg>
               <span class="adm-rail-txt">Icons</span>
+              <span class="adm-rail-badge is-danger hidden" id="admRailIconsCount">0</span>
             </button>
             <button type="button" class="adm-rail-btn" data-adm-tab="health" title="Shop Health and Staff Flags Queue">
               <svg class="ui-ico adm-rail-ico" aria-hidden="true"><use href="#ico-flag" /></svg>
               <span class="adm-rail-txt">Queue</span>
+              <span class="adm-rail-badge is-accent hidden" id="admRailQueueCount">0</span>
             </button>
             <button type="button" class="adm-rail-btn" data-adm-tab="access" title="Admin Roles and Blocked Players">
               <svg class="ui-ico adm-rail-ico" aria-hidden="true"><use href="#ico-shield" /></svg>
@@ -1189,9 +1290,12 @@
                 <input
                   type="text"
                   id="adminUserSearch"
-                  placeholder="Search player, shop, plot, IGN..."
+                  placeholder="Search shops, owners, plots, or items..."
                   autocomplete="off"
                 />
+                <button type="button" id="adminSearchClearBtn" class="adm-search-clear hidden" aria-label="Clear search" title="Clear search">
+                  <svg class="ui-ico" aria-hidden="true"><use href="#ico-close" /></svg>
+                </button>
                 <kbd class="search-kbd-hint" aria-hidden="true">/</kbd>
               </div>
             </div>
@@ -1243,18 +1347,54 @@
             <div class="adm-grid">
               <div class="adm-col-primary" data-adm-section="players">
                 <div class="adm-card">
-                  <div class="adm-card-head">
+                  <div class="adm-card-head adm-shops-head">
                     <div>
-                      <h2>Players &amp; shops</h2>
-                      <p class="adm-card-sub">Expand any player row to manage their shops, stock, and 3D map pins.</p>
+                      <h2 id="admShopsHeading">All shops</h2>
+                      <p class="adm-card-sub" id="admShopsSub">Click Stock or Edit on any shop to manage items, details, or 3D map pins.</p>
+                    </div>
+                    <div class="adm-shops-toolbar">
+                      <div class="view-toggle-group" role="group" aria-label="Shops view mode">
+                        <button type="button" class="seg-btn is-active" id="admShopsModeFlatBtn" aria-pressed="true">All Shops</button>
+                        <button type="button" class="seg-btn" id="admShopsModeOwnersBtn" aria-pressed="false">By Owner</button>
+                      </div>
                     </div>
                   </div>
-                  <div id="adminAllUsersList" class="adm-player-list"></div>
+                  <div class="adm-shops-filters">
+                    <select id="admShopStatusFilter" aria-label="Filter shops">
+                      <option value="all">All statuses</option>
+                      <option value="open">Open only</option>
+                      <option value="closed">Closed only</option>
+                      <option value="hall">Public halls</option>
+                      <option value="issues">Needs setup</option>
+                    </select>
+                    <label class="checkbox-row adm-hide-empty-toggle hidden" id="admHideEmptyOwnersLabel">
+                      <input type="checkbox" id="admHideEmptyOwnersCheck" checked />
+                      <span>Has shops only</span>
+                    </label>
+                    <span class="muted adm-shops-result-count" id="admShopsResultCount"></span>
+                  </div>
+                  <div id="adminFlatShopsList" class="adm-shop-list"></div>
+                  <div id="adminAllUsersList" class="adm-player-list hidden"></div>
                 </div>
               </div>
 
-              <div class="adm-col-side" data-adm-section="access">
-                <div class="adm-card">
+              <div class="adm-col-side" data-adm-section="access" id="adminAccessSection" data-access-view="admins">
+                <div class="adm-access-tabs" role="tablist" aria-label="Access sections">
+                  <button type="button" class="adm-access-tab is-active" data-adm-access-tab="admins" role="tab" aria-selected="true">
+                    <span>Admins</span>
+                    <span class="adm-tab-count" id="admAccessAdminsCount">0</span>
+                  </button>
+                  <button type="button" class="adm-access-tab" data-adm-access-tab="exceptions" role="tab" aria-selected="false">
+                    <span>Exception Accounts</span>
+                    <span class="adm-tab-count" id="admAccessExcCount">0</span>
+                  </button>
+                  <button type="button" class="adm-access-tab" data-adm-access-tab="blocked" role="tab" aria-selected="false">
+                    <span>Blocked</span>
+                    <span class="adm-tab-count" id="admAccessBlockedCount">0</span>
+                  </button>
+                </div>
+
+                <div class="adm-card" data-adm-access-pane="admins">
                   <div class="adm-card-head">
                     <div>
                       <h2>Grant admin</h2>
@@ -1300,7 +1440,7 @@
                   </div>
                 </div>
 
-                <div class="adm-card">
+                <div class="adm-card" data-adm-access-pane="exceptions">
                   <div class="adm-card-head">
                     <div>
                       <h2>Exception accounts</h2>
@@ -1372,7 +1512,7 @@
                   </div>
                 </div>
 
-                <div class="adm-card">
+                <div class="adm-card" data-adm-access-pane="blocked">
                   <div class="adm-card-head">
                     <div>
                       <h2>Block player</h2>
@@ -1442,126 +1582,341 @@
   <dialog id="adminEditorDialog" class="native-dialog adm-editor-modal" aria-labelledby="adminEditShopHeading">
     <div class="dialog-shell">
       <div class="admin-modal-topbar adm-editor-topbar">
-        <div>
-          <h2 id="adminEditShopHeading">Edit Shop</h2>
+        <div class="adm-editor-title-block">
+          <div class="adm-editor-title-row">
+            <h2 id="adminEditShopHeading">Edit Shop</h2>
+            <span id="adminEditShopStatusBadge" class="status-tag status-open"><span class="status-dot"></span>Open</span>
+            <span id="adminEditShopHallBadge" class="status-tag status-hall hidden">Public Hall</span>
+          </div>
           <p class="muted" id="adminEditShopSub">Manage settings and stock</p>
         </div>
-        <button type="button" class="btn btn-sm btn-ghost" id="adminCloseEditorBtn" title="Close (Esc)">
-          <svg class="ui-ico" aria-hidden="true"><use href="#ico-close" /></svg>
-          <span>Close</span>
+        <div class="adm-editor-topbar-actions">
+          <button type="button" class="btn btn-sm btn-ghost" id="adminViewLiveShopBtn" title="View live shop in Market">View Shop</button>
+          <button type="button" class="btn btn-sm btn-ghost" id="adminCloseEditorBtn" title="Close (Esc)">
+            <svg class="ui-ico" aria-hidden="true"><use href="#ico-close" /></svg>
+            <span>Close</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="adm-editor-tabs" role="tablist" aria-label="Shop editor sections">
+        <button type="button" class="adm-editor-tab is-active" id="adminEditorTabStock" data-editor-tab="stock" role="tab" aria-selected="true">
+          <span>Stock</span>
+          <span class="adm-tab-count" id="adminEditorStockCount">0</span>
+        </button>
+        <button type="button" class="adm-editor-tab" id="adminEditorTabSettings" data-editor-tab="settings" role="tab" aria-selected="false">
+          <span>Shop Settings</span>
         </button>
       </div>
 
-      <div class="admin-modal-body adm-editor-grid">
-        <div class="adm-card adm-editor-col">
-          <div class="adm-card-head">
-            <div>
-              <h3>Settings</h3>
-              <p class="adm-card-sub">Coordinates, plot, banner image, and status</p>
+      <div class="adm-editor-body">
+        <!-- PANE 1: STOCK (Default) -->
+        <div id="adminEditorPaneStock" class="adm-editor-pane">
+          <div class="adm-stock-toolbar">
+            <div class="search-input-shell adm-stock-search">
+              <svg class="ui-ico search-leading-ico" aria-hidden="true"><use href="#ico-search" /></svg>
+              <input type="text" id="adminStockSearchInput" placeholder="Filter items in this shop..." autocomplete="off" />
+            </div>
+            <div class="adm-stock-toolbar-actions">
+              <button type="button" class="btn btn-sm btn-primary" id="adminTabSingleItemBtn">
+                <svg class="ui-ico" aria-hidden="true"><use href="#ico-plus" /></svg>
+                <span>Add Item</span>
+              </button>
+              <button type="button" class="btn btn-sm btn-ghost" id="adminTabBulkItemBtn">Bulk Paste</button>
+              <div id="adminBulkManageBar" class="bulk-inline-controls hidden">
+                <label class="bulk-select-all-pill">
+                  <input type="checkbox" id="adminSelectAllItemsCheck" />
+                  <span>All</span>
+                </label>
+                <button type="button" class="btn btn-sm btn-danger" id="adminBulkDeleteItemsBtn" disabled>
+                  Delete (<span id="adminSelectedItemsCount">0</span>)
+                </button>
+              </div>
             </div>
           </div>
 
-          <form id="adminShopEditForm" class="form-stack">
-            <input type="hidden" id="adminEditShopId" value="" />
-            <div class="form-grid-2">
-              <label>
-                Shop Name
-                <input type="text" id="adminInputShopName" required maxlength="60" placeholder="e.g., Essentials Market" />
-              </label>
-              <label>
-                Minecraft Username (IGN)
-                <input type="text" id="adminInputMcUsername" required maxlength="32" placeholder="e.g., qAcidic" />
-              </label>
-            </div>
-
-            <div class="coords-split-group">
-              <label>
-                X Coordinate
-                <input type="number" id="adminInputCoordX" required step="any" placeholder="162" />
-              </label>
-              <label>
-                Y Coordinate
-                <input type="number" id="adminInputCoordY" required step="any" placeholder="78" />
-              </label>
-              <label>
-                Z Coordinate
-                <input type="number" id="adminInputCoordZ" required step="any" placeholder="-25" />
-              </label>
-            </div>
-
-            <label>
-              Plot Number
-              <input type="text" id="adminInputPlotNumber" maxlength="32" placeholder="e.g., Plot D-02" />
-            </label>
-
-            <div class="field-with-info">
-              <div class="field-label-row">
-                <span>Shop Image (upload or direct URL, optional)</span>
-                <button
-                  type="button"
-                  class="info-icon-btn"
-                  id="adminImageLinkInfoBtn"
-                  aria-expanded="false"
-                  aria-controls="adminImageLinkInfoBox"
-                  title="Supported image links"
-                >
-                  <svg class="ui-ico" aria-hidden="true"><use href="#ico-info" /></svg>
-                </button>
-              </div>
-              <div class="image-upload-row">
-                <input type="url" id="adminInputImageUrl" maxlength="300" placeholder="https://i.redd.it/... or upload file" />
-                <input type="file" id="adminInputImageFile" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" />
-                <button type="button" class="btn btn-sm btn-ghost" id="adminUploadShopImageBtn">Upload Image</button>
-              </div>
-              <div id="adminImageLinkInfoBox" class="info-callout hidden">
-                <p><strong>Direct image links only:</strong> Right-click the image and choose <strong>Copy image address</strong>.</p>
-                <p><strong>Supported:</strong> Direct <code>.png</code>, <code>.jpg</code>, <code>.webp</code>, or <code>.gif</code> links.</p>
-              </div>
-            </div>
-
-            <label>
-              Description
-              <textarea id="adminInputDescription" rows="2" maxlength="200" placeholder="Directions, bulk discounts, or notes..."></textarea>
-            </label>
-
-            <div id="adminOwnersBox" class="shop-owners-box">
+          <!-- Collapsible Composer Drawer -->
+          <div id="adminStockComposerDrawer" class="adm-composer-drawer hidden">
+            <form id="adminItemForm" class="form-stack sub-form">
+              <input type="hidden" id="adminEditItemId" value="" />
               <div class="form-header-row">
-                <div>
-                  <strong class="pin-status-title">Shop owners &amp; transfer</strong>
-                  <span class="field-hint">Assign co-owners or transfer primary ownership.</span>
+                <span class="sub-form-title" id="adminItemFormHeading">Add Item</span>
+                <button type="button" id="adminCancelEditItemBtn" class="btn btn-sm btn-ghost">Close</button>
+              </div>
+
+              <div class="form-grid-2">
+                <div class="item-suggest-wrap">
+                  <label>
+                    Item Name
+                    <input
+                      type="text"
+                      id="adminInputItemName"
+                      required
+                      maxlength="80"
+                      placeholder="Type or select item..."
+                      autocomplete="off"
+                    />
+                  </label>
+                  <div id="adminItemSuggestDropdown" class="item-suggest-dropdown hidden" role="listbox"></div>
+                </div>
+                <label>
+                  Category
+                  <select id="adminInputItemCategory">
+                    <option value="Blocks">Blocks</option>
+                    <option value="Ingots">Ingots</option>
+                    <option value="Tools & Armor">Tools &amp; Armor</option>
+                    <option value="Enchanted Books">Enchanted Books</option>
+                    <option value="Redstone">Redstone</option>
+                    <option value="Food & Potions">Food &amp; Potions</option>
+                    <option value="Mob Drops">Mob Drops</option>
+                    <option value="Pet items">Pet Items</option>
+                    <option value="Plants">Plants</option>
+                    <option value="Collectibles & Rare">Collectibles &amp; Rare</option>
+                    <option value="Other" selected>Other</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="form-grid-3">
+                <div class="qty-field-wrap">
+                  <label>
+                    Quantity
+                    <input type="number" id="adminInputItemQty" required min="1" max="9999" value="1" />
+                  </label>
+                  <div class="quick-qty-bar" id="adminQuickQtyBar">
+                    <button type="button" class="qty-chip" data-admin-set-qty="1">1</button>
+                    <button type="button" class="qty-chip" data-admin-set-qty="16">16</button>
+                    <button type="button" class="qty-chip" data-admin-set-qty="64">64</button>
+                    <button type="button" class="qty-chip" data-admin-set-qty="1728">Shulker</button>
+                  </div>
+                </div>
+                <div class="qty-field-wrap">
+                  <label>
+                    Price
+                    <input type="number" id="adminInputItemPrice" required min="0" step="any" placeholder="4" />
+                  </label>
+                  <div class="quick-qty-bar" id="adminRecentPriceBar"></div>
+                </div>
+                <label>
+                  Currency
+                  <select id="adminInputItemCurrencyType">
+                    <option value="au" selected>au</option>
+                    <option value="other">Other</option>
+                  </select>
+                </label>
+              </div>
+
+              <div id="adminOtherShopListingsBox" class="other-listings-box hidden"></div>
+
+              <div id="adminCustomCurrencyRow" class="hidden">
+                <label>
+                  Other Currency Name
+                  <input type="text" id="adminInputItemCurrencyCustom" maxlength="25" placeholder="e.g., diamonds, heavy_core" />
+                </label>
+              </div>
+
+              <div class="form-grid-2">
+                <label>
+                  Stock Status
+                  <select id="adminInputItemStock">
+                    <option value="in_stock">In Stock</option>
+                    <option value="low_stock">Low Stock</option>
+                    <option value="out_of_stock">Out of Stock</option>
+                  </select>
+                </label>
+                <label>
+                  Notes / Enchantments
+                  <input type="text" id="adminInputItemNotes" maxlength="120" placeholder="Optional details..." />
+                </label>
+              </div>
+
+              <div class="custom-icon-field-wrap item-suggest-wrap">
+                <label>
+                  <span class="custom-icon-label-line">Custom Icon <span class="custom-icon-subhint">(optional vanilla override)</span></span>
+                  <div class="custom-icon-input-row">
+                    <span id="adminInputItemIconPreview" class="custom-icon-preview-box" title="Live icon preview"></span>
+                    <input
+                      type="text"
+                      id="adminInputItemCustomIcon"
+                      maxlength="60"
+                      placeholder="Vanilla item slug (e.g., shulker_box, chest, bundle)..."
+                      autocomplete="off"
+                    />
+                  </div>
+                </label>
+                <div id="adminInputItemCustomIconDropdown" class="item-suggest-dropdown custom-icon-dropdown hidden" role="listbox"></div>
+              </div>
+
+              <div class="form-footer">
+                <label class="checkbox-row" id="adminKeepSettingsLabel">
+                  <input type="checkbox" id="adminKeepItemSettingsCheck" checked />
+                  <span>Keep category, qty &amp; currency after adding</span>
+                </label>
+                <button type="submit" class="btn btn-primary" id="adminSaveItemBtn">Publish &amp; Next</button>
+              </div>
+            </form>
+
+            <form id="adminBulkItemForm" class="form-stack sub-form hidden">
+              <div class="form-header-row">
+                <span class="sub-form-title">Bulk Add Items (One Per Line)</span>
+                <div class="adm-inline-btns">
+                  <button type="button" class="btn btn-sm btn-ghost" id="adminBulkFillExampleBtn">Insert Example</button>
+                  <button type="button" class="btn btn-sm btn-ghost" id="adminCancelBulkItemBtn">Close</button>
                 </div>
               </div>
-              <div id="adminCoOwnersList" class="co-owners-chips"></div>
-              <div class="owner-action-row">
-                <div class="adm-user-picker-wrap" style="flex:1; min-width:180px;">
-                  <input
-                    type="text"
-                    id="adminOwnerSearchInput"
-                    placeholder="Search player by IGN, Discord, or UUID..."
-                    autocomplete="off"
-                  />
-                  <div id="adminOwnerSearchResults" class="adm-picker-dropdown hidden" role="listbox"></div>
+
+              <p class="field-hint">
+                Paste one <strong>Item Name</strong> per line, or separate with commas/pipes: <code>Name, Qty, Price, Notes</code> (or <code>Name, Price</code>).
+              </p>
+
+              <div class="form-grid-3">
+                <label>
+                  Default Qty
+                  <input type="number" id="adminBulkDefaultQty" min="1" max="9999" value="1" />
+                </label>
+                <label>
+                  Default Price
+                  <input type="number" id="adminBulkDefaultPrice" min="0" step="any" value="1" placeholder="1" />
+                </label>
+                <label>
+                  Currency
+                  <input type="text" id="adminBulkDefaultCurrency" maxlength="25" value="au" placeholder="au" />
+                </label>
+              </div>
+
+              <div class="form-grid-2">
+                <label>
+                  Fallback Category
+                  <select id="adminBulkDefaultCategory">
+                    <option value="Blocks">Blocks</option>
+                    <option value="Ingots">Ingots</option>
+                    <option value="Tools & Armor">Tools &amp; Armor</option>
+                    <option value="Enchanted Books">Enchanted Books</option>
+                    <option value="Redstone">Redstone</option>
+                    <option value="Food & Potions">Food &amp; Potions</option>
+                    <option value="Mob Drops">Mob Drops</option>
+                    <option value="Pet items">Pet Items</option>
+                    <option value="Plants">Plants</option>
+                    <option value="Collectibles & Rare">Collectibles &amp; Rare</option>
+                    <option value="Other" selected>Other</option>
+                  </select>
+                </label>
+                <label>
+                  Stock Status
+                  <select id="adminBulkDefaultStock">
+                    <option value="in_stock">In Stock</option>
+                    <option value="low_stock">Low Stock</option>
+                    <option value="out_of_stock">Out of Stock</option>
+                  </select>
+                </label>
+              </div>
+
+              <label>
+                Items List
+                <textarea
+                  id="adminBulkItemsTextarea"
+                  rows="6"
+                  placeholder="Mending Book&#10;Unbreaking III Book&#10;Efficiency V Book, 5&#10;Golden Carrots, 64, 1, Left chest"
+                ></textarea>
+              </label>
+
+              <div class="form-footer">
+                <span class="muted" id="adminBulkParsedCount">0 valid items ready</span>
+                <button type="submit" class="btn btn-primary" id="adminPublishBulkBtn">Publish All Items</button>
+              </div>
+            </form>
+
+            <div id="adminDuplicateItemPrompt" class="dup-prompt-box hidden" role="region" aria-live="polite">
+              <div class="dup-prompt-body">
+                <strong id="adminDuplicatePromptTitle">Duplicate items detected</strong>
+                <p id="adminDuplicatePromptDesc" class="field-hint"></p>
+                <div id="adminDuplicatePromptList" class="dup-prompt-list"></div>
+              </div>
+              <div class="dup-prompt-actions">
+                <button type="button" class="btn btn-sm btn-primary" id="adminDupAddAnywayBtn">Add Anyway</button>
+                <button type="button" class="btn btn-sm btn-ghost" id="adminDupIgnoreBtn">Ignore Duplicates</button>
+                <button type="button" class="btn btn-sm btn-ghost" id="adminDupCancelBtn">Cancel</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="adminShopItemsList" class="manage-items-list"></div>
+        </div>
+
+        <!-- PANE 2: SHOP SETTINGS -->
+        <div id="adminEditorPaneSettings" class="adm-editor-pane hidden">
+          <form id="adminShopEditForm" class="form-stack adm-settings-form">
+            <input type="hidden" id="adminEditShopId" value="" />
+
+            <div class="adm-settings-section">
+              <h3 class="adm-settings-heading">Details &amp; Location</h3>
+              <div class="form-grid-2">
+                <label>
+                  Shop Name
+                  <input type="text" id="adminInputShopName" required maxlength="60" placeholder="e.g., Essentials Market" />
+                </label>
+                <label>
+                  Minecraft Username (IGN)
+                  <input type="text" id="adminInputMcUsername" required maxlength="32" placeholder="e.g., qAcidic" />
+                </label>
+              </div>
+
+              <div class="coords-split-group">
+                <label>
+                  X Coordinate
+                  <input type="number" id="adminInputCoordX" required step="any" placeholder="162" />
+                </label>
+                <label>
+                  Y Coordinate
+                  <input type="number" id="adminInputCoordY" required step="any" placeholder="78" />
+                </label>
+                <label>
+                  Z Coordinate
+                  <input type="number" id="adminInputCoordZ" required step="any" placeholder="-25" />
+                </label>
+                <label>
+                  Plot Number
+                  <input type="text" id="adminInputPlotNumber" maxlength="32" placeholder="e.g., A-04" />
+                </label>
+              </div>
+
+              <div class="field-with-info">
+                <div class="field-label-row">
+                  <span>Shop Cover Image (upload or direct URL, optional)</span>
+                  <button
+                    type="button"
+                    class="info-icon-btn"
+                    id="adminImageLinkInfoBtn"
+                    aria-expanded="false"
+                    aria-controls="adminImageLinkInfoBox"
+                    title="Supported image links"
+                  >
+                    <svg class="ui-ico" aria-hidden="true"><use href="#ico-info" /></svg>
+                  </button>
                 </div>
-                <input type="hidden" id="adminSelectedTargetUserId" value="" />
-                <input type="hidden" id="adminSelectedTargetUserLabel" value="" />
-                <button type="button" class="btn btn-sm btn-ghost" id="adminAddCoOwnerBtn">Add Co-Owner</button>
-                <button type="button" class="btn btn-sm btn-danger" id="adminTransferOwnerBtn">Transfer Shop</button>
+                <div class="adm-cover-preview-row">
+                  <div id="adminCoverThumbPreview" class="adm-cover-thumb" aria-hidden="true"></div>
+                  <div class="image-upload-row" style="flex:1; min-width:0;">
+                    <input type="url" id="adminInputImageUrl" maxlength="300" placeholder="https://i.redd.it/... or upload file" />
+                    <input type="file" id="adminInputImageFile" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" />
+                    <button type="button" class="btn btn-sm btn-ghost" id="adminUploadShopImageBtn">Upload Image</button>
+                  </div>
+                </div>
+                <div id="adminImageLinkInfoBox" class="info-callout hidden">
+                  <p><strong>Direct image links only:</strong> Right-click the image and choose <strong>Copy image address</strong>.</p>
+                  <p><strong>Supported:</strong> Direct <code>.png</code>, <code>.jpg</code>, <code>.webp</code>, or <code>.gif</code> links.</p>
+                </div>
               </div>
+
+              <label>
+                Description
+                <textarea id="adminInputDescription" rows="2" maxlength="200" placeholder="Directions, bulk discounts, or notes..."></textarea>
+              </label>
             </div>
 
-            <div id="adminPinRow" class="pin-status-row">
-              <div>
-                <strong class="pin-status-title">3D Map Pin</strong>
-                <span class="muted" id="adminPinText">No pin placed yet</span>
-              </div>
-              <div class="pin-status-actions">
-                <button type="button" class="btn btn-sm btn-ghost" id="adminMovePinBtn">Move Pin on 3D Map</button>
-                <button type="button" class="btn btn-sm btn-danger hidden" id="adminClearPinBtn">Remove Pin</button>
-              </div>
-            </div>
-
-            <div class="form-footer" style="flex-wrap: wrap;">
-              <div style="display: flex; gap: 16px; flex-wrap: wrap;">
+            <div class="adm-settings-section">
+              <h3 class="adm-settings-heading">Visibility &amp; 3D Map Pin</h3>
+              <div class="adm-visibility-row">
                 <label class="checkbox-row">
                   <input type="checkbox" id="adminInputIsOpen" />
                   <span>Shop is open</span>
@@ -1571,239 +1926,46 @@
                   <span>Public trading hall</span>
                 </label>
               </div>
-              <button type="submit" class="btn btn-primary">Save Shop</button>
-            </div>
-          </form>
-
-          <div class="shop-preview-box">
-            <div class="shop-preview-label">Card preview</div>
-            <div id="adminShopLivePreview" class="shop-preview-slot"></div>
-          </div>
-        </div>
-
-        <div id="adminShopItemsPanel" class="adm-card adm-editor-col">
-          <div class="adm-card-head">
-            <div>
-              <h3 id="adminShopItemsTitle">Stock</h3>
-              <p class="adm-card-sub" id="adminShopItemsSub">Add, edit, or remove items for this shop</p>
-            </div>
-            <div id="adminBulkManageBar" class="bulk-inline-controls hidden">
-              <label class="bulk-select-all-pill">
-                <input type="checkbox" id="adminSelectAllItemsCheck" />
-                <span>All</span>
-              </label>
-              <button type="button" class="btn btn-sm btn-danger" id="adminBulkDeleteItemsBtn" disabled>
-                Delete (<span id="adminSelectedItemsCount">0</span>)
-              </button>
-            </div>
-          </div>
-
-          <div class="item-mode-tabs">
-            <button type="button" class="mode-tab active" id="adminTabSingleItemBtn">Single Item</button>
-            <button type="button" class="mode-tab" id="adminTabBulkItemBtn">Bulk Paste</button>
-          </div>
-
-          <form id="adminItemForm" class="form-stack sub-form">
-            <input type="hidden" id="adminEditItemId" value="" />
-            <div class="form-header-row">
-              <span class="sub-form-title" id="adminItemFormHeading">Add Item</span>
-              <button type="button" id="adminCancelEditItemBtn" class="btn btn-sm btn-ghost hidden">Cancel Edit</button>
-            </div>
-
-            <div class="form-grid-2">
-              <div class="item-suggest-wrap">
-                <label>
-                  Item Name
-                  <input
-                    type="text"
-                    id="adminInputItemName"
-                    required
-                    maxlength="80"
-                    placeholder="Type or select item..."
-                    autocomplete="off"
-                  />
-                </label>
-                <div id="adminItemSuggestDropdown" class="item-suggest-dropdown hidden" role="listbox"></div>
-              </div>
-              <label>
-                Category
-                <select id="adminInputItemCategory">
-                  <option value="Blocks">Blocks</option>
-                  <option value="Ingots">Ingots</option>
-                  <option value="Tools & Armor">Tools &amp; Armor</option>
-                  <option value="Enchanted Books">Enchanted Books</option>
-                  <option value="Redstone">Redstone</option>
-                  <option value="Food & Potions">Food &amp; Potions</option>
-                  <option value="Mob Drops">Mob Drops</option>
-                  <option value="Pet items">Pet Items</option>
-                  <option value="Plants">Plants</option>
-                  <option value="Collectibles & Rare">Collectibles &amp; Rare</option>
-                  <option value="Other" selected>Other</option>
-                </select>
-              </label>
-            </div>
-
-            <div class="form-grid-3">
-              <div class="qty-field-wrap">
-                <label>
-                  Quantity
-                  <input type="number" id="adminInputItemQty" required min="1" max="9999" value="1" />
-                </label>
-                <div class="quick-qty-bar" id="adminQuickQtyBar">
-                  <button type="button" class="qty-chip" data-admin-set-qty="1">1</button>
-                  <button type="button" class="qty-chip" data-admin-set-qty="16">16</button>
-                  <button type="button" class="qty-chip" data-admin-set-qty="64">64</button>
-                  <button type="button" class="qty-chip" data-admin-set-qty="1728">Shulker</button>
+              <div id="adminPinRow" class="pin-status-row">
+                <div>
+                  <strong class="pin-status-title">3D Map Pin</strong>
+                  <span class="muted" id="adminPinText">No pin placed yet</span>
+                </div>
+                <div class="pin-status-actions">
+                  <button type="button" class="btn btn-sm btn-ghost" id="adminMovePinBtn">Move Pin on 3D Map</button>
+                  <button type="button" class="btn btn-sm btn-danger hidden" id="adminClearPinBtn">Remove Pin</button>
                 </div>
               </div>
-              <div class="qty-field-wrap">
-                <label>
-                  Price
-                  <input type="number" id="adminInputItemPrice" required min="0" step="any" placeholder="4" />
-                </label>
-                <div class="quick-qty-bar" id="adminRecentPriceBar"></div>
-              </div>
-              <label>
-                Currency
-                <select id="adminInputItemCurrencyType">
-                  <option value="au" selected>au</option>
-                  <option value="other">Other</option>
-                </select>
-              </label>
             </div>
 
-            <div id="adminOtherShopListingsBox" class="other-listings-box hidden"></div>
-
-            <div id="adminCustomCurrencyRow" class="hidden">
-              <label>
-                Other Currency Name
-                <input type="text" id="adminInputItemCurrencyCustom" maxlength="25" placeholder="e.g., diamonds, heavy_core" />
-              </label>
-            </div>
-
-            <div class="form-grid-2">
-              <label>
-                Stock Status
-                <select id="adminInputItemStock">
-                  <option value="in_stock">In Stock</option>
-                  <option value="low_stock">Low Stock</option>
-                  <option value="out_of_stock">Out of Stock</option>
-                </select>
-              </label>
-              <label>
-                Notes / Enchantments
-                <input type="text" id="adminInputItemNotes" maxlength="120" placeholder="Optional details..." />
-              </label>
-            </div>
-
-            <div class="custom-icon-field-wrap item-suggest-wrap">
-              <label>
-                <span class="custom-icon-label-line">Custom Icon <span class="custom-icon-subhint">(optional vanilla override)</span></span>
-                <div class="custom-icon-input-row">
-                  <span id="adminInputItemIconPreview" class="custom-icon-preview-box" title="Live icon preview"></span>
-                  <input
-                    type="text"
-                    id="adminInputItemCustomIcon"
-                    maxlength="60"
-                    placeholder="Vanilla item slug (e.g., shulker_box, chest, bundle)..."
-                    autocomplete="off"
-                  />
+            <div class="adm-settings-section">
+              <h3 class="adm-settings-heading">Owners &amp; Transfer</h3>
+              <div id="adminOwnersBox" class="shop-owners-box">
+                <div id="adminCoOwnersList" class="co-owners-chips"></div>
+                <div class="owner-action-row">
+                  <div class="adm-user-picker-wrap" style="flex:1; min-width:220px;">
+                    <input
+                      type="text"
+                      id="adminOwnerSearchInput"
+                      placeholder="Search player by IGN, Discord, or UUID..."
+                      autocomplete="off"
+                    />
+                    <div id="adminOwnerSearchResults" class="adm-picker-dropdown hidden" role="listbox"></div>
+                  </div>
+                  <input type="hidden" id="adminSelectedTargetUserId" value="" />
+                  <input type="hidden" id="adminSelectedTargetUserLabel" value="" />
+                  <button type="button" class="btn btn-sm btn-ghost" id="adminAddCoOwnerBtn">Add Co-Owner</button>
+                  <button type="button" class="btn btn-sm btn-danger" id="adminTransferOwnerBtn">Transfer Shop</button>
                 </div>
-              </label>
-              <div id="adminInputItemCustomIconDropdown" class="item-suggest-dropdown custom-icon-dropdown hidden" role="listbox"></div>
-            </div>
-
-            <div class="form-footer">
-              <label class="checkbox-row" id="adminKeepSettingsLabel">
-                <input type="checkbox" id="adminKeepItemSettingsCheck" checked />
-                <span>Keep category, qty &amp; currency after adding</span>
-              </label>
-              <button type="submit" class="btn btn-primary" id="adminSaveItemBtn">Publish &amp; Next</button>
+              </div>
             </div>
           </form>
-
-          <form id="adminBulkItemForm" class="form-stack sub-form hidden">
-            <div class="form-header-row">
-              <span class="sub-form-title">Bulk Add Items (One Per Line)</span>
-              <button type="button" class="btn btn-sm btn-ghost" id="adminBulkFillExampleBtn">Insert Example</button>
-            </div>
-
-            <p class="field-hint">
-              Paste one <strong>Item Name</strong> per line, or separate with commas/pipes: <code>Name, Qty, Price, Notes</code> (or <code>Name, Price</code>).
-            </p>
-
-            <div class="form-grid-3">
-              <label>
-                Default Qty
-                <input type="number" id="adminBulkDefaultQty" min="1" max="9999" value="1" />
-              </label>
-              <label>
-                Default Price
-                <input type="number" id="adminBulkDefaultPrice" min="0" step="any" value="1" placeholder="1" />
-              </label>
-              <label>
-                Currency
-                <input type="text" id="adminBulkDefaultCurrency" maxlength="25" value="au" placeholder="au" />
-              </label>
-            </div>
-
-            <div class="form-grid-2">
-              <label>
-                Fallback Category
-                <select id="adminBulkDefaultCategory">
-                  <option value="Blocks">Blocks</option>
-                  <option value="Ingots">Ingots</option>
-                  <option value="Tools & Armor">Tools &amp; Armor</option>
-                  <option value="Enchanted Books">Enchanted Books</option>
-                  <option value="Redstone">Redstone</option>
-                  <option value="Food & Potions">Food &amp; Potions</option>
-                  <option value="Mob Drops">Mob Drops</option>
-                  <option value="Pet items">Pet Items</option>
-                  <option value="Plants">Plants</option>
-                  <option value="Collectibles & Rare">Collectibles &amp; Rare</option>
-                  <option value="Other" selected>Other</option>
-                </select>
-              </label>
-              <label>
-                Stock Status
-                <select id="adminBulkDefaultStock">
-                  <option value="in_stock">In Stock</option>
-                  <option value="low_stock">Low Stock</option>
-                  <option value="out_of_stock">Out of Stock</option>
-                </select>
-              </label>
-            </div>
-
-            <label>
-              Items List
-              <textarea
-                id="adminBulkItemsTextarea"
-                rows="6"
-                placeholder="Mending Book&#10;Unbreaking III Book&#10;Efficiency V Book, 5&#10;Golden Carrots, 64, 1, Left chest"
-              ></textarea>
-            </label>
-
-            <div class="form-footer">
-              <span class="muted" id="adminBulkParsedCount">0 valid items ready</span>
-              <button type="submit" class="btn btn-primary" id="adminPublishBulkBtn">Publish All Items</button>
-            </div>
-          </form>
-
-          <div id="adminDuplicateItemPrompt" class="dup-prompt-box hidden" role="region" aria-live="polite">
-            <div class="dup-prompt-body">
-              <strong id="adminDuplicatePromptTitle">Duplicate items detected</strong>
-              <p id="adminDuplicatePromptDesc" class="field-hint"></p>
-              <div id="adminDuplicatePromptList" class="dup-prompt-list"></div>
-            </div>
-            <div class="dup-prompt-actions">
-              <button type="button" class="btn btn-sm btn-primary" id="adminDupAddAnywayBtn">Add Anyway</button>
-              <button type="button" class="btn btn-sm btn-ghost" id="adminDupIgnoreBtn">Ignore Duplicates</button>
-              <button type="button" class="btn btn-sm btn-ghost" id="adminDupCancelBtn">Cancel</button>
-            </div>
-          </div>
-
-          <div id="adminShopItemsList" class="manage-items-list"></div>
         </div>
+      </div>
+
+      <div id="adminEditorSettingsFooter" class="adm-modal-footer hidden">
+        <button type="button" class="btn btn-sm btn-danger" id="adminModalDeleteShopBtn">Remove Shop</button>
+        <button type="submit" form="adminShopEditForm" class="btn btn-primary" id="adminModalSaveShopBtn">Save Shop</button>
       </div>
     </div>
   </dialog>
@@ -1919,11 +2081,68 @@
     </div>
   </dialog>
 
+  <!-- Exception Account Self-Service Change Password Dialog -->
+  <dialog id="profileChangePasswordDialog" class="native-dialog login-screen-window" aria-labelledby="changePassDialogTitle">
+    <div class="dialog-shell">
+      <div class="admin-modal-topbar">
+        <div>
+          <h2 id="changePassDialogTitle">Change Password</h2>
+          <p class="muted" id="changePassDialogSub" style="font-size:0.8rem;">Update your exception account password</p>
+        </div>
+        <button type="button" class="btn btn-sm btn-ghost" id="closeChangePassDialogBtn" aria-label="Close change password dialog">
+          <svg class="ui-ico" aria-hidden="true"><use href="#ico-close" /></svg>
+        </button>
+      </div>
+      <form id="profileChangePassForm" class="admin-modal-body form-stack">
+        <label>
+          Current Password
+          <input
+            type="password"
+            id="excCurrentPassInput"
+            required
+            maxlength="80"
+            placeholder="Enter current password..."
+            autocomplete="current-password"
+          />
+        </label>
+        <label>
+          New Password
+          <input
+            type="password"
+            id="excNewPassInput"
+            required
+            minlength="4"
+            maxlength="80"
+            placeholder="At least 4 characters..."
+            autocomplete="new-password"
+          />
+        </label>
+        <label>
+          Confirm New Password
+          <input
+            type="password"
+            id="excConfirmPassInput"
+            required
+            minlength="4"
+            maxlength="80"
+            placeholder="Re-enter new password..."
+            autocomplete="new-password"
+          />
+        </label>
+        <div id="excChangePassError" class="login-error-msg hidden" role="alert"></div>
+        <div class="form-footer end" style="padding-top:4px;">
+          <button type="button" class="btn btn-sm btn-ghost" id="cancelChangePassBtn">Cancel</button>
+          <button type="submit" class="btn btn-sm btn-primary" id="submitChangePassBtn">Update Password</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
-  <script src="config.js"></script>
-  <script type="module" src="map3d.js?v=20261222i"></script>
-  <script src="app.js?v=20261222j"></script>
+  <script src="config.js?v=20261223g"></script>
+  <script type="module" src="map3d.js?v=20261223g"></script>
+  <script src="app.js?v=20261223g"></script>
 </body>
 </html>

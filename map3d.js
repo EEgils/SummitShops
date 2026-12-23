@@ -36,6 +36,8 @@ let shopsData = [];
 let itemsData = [];
 let currentUserId = null;
 let isAdminUser = false;
+let editableShopIdSet = new Set();
+let activeMapViewMode = "orbit";
 let selectedShopId = null;
 let filterQuery = "";
 
@@ -99,14 +101,20 @@ const loaderActionsEl = document.getElementById("mapLoaderActions");
 const retryLoadBtn = document.getElementById("mapRetryLoadBtn");
 
 const mapSearchInput = document.getElementById("mapSearchInput");
+const orbitViewBtn = document.getElementById("mapOrbitViewBtn");
 const topViewBtn = document.getElementById("mapTopViewBtn");
+const streetViewBtn = document.getElementById("mapStreetViewBtn");
 const resetViewBtn = document.getElementById("mapResetViewBtn");
+const controlsHelpBtn = document.getElementById("mapControlsHelpBtn");
+const controlsPopoverEl = document.getElementById("mapControlsPopover");
+const zoomInBtn = document.getElementById("mapZoomInBtn");
+const zoomOutBtn = document.getElementById("mapZoomOutBtn");
 const streetMobilePad = document.getElementById("streetMobilePad");
 
 const pinModeBanner = document.getElementById("pinModeBanner");
 const pinModeTitle = document.getElementById("pinModeTitle");
 const pinModeHint = document.getElementById("pinModeHint");
-const setViewAngleBtn = document.getElementById("setViewAngleBtn");
+const resetViewAngleBtn = document.getElementById("resetViewAngleBtn");
 const confirmPinBtn = document.getElementById("confirmPinBtn");
 const cancelPinBtn = document.getElementById("cancelPinBtn");
 
@@ -119,6 +127,7 @@ const popupShopStatus = document.getElementById("popupShopStatus");
 const popupShopCoords = document.getElementById("popupShopCoords");
 const popupViewStockBtn = document.getElementById("popupViewStockBtn");
 const popupShareShopBtn = document.getElementById("popupShareShopBtn");
+const popupManageRow = document.getElementById("popupManageRow");
 const popupEditViewBtn = document.getElementById("popupEditViewBtn");
 const popupMovePinBtn = document.getElementById("popupMovePinBtn");
 const popupCloseBtn = document.getElementById("popupCloseBtn");
@@ -321,6 +330,9 @@ function initScene() {
   controls.addEventListener("start", () => {
     animTargetPos = null;
     animTargetLook = null;
+    if (editingViewShop) {
+      draftCamOffset = null;
+    }
   });
 
   const dracoLoader = new DRACOLoader();
@@ -357,7 +369,7 @@ function initScene() {
 
     updateDraftMarker();
     confirmPinBtn.classList.remove("hidden");
-    pinModeHint.textContent = "Pin placed. Click Save Pin to confirm, or click another spot to move it.";
+    pinModeHint.textContent = "Pin placed! Optional: adjust the camera angle visitors will see, then click Save Pin.";
   });
 
   window.addEventListener("resize", handleResize);
@@ -436,6 +448,9 @@ function updateUnifiedMovement(dt) {
   if (hasInput) {
     animTargetPos = null;
     animTargetLook = null;
+    if (editingViewShop) {
+      draftCamOffset = null;
+    }
   }
 
   const camDist = camera.position.distanceTo(controls.target);
@@ -991,11 +1006,16 @@ function selectShop(shopId, focusCamera = false, options = {}) {
     popupShareShopBtn.onclick = () => onShareShopCallback && onShareShopCallback(shop.id);
   }
 
-  const canMovePin = Boolean(isAdminUser || (currentUserId && (shop.owner_id || shop.id) === currentUserId));
-  popupEditViewBtn.classList.toggle("hidden", !canMovePin);
+  const canManage = Boolean(
+    isAdminUser ||
+    editableShopIdSet.has(String(shop.id)) ||
+    (currentUserId && (shop.owner_id || shop.id) === currentUserId)
+  );
+  if (popupManageRow) popupManageRow.classList.toggle("hidden", !canManage);
+  popupEditViewBtn.classList.toggle("hidden", !canManage);
   popupEditViewBtn.onclick = () => startViewAngleEdit(shop, onViewSaveCallback, null);
 
-  popupMovePinBtn.classList.toggle("hidden", !canMovePin);
+  popupMovePinBtn.classList.toggle("hidden", !canManage);
   popupMovePinBtn.onclick = () => startPinPlacement(shop, onPinSaveCallback, null);
 
   popupEl.classList.toggle("hidden", !showPopup);
@@ -1061,6 +1081,41 @@ function focusOnShop(shop) {
   animTargetPos = pos;
 }
 
+function syncMapViewModeUI(mode) {
+  activeMapViewMode = mode === "top" || mode === "street" ? mode : "orbit";
+  const pairs = [
+    [orbitViewBtn, "orbit"],
+    [topViewBtn, "top"],
+    [streetViewBtn, "street"]
+  ];
+  pairs.forEach(([btn, key]) => {
+    if (!btn) return;
+    const active = activeMapViewMode === key;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-pressed", String(active));
+  });
+}
+
+function dollyCamera(factor) {
+  if (!initialized || !camera || !controls) return;
+  animTargetPos = null;
+  animTargetLook = null;
+  const offset = camera.position.clone().sub(controls.target);
+  const currentDist = offset.length();
+  const nextDist = Math.max(controls.minDistance + 0.5, Math.min(controls.maxDistance, currentDist * factor));
+  if (currentDist > 0.001) {
+    offset.multiplyScalar(nextDist / currentDist);
+    camera.position.copy(controls.target).add(offset);
+    controls.update();
+  }
+}
+
+function setControlsPopoverOpen(open) {
+  if (!controlsPopoverEl || !controlsHelpBtn) return;
+  controlsPopoverEl.classList.toggle("hidden", !open);
+  controlsHelpBtn.setAttribute("aria-expanded", String(Boolean(open)));
+}
+
 function startPinPlacement(shop, onSave, onCancel) {
   placingShop = shop;
   editingViewShop = null;
@@ -1070,11 +1125,13 @@ function startPinPlacement(shop, onSave, onCancel) {
   onPinCancelCallback = onCancel;
 
   popupEl.classList.add("hidden");
+  setControlsPopoverOpen(false);
   viewportEl.classList.add("placing-pin");
   pinModeBanner.classList.remove("hidden");
   pinModeTitle.textContent = `Placing pin for ${shop.shop_name}`;
   pinModeHint.textContent = "Click directly on the shop building in the 3D map to drop a pin.";
-  setViewAngleBtn.classList.add("hidden");
+  if (resetViewAngleBtn) resetViewAngleBtn.classList.add("hidden");
+  confirmPinBtn.textContent = "Save Pin";
   confirmPinBtn.classList.add("hidden");
 
   if (shop.map_x !== null && shop.map_x !== undefined) {
@@ -1093,10 +1150,11 @@ function startViewAngleEdit(shop, onSaveView, onCancel) {
   onPinCancelCallback = onCancel;
 
   popupEl.classList.add("hidden");
+  setControlsPopoverOpen(false);
   viewportEl.classList.remove("placing-pin");
   pinModeBanner.classList.remove("hidden");
-  pinModeTitle.textContent = `Editing camera angle for ${shop.shop_name}`;
-  pinModeHint.textContent = "Frame the view you want visitors to see when clicking this pin, then click Save View.";
+  pinModeTitle.textContent = `Set shop camera — ${shop.shop_name}`;
+  pinModeHint.textContent = "Orbit, zoom, or move with WASD to frame your storefront, then click Save View.";
 
   const { look, pos } = getShopCameraVectors(shop);
   animTargetPos = null;
@@ -1108,8 +1166,7 @@ function startViewAngleEdit(shop, onSaveView, onCancel) {
   controls.update();
   controls.maxPolarAngle = prevMaxPolar;
 
-  setViewAngleBtn.textContent = "Capture Angle";
-  setViewAngleBtn.classList.remove("hidden");
+  if (resetViewAngleBtn) resetViewAngleBtn.classList.remove("hidden");
   confirmPinBtn.textContent = "Save View";
   confirmPinBtn.classList.remove("hidden");
   updateDraftMarker();
@@ -1120,25 +1177,92 @@ function exitPinPlacement() {
   editingViewShop = null;
   draftCoords = null;
   draftCamOffset = null;
-  setViewAngleBtn.classList.add("hidden");
+  if (resetViewAngleBtn) resetViewAngleBtn.classList.add("hidden");
   confirmPinBtn.textContent = "Save Pin";
   viewportEl.classList.remove("placing-pin");
   pinModeBanner.classList.add("hidden");
   updateDraftMarker();
 }
 
+if (orbitViewBtn) {
+  orbitViewBtn.addEventListener("click", () => {
+    clearMovement();
+    syncMapViewModeUI("orbit");
+    const selected = selectedShopId ? shopsData.find((s) => String(s.id) === String(selectedShopId)) : null;
+    if (selected && selected.map_x !== null && selected.map_x !== undefined) {
+      focusOnShop(selected);
+    } else {
+      animTargetPos = defaultCamPos.clone();
+      animTargetLook = modelCenter.clone();
+    }
+  });
+}
+
 resetViewBtn.addEventListener("click", () => {
   clearMovement();
+  selectedShopId = null;
+  popupEl.classList.add("hidden");
+  syncMapViewModeUI("orbit");
   animTargetPos = defaultCamPos.clone();
   animTargetLook = modelCenter.clone();
+  rebuildPins();
 });
 
 topViewBtn.addEventListener("click", () => {
   clearMovement();
+  syncMapViewModeUI("top");
   const maxDim = Math.max(modelSize.x, modelSize.z, 60);
   animTargetLook = modelCenter.clone();
   animTargetPos = new THREE.Vector3(modelCenter.x, modelCenter.y + maxDim * 1.15, modelCenter.z + 0.1);
 });
+
+if (streetViewBtn) {
+  streetViewBtn.addEventListener("click", () => {
+    clearMovement();
+    syncMapViewModeUI("street");
+    const selected = selectedShopId ? shopsData.find((s) => String(s.id) === String(selectedShopId)) : null;
+    if (selected && selected.map_x !== null && selected.map_x !== undefined) {
+      const sx = Number(selected.map_x);
+      const sy = Number(selected.map_y);
+      const sz = Number(selected.map_z);
+      const dirToCenter = new THREE.Vector2(modelCenter.x - sx, modelCenter.z - sz);
+      if (dirToCenter.lengthSq() < 1) dirToCenter.set(1, 1);
+      dirToCenter.normalize();
+      const camX = sx + dirToCenter.x * 11;
+      const camZ = sz + dirToCenter.y * 11;
+      const groundY = findStreetGroundY(camX, camZ, sy);
+      const camY = (groundY !== null ? groundY : sy) + EYE_HEIGHT;
+      animTargetPos = new THREE.Vector3(camX, camY, camZ);
+      animTargetLook = new THREE.Vector3(sx, sy + 2.2, sz);
+    } else {
+      const groundY = findStreetGroundY(modelCenter.x, modelCenter.z, null);
+      const camY = (groundY !== null ? groundY : modelCenter.y + 4) + EYE_HEIGHT;
+      animTargetPos = new THREE.Vector3(modelCenter.x, camY, modelCenter.z + 12);
+      animTargetLook = new THREE.Vector3(modelCenter.x, camY - 0.3, modelCenter.z);
+    }
+  });
+}
+
+if (zoomInBtn) zoomInBtn.addEventListener("click", () => dollyCamera(0.76));
+if (zoomOutBtn) zoomOutBtn.addEventListener("click", () => dollyCamera(1.32));
+
+if (controlsHelpBtn && controlsPopoverEl) {
+  controlsHelpBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setControlsPopoverOpen(controlsPopoverEl.classList.contains("hidden"));
+  });
+  document.addEventListener("click", (e) => {
+    if (controlsPopoverEl.classList.contains("hidden")) return;
+    if (!controlsPopoverEl.contains(e.target) && e.target !== controlsHelpBtn && !controlsHelpBtn.contains(e.target)) {
+      setControlsPopoverOpen(false);
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !controlsPopoverEl.classList.contains("hidden")) {
+      setControlsPopoverOpen(false);
+    }
+  });
+}
 
 mapSearchInput.addEventListener("input", () => {
   filterQuery = mapSearchInput.value.trim();
@@ -1162,12 +1286,19 @@ function computeCurrentOffsetForShop(shop) {
   };
 }
 
-setViewAngleBtn.addEventListener("click", () => {
-  const targetShop = editingViewShop || placingShop;
-  if (!targetShop) return;
-  draftCamOffset = computeCurrentOffsetForShop(targetShop);
-  pinModeHint.textContent = `Captured offset (${draftCamOffset.dx}, ${draftCamOffset.dy}, ${draftCamOffset.dz}). Click Save View to apply.`;
-});
+if (resetViewAngleBtn) {
+  resetViewAngleBtn.addEventListener("click", () => {
+    const targetShop = editingViewShop || placingShop;
+    if (!targetShop) return;
+    const baseX = Number(targetShop.map_x);
+    const baseY = Number(targetShop.map_y);
+    const baseZ = Number(targetShop.map_z);
+    draftCamOffset = { dx: 42, dy: 38, dz: 42 };
+    animTargetLook = new THREE.Vector3(baseX, baseY + 4, baseZ);
+    animTargetPos = new THREE.Vector3(baseX + 42, baseY + 38, baseZ + 42);
+    pinModeHint.textContent = "Reset to default angle. Adjust if you like, then click Save View.";
+  });
+}
 
 confirmPinBtn.addEventListener("click", async () => {
   if (editingViewShop) {
@@ -1190,7 +1321,7 @@ confirmPinBtn.addEventListener("click", async () => {
   if (!placingShop || !draftCoords) return;
   const shopId = placingShop.id;
   const coords = { ...draftCoords };
-  const camOffset = draftCamOffset ? { ...draftCamOffset } : null;
+  const camOffset = draftCamOffset ? { ...draftCamOffset } : computeCurrentOffsetForShop(placingShop);
   const cb = onPinSaveCallback;
   exitPinPlacement();
   if (cb) await cb(shopId, coords, camOffset);
@@ -1240,6 +1371,7 @@ window.SummitMap = {
       selectedShopId = null;
       popupEl?.classList.add("hidden");
       clearMovement();
+      syncMapViewModeUI("orbit");
       if (modelLoaded && controls) {
         animTargetPos = null;
         animTargetLook = null;
@@ -1260,9 +1392,10 @@ window.SummitMap = {
   whenReady() {
     return modelLoaded ? Promise.resolve() : readyPromise;
   },
-  setData({ shops, items, userId, isAdmin, onViewStock, onCopyCoords, onShareShop, onPinClicked, onPinSave, onViewSave }) {
+  setData({ shops, items, userId, isAdmin, editableShopIds, onViewStock, onCopyCoords, onShareShop, onPinClicked, onPinSave, onViewSave }) {
     shopsData = shops || [];
     itemsData = items || [];
+    editableShopIdSet = new Set((editableShopIds || []).map((id) => String(id)));
     customViewMap.clear();
     shopsData.forEach((s) => {
       if (
@@ -1308,6 +1441,16 @@ window.SummitMap = {
     this.whenReady().then(() => {
       handleResize();
       startPinPlacement(shop, onSave, onCancel);
+    });
+  },
+  startViewAngleEdit(shop, onSaveView, onCancel) {
+    this.mountHome();
+    isMapActive = true;
+    initScene();
+    startRenderLoop();
+    this.whenReady().then(() => {
+      handleResize();
+      startViewAngleEdit(shop, onSaveView, onCancel);
     });
   },
   exitPinPlacement,
